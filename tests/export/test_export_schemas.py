@@ -8,11 +8,13 @@ from typing import Any
 import pytest
 import torch
 
+from fastforward.exceptions import ExportError
 from fastforward.export._export_schemas import (
     EncodingSchemaHandler,
     LegacySchemaHandler,
     V1SchemaHandler,
     V2SchemaHandler,
+    _preprocess_quantization_params,
 )
 from fastforward.export._export_types import QNNDefaultConfig, QuantParametersDict
 
@@ -595,3 +597,55 @@ def test_schema_handler_missing_offset(handler_class: type[EncodingSchemaHandler
     # THEN for V2 Schema there is no offset field, as it is not required
     else:
         assert "offset" not in encodings_dict["encodings"][0]
+
+
+def _encoding_with_offset(offset: torch.Tensor | None) -> QuantParametersDict:
+    encoding: QuantParametersDict = {
+        "scale": torch.tensor([0.01, 0.02]),
+        "num_bits": 8,
+        "data_shape": [2, 32],
+        "tile_size": [1, 32],
+    }
+    if offset is not None:
+        encoding["offset"] = offset
+    return encoding
+
+
+def test_preprocess_rejects_non_integer_offset() -> None:
+    # GIVEN an encoding with an offset that is not an integer
+    encoding = _encoding_with_offset(torch.tensor([3.5, 4.0]))
+
+    # WHEN preprocessing the encoding
+    # THEN an ExportError is raised instead of silently rounding the offset
+    with pytest.raises(ExportError, match="integer"):
+        _preprocess_quantization_params(encoding)
+
+
+@pytest.mark.parametrize("handler_cls", [LegacySchemaHandler, V1SchemaHandler, V2SchemaHandler])
+def test_handlers_reject_non_integer_offset(handler_cls: type[EncodingSchemaHandler]) -> None:
+    # GIVEN a schema handler and an encoding with a non-integer offset
+    handler = handler_cls()
+    encoding = _encoding_with_offset(torch.tensor([0.25, 0.0]))
+
+    # WHEN adding the encoding
+    # THEN an ExportError is raised
+    with pytest.raises(ExportError, match="integer"):
+        handler.add_encoding("test_param", encoding, is_param=True)
+
+
+@pytest.mark.parametrize(
+    "offset",
+    [torch.tensor([3.0, -4.0]), torch.round(torch.tensor([3.4, -3.6])), None],
+    ids=["integer_valued", "rounded", "missing"],
+)
+def test_preprocess_accepts_integer_offset(offset: torch.Tensor | None) -> None:
+    # GIVEN an encoding with integer valued offsets, or no offset at all
+    encoding = _encoding_with_offset(offset)
+
+    # WHEN preprocessing the encoding
+    processed = _preprocess_quantization_params(encoding)
+
+    # THEN the offset is kept as is (zero if missing)
+    expected = torch.zeros(2) if offset is None else offset
+    torch.testing.assert_close(processed.offset, expected)
+    torch.testing.assert_close(processed.qnn_offset, expected - 2**7)

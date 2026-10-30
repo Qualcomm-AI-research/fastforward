@@ -123,8 +123,9 @@ def _validate_quantizer(
 
     # A symmetric quantizer with `allow_one_sided=True` stores a non-zero offset
     # for non-negative ranges, which symmetric formats cannot represent.
-    if quant_format.symmetric and quantizer.offset is not None:
-        if bool(torch.any(torch.round(quantizer.offset) != 0)):
+    effective_offset = quantizer.effective_offset
+    if quant_format.symmetric and effective_offset is not None:
+        if bool(torch.any(effective_offset != 0)):
             msg = (
                 f"Parameter '{hf_name}': quantizer is one-sided (non-zero offset) but "
                 + f"GGUF format '{quant_format.name}' stores no offset; initialize "
@@ -340,11 +341,11 @@ def extract_module_tensors(
             quantized = quantizer(weight)
             int_codes = quantized.int_repr().detach().cpu()
             scales = quantizer.scale.detach().cpu().float()
-            # Quantization rounds the offset (see `affine._ops._infer_offset`).
+            # The codes are produced with the effective offset (rounded if `round_offset`).
             offsets = (
                 None
-                if quantizer.symmetric or quantizer.offset is None
-                else torch.round(quantizer.offset.detach().cpu().float())
+                if quantizer.symmetric or quantizer.effective_offset is None
+                else quantizer.effective_offset.detach().cpu().float()
             )
             rows, cols = weight.shape
             # `_validate_quantizer` pins granularity so scales form a (rows, blocks) grid.

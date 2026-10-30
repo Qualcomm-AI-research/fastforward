@@ -297,6 +297,8 @@ class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator],
             symmetric=quantizer.symmetric,
             allow_one_sided=quantizer.allow_one_sided,
         )
+        if offset is not None and quantizer.round_offset:
+            offset = torch.round(offset)
 
         num_grid_rows, parameter_dimensionality = self.min_threshold.shape
         tile_numel = tiled_data.shape[1]

@@ -11,6 +11,7 @@ import torch
 
 from fastforward.exceptions import ExportError
 from fastforward.export.stages.onnx.onnx_export_stages import stage_fx_to_onnx_program
+from fastforward.export.stages.passes import _evaluate_param_node, _ff_quantization_nodes
 
 _SampleInputsT: TypeAlias = list[tuple[tuple[Any, ...], dict[str, Any]]]
 
@@ -40,6 +41,37 @@ def _ff_zero_point_from_offset(scale: Any, offset: Any | None, op: Any) -> Any:
         # Same shape as scale; values zero.
         return op.Sub(scale, scale)
     return op.Neg(op.Round(offset))
+
+
+def _check_integer_offsets(module: torch.fx.GraphModule) -> None:
+    """Raise an ``ExportError`` if an FF Q/DQ op in ``module`` has a non-integer offset.
+
+    The QDQ lowering expresses the zero point as ``-round(offset)``, which would
+    silently quantize on a different grid than the one that was simulated if the
+    offset is not integer valued (e.g., for `LinearQuantizer(round_offset=False)`).
+    Offsets that cannot be evaluated at export time are not checked.
+    """
+    for node in _ff_quantization_nodes(module.graph):
+        if node.target == torch.ops.fastforward.affine_static_quantize.default:
+            offset_node = node.args[5] if len(node.args) > 5 else node.kwargs.get("offset")
+        else:
+            offset_node = node.args[3] if len(node.args) > 3 else node.kwargs.get("offset")
+        if not isinstance(offset_node, torch.fx.Node):
+            continue
+
+        try:
+            with torch.no_grad():
+                offset = _evaluate_param_node(offset_node, module)
+        except NotImplementedError:
+            continue
+
+        if not torch.equal(offset, torch.round(offset)):
+            msg = (
+                f"QDQ ONNX lowering requires integer-valued offsets, but the offset of {node.name}"
+                + " is not an integer. Quantizers with non-integer offsets, e.g.,"
+                + " `LinearQuantizer(round_offset=False)`, cannot be exported."
+            )
+            raise ExportError(msg)
 
 
 def _ff_axis_from_tile_size(
@@ -246,5 +278,10 @@ def stage_fx_to_onnx_program_qdq(
     ``onnx_export_options`` (see :func:`_with_ff_qdq_lowerings`) and delegates
     to ``stage_fx_to_onnx_program``. The input context and any user-owned
     nested dicts are left unmodified.
+
+    Raises:
+        ExportError: If an FF quantize/dequantize op has a non-integer offset.
     """
+    for module in modules:
+        _check_integer_offsets(module)
     return stage_fx_to_onnx_program(modules, sample_inputs, _with_ff_qdq_lowerings(context))

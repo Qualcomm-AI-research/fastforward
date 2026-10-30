@@ -1,9 +1,13 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+from typing import cast
+
 import fastforward as ff
 import pytest
 import torch
+
+from fastforward.quantized_tensor import QuantizedTensor
 
 
 @pytest.mark.parametrize(
@@ -68,3 +72,49 @@ def test_dynamic_linear_quantizer_symmetric_uses_symmetric_grid(_seed_prngs: int
         static_quantizer(input)
     expected = static_quantizer(input).dequantize()
     torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_dynamic_linear_quantizer_round_offset(round_offset: bool) -> None:
+    # GIVEN a dynamic quantizer and data that is not aligned with an integer grid
+    data = torch.tensor([[-1.3, 0.2, 2.7, 1.1], [0.4, 0.9, 3.3, 5.1]])
+    quantizer = ff.nn.DynamicLinearQuantizer(
+        num_bits=4, granularity=ff.PerChannel(0), round_offset=round_offset
+    )
+
+    # WHEN quantizing the data
+    quantized = quantizer(data)
+    quant_args = quantized.quant_args()  # type: ignore[attr-defined]
+
+    # THEN the inferred offset is an integer iff it is rounded
+    assert torch.equal(quant_args.offset, quant_args.offset.round()) == round_offset
+
+    # AND the minimum of each row is only reproduced exactly when the offset is not rounded
+    row_min_error = (quantized.dequantize().min(dim=1).values - data.min(dim=1).values).abs()
+    if round_offset:
+        assert (row_min_error > 1e-3).any()
+    else:
+        torch.testing.assert_close(
+            row_min_error, torch.zeros_like(row_min_error), atol=1e-5, rtol=0
+        )
+
+
+def test_dynamic_linear_quantizer_with_parameter_inference_fn_keeps_round_offset() -> None:
+    # GIVEN a dynamic quantizer with custom parameter inference and a fractional offset
+    def infer(
+        params: ff.quantization.affine.DynamicAffineQuantParams, data: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        del params, data
+        return torch.tensor([0.5]), torch.tensor([0.4])
+
+    quantizer = ff.nn.DynamicLinearQuantizer(
+        num_bits=4, parameter_inference_fn=infer, round_offset=False
+    )
+    data = torch.linspace(-2, 2, 9)
+
+    # WHEN quantizing the data
+    quantized = cast(QuantizedTensor, quantizer(data))
+
+    # THEN the offset is used as-is
+    expected = torch.clamp(torch.round(data / 0.5 - 0.4), -8, 7)
+    torch.testing.assert_close(quantized.raw_data, expected)

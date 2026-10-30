@@ -423,3 +423,23 @@ def test_beta_schedule_runs_from_the_start_to_the_end_of_its_range() -> None:
     assert first == pytest.approx(20.0)
     assert middle == pytest.approx(11.0)
     assert last == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_soft_rounding_follows_round_offset_of_quantizer(round_offset: bool) -> None:
+    # GIVEN a calibrated quantizer with a fractional offset
+    module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0))
+    quantizer = _weight_quantizer(module)
+    quantizer.round_offset = round_offset
+    _calibrate(quantizer, module.weight)
+    assert quantizer.offset is not None
+    with torch.no_grad():
+        quantizer.offset.add_(0.3)
+
+    # WHEN creating the soft rounding override
+    rounding = _SoftRounding(quantizer, module.weight)
+
+    # THEN the offset is only rounded if the quantizer rounds it
+    offset = quantizer.offset.detach().float().reshape(-1, 1)
+    expected = offset.round() if round_offset else offset
+    torch.testing.assert_close(rounding._offset, expected)

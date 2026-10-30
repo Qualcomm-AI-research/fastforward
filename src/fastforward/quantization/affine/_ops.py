@@ -39,12 +39,14 @@ def affine_static_quantize_op(
     offset: torch.Tensor | None = None,
 ) -> torch.Tensor:
     scale = scale.reshape(-1)
-    offset = _infer_offset(offset, scale)
+    offset = _sanitize_offset(offset, scale)
     tile_size = torch.Size(tile_size)
 
     min_threshold = -(2 ** (num_bits - 1))
     max_threshold = -min_threshold - 1
     row_representation = tiled_tensor.tiles_to_rows(data, tile_size)
+    # NB: round_ste==torch.round when called from autograd.Function, as during
+    #     Function forward the autograd is disabled (as we provide our own grad)
     quantized = round_ste(row_representation / scale[:, None] - offset[:, None])
     quantized = torch.clamp(quantized, min_threshold, max_threshold)
     result = tiled_tensor.rows_to_tiles(quantized, data.shape, tile_size)
@@ -64,7 +66,7 @@ def affine_dequantize_op(
     output_dtype: torch.dtype | None = None,
 ) -> torch.Tensor:
     scale = scale.reshape(-1)
-    offset = _infer_offset(offset, scale)
+    offset = _sanitize_offset(offset, scale)
     tile_size = torch.Size(tile_size)
 
     row_representation = tiled_tensor.tiles_to_rows(data, tile_size)
@@ -83,7 +85,7 @@ def affine_static_qdq_op(
     offset: torch.Tensor | None = None,
 ) -> torch.Tensor:
     scale = scale.reshape(-1)
-    offset = _infer_offset(offset, scale)
+    offset = _sanitize_offset(offset, scale)
     tile_size = torch.Size(tile_size)
 
     min_threshold = -(2 ** (num_bits - 1))
@@ -108,7 +110,7 @@ def affine_quantize_backward_op(
     param_shape = scale.shape
     scale = scale.reshape(-1)
     offset_is_none = offset is None
-    offset = _infer_offset(offset, scale)
+    offset = _sanitize_offset(offset, scale)
     tile_size = torch.Size(tile_size)
 
     min_threshold = -(2 ** (num_bits - 1))
@@ -117,7 +119,7 @@ def affine_quantize_backward_op(
     data_as_rows = tiled_tensor.tiles_to_rows(data, tile_size)
     grad_as_rows = tiled_tensor.tiles_to_rows(output_grad, tile_size)
 
-    pre_round = (data_as_rows / scale[:, None]) - round_ste(offset[:, None])
+    pre_round = (data_as_rows / scale[:, None]) - offset[:, None]
     quantized = torch.round(pre_round)
     clip_mask = torch.logical_or(quantized < min_threshold, quantized > max_threshold)
 
@@ -148,6 +150,7 @@ def affine_dynamic_quantize_op(
     symmetric: bool,
     allow_one_sided: bool,
     output_dtype: torch.dtype | None,
+    round_offset: bool = True,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     tile_size = torch.Size(tile_size)
 
@@ -169,11 +172,12 @@ def affine_dynamic_quantize_op(
         symmetric=symmetric,
         allow_one_sided=allow_one_sided,
     )
-    if offset is None:
-        offset = torch.zeros_like(scale)
-    offset = torch.round(offset)
-
-    quantized = torch.round(row_representation / scale[:, None] - offset[:, None])
+    offset = _sanitize_offset(offset, scale)
+    if round_offset:
+        offset = round_ste(offset)
+    # NB: round_ste==torch.round when called from autograd.Function, as during
+    #     Function forward the autograd is disabled (as we provide our own grad)
+    quantized = round_ste(row_representation / scale[:, None] - offset[:, None])
     quantized = torch.clamp(quantized, min_threshold, max_threshold)
     result = tiled_tensor.rows_to_tiles(quantized, data.shape, tile_size)
     output_dtype = output_dtype or result.dtype
@@ -243,13 +247,16 @@ def affine_dynamic_quantize_meta(
     symmetric: bool,
     allow_one_sided: bool,
     output_dtype: torch.dtype | None,
+    round_offset: bool = True,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    del num_bits, symmetric, allow_one_sided, output_dtype
+    del num_bits, symmetric, allow_one_sided, output_dtype, round_offset
     num_params = int(input.numel() / torch.Size(tile_size).numel())
     scale = torch.empty(num_params)
     offset = torch.empty(num_params)
     return torch.empty_like(input), scale, offset
 
 
-def _infer_offset(offset: torch.Tensor | None, scale: torch.Tensor) -> torch.Tensor:
-    return torch.round(offset.reshape(-1)) if offset is not None else torch.zeros_like(scale)
+def _sanitize_offset(offset: torch.Tensor | None, scale: torch.Tensor) -> torch.Tensor:
+    if offset is None:
+        return torch.zeros_like(scale)
+    return offset.reshape(-1)

@@ -309,10 +309,10 @@ class _SoftRounding:
 
         rows = tiled_tensor.tiles_to_rows(weight.detach().float(), self._tile_size)
         self._scale = quantizer.scale.detach().float().reshape(-1, 1)
-        if quantizer.offset is None:
+        if quantizer.effective_offset is None:
             self._offset = torch.zeros_like(self._scale)
         else:
-            self._offset = quantizer.offset.detach().float().round().reshape(-1, 1)
+            self._offset = quantizer.effective_offset.detach().float().reshape(-1, 1)
 
         scaled = rows / self._scale - self._offset
         self._floor = torch.floor(scaled)

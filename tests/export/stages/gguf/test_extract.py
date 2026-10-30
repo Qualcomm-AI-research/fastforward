@@ -356,6 +356,7 @@ def _make_quantized_linear_custom(
     num_bits: int = 4,
     symmetric: bool = True,
     granularity: ff.granularity.Granularity | None = None,
+    round_offset: bool = True,
 ) -> QuantizedLinear:
     """Build a QuantizedLinear with configurable quantizer settings."""
     linear = torch.nn.Linear(in_features, out_features, bias=False)
@@ -365,7 +366,11 @@ def _make_quantized_linear_custom(
     gran = granularity if granularity is not None else _PER_BLOCK
     quantizers = ff.find_quantizers(quantized, "[quantizer:parameter/weight]")
     quantizers.initialize(
-        ff.nn.LinearQuantizer, num_bits=num_bits, granularity=gran, symmetric=symmetric
+        ff.nn.LinearQuantizer,
+        num_bits=num_bits,
+        granularity=gran,
+        symmetric=symmetric,
+        round_offset=round_offset,
     )
     with ff.estimate_ranges(quantized.weight_quantizer, ff.range_setting.running_minmax):
         quantized.weight_quantizer(quantized.weight)
@@ -554,3 +559,34 @@ def test_extract_accepts_matching_8bit_format(_seed_prngs: int) -> None:
     # THEN: the tensor is extracted successfully.
     (tensor,) = [t for t in extracted if t.hf_name == "weight.weight"]
     assert tensor.kind == "quantized"
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_extract_offsets_match_effective_quantizer_offset(
+    round_offset: bool, _seed_prngs: int
+) -> None:
+    # GIVEN: a model with an asymmetric quantizer whose offsets are fractional.
+    class Model(ff.nn.QuantizedModule):
+        def __init__(self) -> None:
+            super().__init__()
+            self.weight = _make_quantized_linear_custom(
+                4, 32, symmetric=False, round_offset=round_offset
+            )
+
+    model = Model()
+    config: Any = SimpleNamespace()
+    quantizer = cast(ff.nn.LinearQuantizer, model.weight.weight_quantizer)
+    offset = quantizer.offset
+    assert offset is not None
+    assert not torch.equal(offset, offset.round())
+
+    # WHEN: extracting exportable tensors.
+    extracted = extract_module_tensors(
+        model, adapter=_make_adapter(), config=config, quant_format=GGUF_Q4_1
+    )
+
+    # THEN: the extracted offsets are the offsets that the quantizer uses to produce the codes.
+    (tensor,) = [t for t in extracted if t.hf_name == "weight.weight"]
+    assert tensor.offsets is not None
+    effective = offset.detach().float().round() if round_offset else offset.detach().float()
+    torch.testing.assert_close(tensor.offsets.reshape(-1), effective.reshape(-1))

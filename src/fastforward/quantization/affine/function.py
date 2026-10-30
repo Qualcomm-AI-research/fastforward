@@ -21,6 +21,7 @@ from fastforward.quantization.function import (
     QuantizationFunction,
     QuantizationParameters,
 )
+from fastforward.quantization.ste import round_ste
 
 from ._autograd import (
     affine_dequantize_fn,
@@ -63,6 +64,7 @@ class DynamicAffineQuantParams(QuantizationParameters):
     quantized_dtype: torch.dtype | None = None
     dequantize_dtype: torch.dtype | None = None
     parameter_inference_fn: DynamicParamInferenceFn | None = None
+    round_offset: bool = True
 
 
 AffineQuantParams = TypeVar("AffineQuantParams", StaticAffineQuantParams, DynamicAffineQuantParams)
@@ -166,7 +168,7 @@ class AffineQuantizationFunction(QuantizationFunction[AffineQuantParams]):
             static_params = _static_from_dynamic(
                 params,
                 scale,
-                offset,
+                round_ste(offset) if params.round_offset and offset is not None else offset,
                 dequantize_dtype=params.dequantize_dtype or data.dtype,
             )
             return cls._static_quantize(data, static_params)
@@ -185,6 +187,7 @@ class AffineQuantizationFunction(QuantizationFunction[AffineQuantParams]):
             params.symmetric,
             params.allow_one_sided,
             output_dtype,
+            params.round_offset,
         )
 
         static_params = _static_from_dynamic(

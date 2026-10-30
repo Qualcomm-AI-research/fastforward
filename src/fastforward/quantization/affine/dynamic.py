@@ -25,6 +25,7 @@ def quantization_context(
     allow_one_sided: bool = True,
     quantized_dtype: torch.dtype | None = None,
     dequantize_dtype: torch.dtype | None = None,
+    round_offset: bool = True,
 ) -> QuantizationContext[DynamicAffineQuantParams]:
     """Create quantization context for dynamic linear quantization.
 
@@ -37,6 +38,8 @@ def quantization_context(
         quantized_dtype: The data type in which the quantized data is stored
         dequantize_dtype: The datatype used by the dequantized tensor. If none is provided
             the datatype of the input tensor is used
+        round_offset: Whether to round the inferred offset to the nearest integer. If False,
+            the offset is used as-is, which allows a non-integer quantization grid.
 
     Returns:
         Quantization context for dynamic quantization.
@@ -48,6 +51,7 @@ def quantization_context(
         allow_one_sided=allow_one_sided,
         quantized_dtype=quantized_dtype,
         dequantize_dtype=dequantize_dtype,
+        round_offset=round_offset,
     )
     return QuantizationContext(AffineQuantizationFunction, params)
 
@@ -59,6 +63,7 @@ def quantize(
     symmetric: bool = False,
     allow_one_sided: bool = True,
     output_dtype: torch.dtype | None = None,
+    round_offset: bool = True,
 ) -> "QuantizedTensor":
     """Dynamically quantize `input` following `granularity`.
 
@@ -70,6 +75,8 @@ def quantize(
         allow_one_sided: If `True`, symmetric quantization may fall back to
             one-sided quantization when all tiles are non-negative.
         output_dtype: The data type in which the quantized data is stored
+        round_offset: Whether to round the inferred offset to the nearest integer.
+            If False, the offset is used as-is, which allows a non-integer quantization grid.
 
     Returns:
         Quantized tensor
@@ -80,6 +87,7 @@ def quantize(
         symmetric=symmetric,
         allow_one_sided=allow_one_sided,
         quantized_dtype=output_dtype,
+        round_offset=round_offset,
     )
     return AffineQuantizationFunction.quantize(input, params)
 
@@ -91,6 +99,7 @@ def quantize_per_tile(
     symmetric: bool = False,
     allow_one_sided: bool = True,
     output_dtype: torch.dtype | None = None,
+    round_offset: bool = True,
 ) -> "QuantizedTensor":
     """Dynamically quantize `input` by tile.
 
@@ -102,12 +111,16 @@ def quantize_per_tile(
         allow_one_sided: If `True`, symmetric quantization may fall back to
             one-sided quantization when all tiles are non-negative.
         output_dtype: The data type in which the quantized data is stored
+        round_offset: Whether to round the inferred offset to the nearest integer. If False,
+            the offset is used as-is, which allows a non-integer quantization grid.
 
     Returns:
         Quantized tensor
     """
     granularity = ff.PerTile(tile_size)
-    return quantize(input, granularity, num_bits, symmetric, allow_one_sided, output_dtype)
+    return quantize(
+        input, granularity, num_bits, symmetric, allow_one_sided, output_dtype, round_offset
+    )
 
 
 def quantize_per_tensor(
@@ -116,6 +129,7 @@ def quantize_per_tensor(
     symmetric: bool = False,
     allow_one_sided: bool = True,
     output_dtype: torch.dtype | None = None,
+    round_offset: bool = True,
 ) -> "QuantizedTensor":
     """Dynamically quantize `input` per tensor.
 
@@ -126,12 +140,16 @@ def quantize_per_tensor(
         allow_one_sided: If `True`, symmetric quantization may fall back to
             one-sided quantization when all tiles are non-negative.
         output_dtype: The data type in which the quantized data is stored
+        round_offset: Whether to round the inferred offset to the nearest integer. If False,
+            the offset is used as-is, which allows a non-integer quantization grid.
 
     Returns:
         Quantized tensor
     """
     granularity = ff.PerTensor()
-    return quantize(input, granularity, num_bits, symmetric, allow_one_sided, output_dtype)
+    return quantize(
+        input, granularity, num_bits, symmetric, allow_one_sided, output_dtype, round_offset
+    )
 
 
 def quantize_per_channel(
@@ -141,6 +159,7 @@ def quantize_per_channel(
     symmetric: bool = False,
     allow_one_sided: bool = True,
     output_dtype: torch.dtype | None = None,
+    round_offset: bool = True,
 ) -> "QuantizedTensor":
     """Dynamically quantize `input` per channel.
 
@@ -152,12 +171,16 @@ def quantize_per_channel(
         allow_one_sided: If `True`, symmetric quantization may fall back to
             one-sided quantization when all tiles are non-negative.
         output_dtype: The data type in which the quantized data is stored
+        round_offset: Whether to round the inferred offset to the nearest integer. If False,
+            the offset is used as-is, which allows a non-integer quantization grid.
 
     Returns:
         Quantized tensor
     """
     granularity = ff.PerChannel(axis)
-    return quantize(input, granularity, num_bits, symmetric, allow_one_sided, output_dtype)
+    return quantize(
+        input, granularity, num_bits, symmetric, allow_one_sided, output_dtype, round_offset
+    )
 
 
 def quantize_per_block(
@@ -169,6 +192,7 @@ def quantize_per_block(
     symmetric: bool = False,
     allow_one_sided: bool = True,
     output_dtype: torch.dtype | None = None,
+    round_offset: bool = True,
 ) -> "QuantizedTensor":
     """Dynamically quantize `input` per block.
 
@@ -182,6 +206,8 @@ def quantize_per_block(
         allow_one_sided: If `True`, symmetric quantization may fall back to
             one-sided quantization when all tiles are non-negative.
         output_dtype: The data type in which the quantized data is stored
+        round_offset: Whether to round the inferred offset to the nearest integer. If False,
+            the offset is used as-is, which allows a non-integer quantization grid.
 
     Returns:
         Quantized tensor
@@ -191,4 +217,6 @@ def quantize_per_block(
     input_shape[block_axis] = block_size
     tile_size = torch.Size(input_shape)
     granularity = ff.PerTile(tile_size)
-    return quantize(input, granularity, num_bits, symmetric, allow_one_sided, output_dtype)
+    return quantize(
+        input, granularity, num_bits, symmetric, allow_one_sided, output_dtype, round_offset
+    )

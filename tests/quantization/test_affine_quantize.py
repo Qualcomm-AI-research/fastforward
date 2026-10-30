@@ -18,7 +18,7 @@ def _tiled_quant_reference(
     min_threshold = -(2 ** (num_bits - 1))
     max_threshold = -min_threshold - 1
     row_representation = tiled_tensor.tiles_to_rows(data, tile_size)
-    quantized = round_ste(row_representation / scale[:, None]) - round_ste(offset[:, None])
+    quantized = round_ste(row_representation / scale[:, None] - offset[:, None])
     quantized = torch.clamp(quantized, min_threshold, max_threshold)
     return tiled_tensor.rows_to_tiles(quantized, data.shape, tile_size)
 
@@ -27,7 +27,7 @@ def _tiled_dequant_reference(
     data: torch.Tensor, scale: torch.Tensor, offset: torch.Tensor, tile_size: SizeT
 ) -> torch.Tensor:
     row_representation = tiled_tensor.tiles_to_rows(data, tile_size)
-    dequantized = (row_representation + round_ste(offset[:, None])) * scale[:, None]
+    dequantized = (row_representation + offset[:, None]) * scale[:, None]
     return tiled_tensor.rows_to_tiles(dequantized, data.shape, tile_size)
 
 
@@ -316,7 +316,7 @@ def _quantize_per_element_impl(
 ) -> None:
     offset_dtype = offset_dtype if offset_dtype is not None else scale_dtype
     scale_ = 0.46
-    offset_ = 2.0  # offset are rounded to integer values
+    offset_ = 2.0
     data_ = gen_data(scale_, offset_, (32, 16, 8), device)
     data = data_.to(input_dtype)
     if not input_dtype.is_floating_point:

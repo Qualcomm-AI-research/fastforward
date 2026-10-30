@@ -19,7 +19,6 @@ from fastforward.export._export_types import (
 )
 from fastforward.export._lpbq import LPBQProcessor
 from fastforward.quantization.affine import integer_minimum, quantization_range
-from fastforward.quantization.affine._ops import _infer_offset
 from fastforward.quantization.granularity import granularity_from_sizes
 
 logger = logging.getLogger(__name__)
@@ -33,6 +32,16 @@ def _strict_cast_to_int(value: float | int, value_name: str) -> int:
     return int(value)
 
 
+def _strict_check_integer_offset(offset: torch.Tensor) -> None:
+    if not torch.equal(offset, torch.round(offset)):
+        msg = (
+            "QNN requires the offset values to be integers (instead got non-integer values)."
+            + " Quantizers with non-integer offsets, e.g., `LinearQuantizer(round_offset=False)`,"
+            + " cannot be exported."
+        )
+        raise ExportError(msg)
+
+
 def _preprocess_quantization_params(
     encoding_value: QuantParametersDict,
 ) -> ProcessedQuantParams:
@@ -44,9 +53,9 @@ def _preprocess_quantization_params(
 
     scale = ensure_tensor(scale)
     if offset is None:
-        offset = _infer_offset(offset, scale)
+        offset = torch.zeros_like(scale)
     offset = ensure_tensor(offset)
-    offset = torch.round(offset)
+    _strict_check_integer_offset(offset)
 
     is_symmetric = (torch.all(offset).item()) == 0
     bitwidth = _strict_cast_to_int(bitwidth, "bitwidth")

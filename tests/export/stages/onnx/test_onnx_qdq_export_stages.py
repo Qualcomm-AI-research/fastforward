@@ -9,6 +9,7 @@ import torch
 from fastforward.exceptions import ExportError
 from fastforward.export.stages.onnx.onnx_qdq_export_stages import (
     _QDQ_MIN_OPSET_VERSION,
+    _check_integer_offsets,
     _resolve_qdq_lowerings,
     _with_ff_qdq_lowerings,
 )
@@ -113,3 +114,68 @@ def test_with_ff_qdq_lowerings_rejects_opset_below_minimum(bad_opset: int) -> No
     # WHEN/THEN applying QDQ lowerings raises an ExportError.
     with pytest.raises(ExportError, match="opset_version >= 21"):
         _with_ff_qdq_lowerings({"onnx_export_options": {"opset_version": bad_opset}})
+
+
+def _module_with_quantize_op(
+    offset_value: float, derive_rounded_offset: bool
+) -> torch.fx.GraphModule:
+    root = torch.nn.Module()
+    root.register_buffer("scale", torch.tensor([0.5]))
+    root.register_buffer("offset", torch.tensor([offset_value]))
+    graph = torch.fx.Graph()
+    input_node = graph.placeholder("x")
+    scale_node = graph.get_attr("scale")
+    offset_node = graph.get_attr("offset")
+    if derive_rounded_offset:
+        offset_node = graph.call_function(torch.ops.aten.round.default, args=(offset_node,))
+    quantize_node = graph.call_function(
+        torch.ops.fastforward.affine_static_quantize.default,
+        args=(input_node, scale_node, (1,), 8.0, torch.int8, offset_node),
+    )
+    dequantize_node = graph.call_function(
+        torch.ops.fastforward.affine_dequantize.default,
+        args=(quantize_node, scale_node, (1,), offset_node, torch.float32),
+    )
+    graph.output(dequantize_node)
+    return torch.fx.GraphModule(root, graph)
+
+
+@pytest.mark.parametrize(
+    ("offset_value", "derive_rounded_offset"),
+    [(10.0, False), (10.4, True)],
+    ids=["integer_offset", "rounded_offset"],
+)
+def test_check_integer_offsets_accepts_integer_valued_offsets(
+    offset_value: float, derive_rounded_offset: bool
+) -> None:
+    # GIVEN a graph with Q/DQ ops whose (evaluated) offset is integer valued
+    module = _module_with_quantize_op(offset_value, derive_rounded_offset)
+
+    # WHEN/THEN checking the offsets does not raise
+    _check_integer_offsets(module)
+
+
+def test_check_integer_offsets_rejects_non_integer_offsets() -> None:
+    # GIVEN a graph with Q/DQ ops whose offset is not integer valued
+    module = _module_with_quantize_op(10.4, derive_rounded_offset=False)
+
+    # WHEN/THEN checking the offsets raises an ExportError
+    with pytest.raises(ExportError, match="integer-valued offsets"):
+        _check_integer_offsets(module)
+
+
+def test_check_integer_offsets_skips_offsets_that_cannot_be_evaluated() -> None:
+    # GIVEN a graph where the offset is a graph input
+    graph = torch.fx.Graph()
+    input_node = graph.placeholder("x")
+    scale_node = graph.placeholder("scale")
+    offset_node = graph.placeholder("offset")
+    quantize_node = graph.call_function(
+        torch.ops.fastforward.affine_static_quantize.default,
+        args=(input_node, scale_node, (1,), 8.0, torch.int8, offset_node),
+    )
+    graph.output(quantize_node)
+    module = torch.fx.GraphModule(torch.nn.Module(), graph)
+
+    # WHEN/THEN checking the offsets does not raise, as the offset has no known value
+    _check_integer_offsets(module)

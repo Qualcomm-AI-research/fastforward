@@ -14,6 +14,7 @@ import onnxruntime  # type: ignore[import-untyped]
 import pytest
 import torch
 
+from fastforward.exceptions import ExportError
 from fastforward.export.export import export
 from fastforward.quantization.granularity import Granularity
 from fastforward.quantization.quant_init import QuantizerCollection
@@ -529,3 +530,85 @@ def test_export_writes_model_io_pickle(
     assert not isinstance(io_dict["input"][0], ff.QuantizedTensor)
     assert isinstance(io_dict["output"][0], torch.Tensor)
     assert not isinstance(io_dict["output"][0], ff.QuantizedTensor)
+
+
+def _asymmetric_model_with_activation_offsets(
+    simple_model: QuantizedModelFixture, data: torch.Tensor, round_offset: bool
+) -> torch.nn.Module:
+    """Calibrate `simple_model` with asymmetric activation quantizers that have fractional offsets."""
+    quant_model, activation_quantizers, parameter_quantizers = simple_model
+    activation_quantizers.initialize(
+        ff.nn.LinearQuantizer,
+        num_bits=8,
+        granularity=ff.PerTensor(),
+        symmetric=False,
+        round_offset=round_offset,
+    )
+    parameter_quantizers.initialize(
+        ff.nn.LinearQuantizer, num_bits=8, granularity=ff.PerChannel(0), symmetric=True
+    )
+    with ff.estimate_ranges(quant_model, ff.range_setting.smoothed_minmax):
+        quant_model(data)
+    quant_model.eval()
+
+    offsets = [
+        module.offset
+        for module in quant_model.modules()
+        if isinstance(module, ff.nn.LinearQuantizer) and module.offset is not None
+    ]
+    assert any(not torch.equal(offset, offset.round()) for offset in offsets)
+    return quant_model
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("export_format", ["onnx", "onnx_qdq"])
+def test_export_rejects_quantizers_with_non_integer_offsets(
+    tmp_path: pathlib.Path,
+    simple_model: QuantizedModelFixture,
+    _seed_prngs: int,
+    export_format: str,
+) -> None:
+    # GIVEN a model with quantizers that do not round their (fractional) offsets
+    data = torch.randn(32, 10)
+    quant_model = _asymmetric_model_with_activation_offsets(simple_model, data, round_offset=False)
+
+    # WHEN exporting the model
+    # THEN the export fails instead of silently rounding the offsets
+    with pytest.raises(ExportError, match="integer"):
+        export(
+            quant_model,
+            (data,),
+            tmp_path,
+            "non_integer_offsets",
+            target="qnn",
+            format=export_format,
+            onnx_export_options=ONNX_EXPORT_OPTIONS if export_format == "onnx" else None,
+        )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("export_format", ["onnx", "onnx_qdq"])
+def test_export_supports_quantizers_that_round_their_offsets(
+    tmp_path: pathlib.Path,
+    simple_model: QuantizedModelFixture,
+    _seed_prngs: int,
+    export_format: str,
+) -> None:
+    # GIVEN a model with quantizers that round their (fractional) offsets
+    data = torch.randn(32, 10)
+    quant_model = _asymmetric_model_with_activation_offsets(simple_model, data, round_offset=True)
+    model_name = "rounded_offsets"
+
+    # WHEN exporting the model
+    export(
+        quant_model,
+        (data,),
+        tmp_path,
+        model_name,
+        target="qnn",
+        format=export_format,
+        onnx_export_options=ONNX_EXPORT_OPTIONS if export_format == "onnx" else None,
+    )
+
+    # THEN the export succeeds and writes the ONNX artifact
+    assert (tmp_path / f"{model_name}.onnx").is_file()

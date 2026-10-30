@@ -51,10 +51,11 @@ def affine_dynamic_quantize_fn(
     symmetric: bool,
     allow_one_sided: bool,
     quantized_dtype: torch.dtype | None,
+    round_offset: bool = True,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
     encoded_tile_size = _encode_tile_size(tile_size, data.shape)
     return AffineDynamicQuantizeFn.apply(  # type: ignore[no-any-return]
-        data, encoded_tile_size, num_bits, symmetric, allow_one_sided, quantized_dtype
+        data, encoded_tile_size, num_bits, symmetric, allow_one_sided, quantized_dtype, round_offset
     )
 
 
@@ -142,11 +143,12 @@ class AffineDynamicQuantizeFn(torch.autograd.Function):
         symmetric: bool,
         allow_one_sided: bool,
         quantized_dtype: torch.dtype | None,
+        round_offset: bool,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         quant_dtype = quantized_dtype or data.dtype
         tile_size = _decode_tile_size(tile_size, data.shape)
         return ops.affine_dynamic_quantize_op(  # type: ignore[no-any-return]
-            data, tile_size, num_bits, symmetric, allow_one_sided, quant_dtype
+            data, tile_size, num_bits, symmetric, allow_one_sided, quant_dtype, round_offset
         )
 
     @staticmethod
@@ -154,10 +156,10 @@ class AffineDynamicQuantizeFn(torch.autograd.Function):
     @torch.autograd.function.once_differentiable
     def backward(
         ctx: Any, output_grad: torch.Tensor, scale_grad: torch.Tensor, offset_grad: torch.Tensor
-    ) -> tuple[torch.Tensor, None, None, None, None, None]:
+    ) -> tuple[torch.Tensor, None, None, None, None, None, None]:
         del scale_grad, offset_grad
         grad = output_grad
-        return (grad, None, None, None, None, None)
+        return (grad, None, None, None, None, None, None)
 
 
 class AffineDequantizeFn(torch.autograd.Function):

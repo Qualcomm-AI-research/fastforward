@@ -30,7 +30,9 @@ def quantization_context(
         scale: Scale parameters to use for quantization. Its dimensionality must match the number
             of tiles as inferred based on the input data and `granularity`
         offset: Offset parameters to use for quantization. Its dimensionality must match the number
-            of tiles as inferred based on the input data and `granularity`
+            of tiles as inferred based on the input data and `granularity`.
+            The offset is used as given: it is not rounded to an integer. Pass a rounded
+            offset (e.g., `round_ste(offset)`) for an integer-aligned quantization grid.
         granularity: The granularity to use for quantization
         num_bits: Bitwidth for quantization
         output_dtype: The data type in which the quantized data is stored
@@ -69,7 +71,9 @@ def quantize(
         scale: Scale parameters to use for quantization. Its dimensionality must match the number
             of tiles as inferred based on `input` data and `granularity`
         offset: Offset parameters to use for quantization. Its dimensionality must match the number
-            of tiles as inferred based on the `input` data and `granularity`
+            of tiles as inferred based on the `input` data and `granularity`.
+            The offset is used as given: it is not rounded to an integer. Pass a rounded
+            offset (e.g., `round_ste(offset)`) for an integer-aligned quantization grid.
         granularity: The granularity to use for quantization
         num_bits: Bitwidth for quantization
         output_dtype: The data type in which the quantized data is stored
@@ -102,7 +106,9 @@ def quantize_per_tile(
         scale: Scale parameters to use for quantization. Its dimensionality must match the number
             of tiles as inferred based on `input` data and `granularity`
         offset: Offset parameters to use for quantization. Its dimensionality must match the number
-            of tiles as inferred based on the `input` data and `granularity`
+            of tiles as inferred based on the `input` data and `granularity`.
+            The offset is used as given: it is not rounded to an integer. Pass a rounded
+            offset (e.g., `round_ste(offset)`) for an integer-aligned quantization grid.
         tile_size: The tile_size to 'break' up the input tensor quantization
         num_bits: Bitwidth for quantization
         output_dtype: The data type in which the quantized data is stored
@@ -126,7 +132,8 @@ def quantize_per_tensor(
     Args:
         input: The data to be quantized
         scale: Scale parameters to use for quantization.
-        offset: Offset parameters to use for quantization.
+        offset: Offset parameters to use for quantization. The offset is used as given: it is
+            not rounded to an integer.
         num_bits: Bitwidth for quantization
         output_dtype: The data type in which the quantized data is stored
 
@@ -150,7 +157,8 @@ def quantize_per_channel(
     Args:
         input: The data to be quantized
         scale: Scale parameters to use for quantization.
-        offset: Offset parameters to use for quantization.
+        offset: Offset parameters to use for quantization. The offset is used as given: it is
+            not rounded to an integer.
         axis: The channel (or channels) to share parameters over
         num_bits: Bitwidth for quantization
         output_dtype: The data type in which the quantized data is stored
@@ -177,7 +185,8 @@ def quantize_per_block(
     Args:
         input: The data to be quantized
         scale: Scale parameters to use for quantization.
-        offset: Offset parameters to use for quantization.
+        offset: Offset parameters to use for quantization. The offset is used as given: it is
+            not rounded to an integer.
         channel_axis: The axis along which blocks are repeated
         block_axis: The axis along which blocks are created
         block_size: The number of blocks in `block_axis`

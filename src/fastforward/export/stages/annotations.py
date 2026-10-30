@@ -29,12 +29,18 @@ def _ff_quantizer_spec(
         msg = f"Unsupported target: {node.target}"
         raise NotImplementedError(msg)
 
-    data, scale, tile_size, num_bits, _output_dtype, offset = node.args
+    # data, scale, tile_size, num_bits, _output_dtype, offset = node.args
+    data = _ff_op_argument(node, "data")
+    scale = _ff_op_argument(node, "scale")
+    tile_size = _ff_op_argument(node, "tile_size")
+    num_bits = _ff_op_argument(node, "num_bits")
+    _output_dtype = _ff_op_argument(node, "output_dtype")
+    offset = _ff_op_argument(node, "offset")
 
-    assert isinstance(scale, torch.fx.Node) and isinstance(scale.target, str)
-    assert isinstance(offset, torch.fx.Node) and isinstance(offset.target, str)
-    scale_value = quant_params[scale.target]
-    offset_value = quant_params[offset.target]
+    assert isinstance(scale, torch.fx.Node)
+    assert isinstance(offset, torch.fx.Node)
+    scale_value = quant_params[scale.name]
+    offset_value = quant_params[offset.name]
     symmetric = _is_symmetric_offset(offset_value)
 
     if not isinstance(num_bits, (int, float)):
@@ -46,7 +52,7 @@ def _ff_quantizer_spec(
         raise ValueError(msg)
 
     if not symmetric:
-        offset_value = 2 ** (num_bits - 1) - quant_params[offset.target]
+        offset_value = 2 ** (num_bits - 1) - offset_value
 
     tile_size_tuple: tuple[int, ...] | None = None
     if isinstance(tile_size, torch.Size):
@@ -75,6 +81,23 @@ def _ff_quantizer_spec(
         tile_size=tile_size_tuple,
         data_shape=data_shape_tuple,
     )
+
+
+def _ff_op_argument(node: torch.fx.Node, name: str) -> Any:
+    """Return argument `name` of an FF op node, falling back to its schema default."""
+    op = cast(torch._ops.OpOverload, node.target)
+    for index, argument in enumerate(op._schema.arguments):
+        if argument.name != name:
+            continue
+        if index < len(node.args):
+            return node.args[index]
+        if name in node.kwargs:
+            return node.kwargs[name]
+        if argument.has_default_value():
+            return argument.default_value
+        break
+    msg = f"{node.target} has no value for argument '{name}'"
+    raise ValueError(msg)
 
 
 def _is_symmetric_offset(offset: torch.Tensor | float) -> bool:

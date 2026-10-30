@@ -166,7 +166,7 @@ def column_quantizer(
     """
     out_features, in_features = weight_shape
     scale: torch.Tensor = weight_quantizer.scale
-    offset: torch.Tensor | None = weight_quantizer.offset
+    offset: torch.Tensor | None = weight_quantizer.effective_offset
 
     match weight_quantizer.granularity:
         case granularities.PerTensor():

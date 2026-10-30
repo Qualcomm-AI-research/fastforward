@@ -1,7 +1,6 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-import itertools
 import logging
 
 from collections import deque
@@ -118,8 +117,12 @@ class PropagateFFQuantSpecs:
 def _ff_quantization_parameters(
     module: torch.fx.GraphModule,
 ) -> dict[str, torch.Tensor]:
-    """Helper to obtain all quantization parameter tensors from module."""
-    all_params = dict(itertools.chain(module.named_parameters(), module.named_buffers()))
+    """Helper to obtain all quantization parameter tensors from module.
+
+    Quantization parameters are either direct parameters/buffers of `module` or
+    are derived from them (e.g., a rounded offset). The returned dictionary maps
+    the name of the node providing the parameter to its value.
+    """
     quant_params: dict[str, torch.Tensor] = {}
     scale: Any = None
     offset: Any = None
@@ -136,10 +139,42 @@ def _ff_quantization_parameters(
             if param_node is None:
                 continue
             assert isinstance(param_node, torch.fx.Node)
-            assert isinstance(param_node.target, str)
-            quant_params[param_node.target] = all_params[param_node.target]
+            if param_node.name not in quant_params:
+                with torch.no_grad():
+                    quant_params[param_node.name] = _evaluate_param_node(param_node, module)
 
     return quant_params
+
+
+def _evaluate_param_node(node: torch.fx.Node, module: torch.nn.Module) -> torch.Tensor:
+    """Evaluate `node` by recursively evaluating the parameters it is derived from."""
+    if node.op == "get_attr":
+        assert isinstance(node.target, str)
+        return _get_attr_tensor(module, node.target)
+
+    if node.op != "call_function":
+        msg = f"Cannot determine the value of quantization parameter node {node.name} ({node.op})"
+        raise NotImplementedError(msg)
+
+    def evaluate(arg: Any) -> Any:
+        if isinstance(arg, torch.fx.Node):
+            return _evaluate_param_node(arg, module)
+        return arg
+
+    args = torch.fx.node.map_aggregate(node.args, evaluate)
+    kwargs = torch.fx.node.map_aggregate(node.kwargs, evaluate)
+    assert callable(node.target)
+    return node.target(*args, **kwargs)  # type: ignore[no-any-return]
+
+
+def _get_attr_tensor(module: torch.nn.Module, target: str) -> torch.Tensor:
+    value: Any = module
+    for atom in target.split("."):
+        value = getattr(value, atom)
+    if not isinstance(value, torch.Tensor):
+        msg = f"get_attr target '{target}' is a {type(value).__name__}, not a tensor"
+        raise TypeError(msg)
+    return value
 
 
 def _ff_quantization_nodes(graph: torch.fx.Graph) -> Iterator[torch.fx.Node]:

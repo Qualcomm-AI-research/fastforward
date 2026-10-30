@@ -10,13 +10,19 @@ from fastforward.algorithms.hessian_calculation import finalize_hessian, hessian
 
 
 def _quantized_linear(
-    granularity: ff.granularity.Granularity, num_bits: int = 4, symmetric: bool = False
+    granularity: ff.granularity.Granularity,
+    num_bits: int = 4,
+    symmetric: bool = False,
+    round_offset: bool = True,
 ) -> ff.nn.QuantizedLinear:
     """Create a QuantizedLinear with an uncalibrated LinearQuantizer on its weight."""
     torch.manual_seed(0)
     module = ff.nn.QuantizedLinear(64, 32, bias=False)
     module.weight_quantizer = ff.nn.LinearQuantizer(
-        num_bits=num_bits, granularity=granularity, symmetric=symmetric
+        num_bits=num_bits,
+        granularity=granularity,
+        symmetric=symmetric,
+        round_offset=round_offset,
     )
     return module
 
@@ -206,6 +212,38 @@ def test_adascale_without_optimization_matches_nearest_rounding(
 
     # THEN the stored weight is exactly the round-to-nearest weight, for every granularity
     torch.testing.assert_close(module.weight.data, nearest)
+
+
+@pytest.mark.parametrize("round_offset", [True, False], ids=["rounded", "non_rounded"])
+def test_adascale_respects_the_round_offset_of_the_weight_quantizer(round_offset: bool) -> None:
+    # GIVEN an asymmetric layer whose quantizer does or does not round its offset
+    granularity = ff.granularity.PerChannel(channel_dim=0)
+    nearest = _nearest_weight(_quantized_linear(granularity, round_offset=round_offset))
+    module = _quantized_linear(granularity, round_offset=round_offset)
+    batches = _batches(_activations())
+
+    # WHEN we run AdaScale without optimization steps
+    with torch.no_grad():
+        adascale(module, batches, batches, num_iterations=0)
+
+    # THEN the weight is the round-to-nearest weight of that quantizer
+    torch.testing.assert_close(module.weight.data, nearest)
+
+    # AND the stored offset is fractional for a quantizer that does not round it
+    offset = _weight_quantizer(module).offset
+    assert offset is not None
+    if not round_offset:
+        assert not torch.equal(offset, offset.round())
+
+    # WHEN we run AdaScale with optimization steps
+    module = _quantized_linear(granularity, round_offset=round_offset)
+    with torch.no_grad():
+        adascale(module, batches, batches, num_iterations=20)
+    with ff.strict_quantization(False), torch.no_grad():
+        requantized = module.weight_quantizer(module.weight).dequantize()
+
+    # THEN the weight lies on the grid of the stored quantizer
+    torch.testing.assert_close(requantized, module.weight.data)
 
 
 def test_adascale_keeps_the_existing_grid_for_a_none_range_estimator() -> None:

@@ -38,6 +38,10 @@ class DynamicLinearQuantizer(AbstractAffineQuantizer[DynamicAffineQuantParams]):
         quantized_dtype: datatype in which the quantized data is stored
         parameter_inference_fn: function that determines scale and offset
             dynamically. If omitted, a min/max inference method is used.
+        round_offset: Whether to round the offset to the nearest integer when
+            quantizing. If False, the offset is used as-is, which allows
+            quantization grids that are not aligned with integer values.
+            (Default: True)
     """
 
     def __init__(
@@ -49,6 +53,7 @@ class DynamicLinearQuantizer(AbstractAffineQuantizer[DynamicAffineQuantParams]):
         parameter_inference_fn: DynamicParamInferenceFn | None = None,
         allow_one_sided: bool = True,
         symmetric: bool = False,
+        round_offset: bool = True,
     ):
         super().__init__(
             num_bits=num_bits, granularity=granularity, quantized_dtype=quantized_dtype
@@ -59,6 +64,7 @@ class DynamicLinearQuantizer(AbstractAffineQuantizer[DynamicAffineQuantParams]):
         self.parameter_inference_fn = parameter_inference_fn
         self.symmetric = symmetric
         self.allow_one_sided = allow_one_sided
+        self.round_offset = round_offset
 
     @override
     def quantization_parameters(self) -> DynamicAffineQuantParams:
@@ -74,6 +80,7 @@ class DynamicLinearQuantizer(AbstractAffineQuantizer[DynamicAffineQuantParams]):
             parameter_inference_fn=self.parameter_inference_fn,
             symmetric=self.symmetric,
             allow_one_sided=self.allow_one_sided,
+            round_offset=self.round_offset,
         )
 
     @property

@@ -20,6 +20,7 @@ import torch.utils._pytree as pytree
 import fastforward as ff
 
 from fastforward.quantization import affine, tiled_tensor
+from fastforward.quantization.ste import round_ste
 from fastforward.range_setting import RangeEstimator, smoothed_minmax
 
 logger = logging.getLogger(__name__)
@@ -283,6 +284,7 @@ class AdaScaleParameters:
         self._tile_size = quantizer.granularity.tile_size(weight.shape)
         self._integer_minimum = quantizer.integer_minimum
         self._integer_maximum = quantizer.integer_maximum
+        self._round_offset = quantizer.round_offset
 
         # The calibrated range of each tile, which the clipping factors scale.
         scale = quantizer.scale.detach().float().reshape(-1, 1)
@@ -355,6 +357,8 @@ class AdaScaleParameters:
     def quantization_parameters(self) -> tuple[torch.Tensor, torch.Tensor | None]:
         """Return the scale and offset of the clipped range, one value per tile.
 
+        The offset is not rounded, even if the weight quantizer rounds its offset.
+
         OmniQuant clips the calibrated range `[min, max]` of each tile to
         `[exp(beta) * min, exp(gamma) * max]`. At `beta = gamma = 0` this is the calibrated
         range.
@@ -395,6 +399,9 @@ class AdaScaleParameters:
         """
         # The rounding passes the gradient straight through.
         scale, offset = self.quantization_parameters()
+        if self._round_offset and offset is not None:
+            # The static affine ops does not round the offset
+            offset = round_ste(offset)
         quantized = affine.quantize(
             self.adjusted_weight(), scale, offset, self._granularity, self._num_bits
         )

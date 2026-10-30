@@ -35,6 +35,9 @@ def quantization_range(
 
     If both scale and offset are tensors, their dimensions must match.
 
+    The range is computed from the offset as-is, i.e., it is not rounded.
+    This makes this function the inverse of `parameters_for_range`.
+
     Args:
         scale: Scale for quantization
         offset: Offset for quantization

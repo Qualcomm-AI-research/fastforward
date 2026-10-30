@@ -426,3 +426,122 @@ def test_reset_parameters() -> None:
     quantizer.reset_parameters()
     assert isinstance(quantizer.scale, torch.nn.UninitializedParameter)
     assert isinstance(quantizer.offset, torch.nn.UninitializedBuffer)
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_linear_quantizer_round_offset(round_offset: bool) -> None:
+    # GIVEN an asymmetric quantizer with a fractional offset
+    data = torch.linspace(-2, 14, 17)
+    quantizer = LinearQuantizer(num_bits=4, symmetric=False, round_offset=round_offset)
+    quantizer.quantization_range = (torch.tensor(-1.3), torch.tensor(14.0))
+    assert quantizer.offset is not None
+    assert quantizer.round_offset == round_offset
+
+    # WHEN quantizing data
+    quant_data = cast(QuantizedTensor, quantizer(data))
+
+    # THEN the offset is used as configured
+    effective_offset = quantizer.offset.detach()
+    effective_offset = effective_offset.round() if round_offset else effective_offset
+    expected_raw = torch.clamp(
+        torch.round(data / quantizer.scale.detach() - effective_offset), -8, 7
+    )
+    torch.testing.assert_close(quant_data.raw_data, expected_raw)
+    torch.testing.assert_close(
+        quant_data.dequantize(), (expected_raw + effective_offset) * quantizer.scale.detach()
+    )
+
+
+def test_linear_quantizer_round_offset_defaults_to_true() -> None:
+    # GIVEN a quantizer created without the `round_offset` argument
+    quantizer = LinearQuantizer(num_bits=4, symmetric=False)
+
+    # THEN the offset is rounded
+    assert quantizer.round_offset is True
+
+
+def test_linear_quantizer_non_rounded_offset_gradients() -> None:
+    # GIVEN an asymmetric quantizer with non-rounded fractional offset
+    data = torch.linspace(-4, 20, 25)
+    quantizer = LinearQuantizer(num_bits=3, symmetric=False, round_offset=False)
+    quantizer.quantization_range = (torch.tensor(-1.3), torch.tensor(10.0))
+    assert quantizer.offset is not None
+
+    # WHEN backpropagating through the quantizer
+    quantizer(data).dequantize().sum().backward()
+
+    # THEN the offset receives a gradient from the clipped elements
+    assert quantizer.offset.grad is not None
+    assert quantizer.scale.grad is not None
+    assert quantizer.offset.grad.abs().sum() > 0
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_linear_quantizer_quantization_range_roundtrips(round_offset: bool) -> None:
+    # GIVEN a quantizer that does or does not round its (fractional) offset
+    min_range, max_range = torch.tensor(-1.3), torch.tensor(14.0)
+    quantizer = LinearQuantizer(num_bits=4, symmetric=False, round_offset=round_offset)
+
+    # WHEN setting the range
+    quantizer.quantization_range = (min_range, max_range)
+
+    # THEN the range is returned as set, independent of `round_offset`
+    assert quantizer.offset is not None
+    assert not torch.equal(quantizer.offset, quantizer.offset.round())
+    new_min, new_max = quantizer.quantization_range
+    torch.testing.assert_close(new_min, min_range.reshape(1))
+    torch.testing.assert_close(new_max, max_range.reshape(1))
+
+
+def test_linear_quantizer_effective_quantization_range_is_none_when_uninitialized() -> None:
+    # GIVEN a quantizer without initialized parameters
+    quantizer = LinearQuantizer(num_bits=4, symmetric=False)
+
+    # WHEN requesting the effective quantization range
+    # THEN no range is available
+    assert quantizer.effective_quantization_range == (None, None)
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_linear_quantizer_effective_quantization_range(round_offset: bool) -> None:
+    # GIVEN an asymmetric quantizer with a fractional offset
+    quantizer = _quantizer_with_fractional_offset(round_offset)
+
+    # WHEN requesting the effective quantization range
+    effective_min, effective_max = quantizer.effective_quantization_range
+
+    # THEN the range is computed from the offset that is used for quantization
+    assert quantizer.offset is not None
+    offset = quantizer.offset.detach()
+    effective_offset = offset.round() if round_offset else offset
+    scale = quantizer.scale.detach()
+    int_min, int_max = quantizer.integer_minimum, quantizer.integer_maximum
+    torch.testing.assert_close(effective_min, (int_min + effective_offset) * scale)
+    torch.testing.assert_close(effective_max, (int_max + effective_offset) * scale)
+
+
+@pytest.mark.parametrize("round_offset", [True, False])
+def test_linear_quantizer_effective_quantization_range_differs_only_if_offset_is_rounded(
+    round_offset: bool,
+) -> None:
+    # GIVEN an asymmetric quantizer with a fractional offset
+    quantizer = _quantizer_with_fractional_offset(round_offset)
+
+    # WHEN comparing the effective range with the range of the offset as-is
+    effective_range = quantizer.effective_quantization_range
+    plain_range = quantizer.quantization_range
+
+    # THEN they only differ if the offset is rounded
+    effective_min, effective_max = cast(tuple[torch.Tensor, torch.Tensor], effective_range)
+    plain_min, plain_max = cast(tuple[torch.Tensor, torch.Tensor], plain_range)
+    assert torch.allclose(effective_min, plain_min) == (not round_offset)
+    assert torch.allclose(effective_max, plain_max) == (not round_offset)
+
+
+def _quantizer_with_fractional_offset(round_offset: bool) -> LinearQuantizer:
+    quantizer = LinearQuantizer(num_bits=4, symmetric=False, round_offset=round_offset)
+    quantizer.integer_minimum
+    quantizer.quantization_range = (torch.tensor(-1.3), torch.tensor(14.0))
+    assert quantizer.offset is not None
+    assert not torch.equal(quantizer.offset, quantizer.offset.round())
+    return quantizer

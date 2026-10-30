@@ -1,13 +1,16 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+import pytest
 import torch
 
 from fastforward.export.stages.passes import (
     FF_QUANTIZATION_SPEC,
     AnnotateFFQuantSpecs,
     PropagateFFQuantSpecs,
+    _evaluate_param_node,
     _ff_quantization_nodes,
+    _ff_quantization_parameters,
 )
 
 
@@ -92,6 +95,27 @@ def _build_module_with_mixed_ops_and_quantization() -> torch.fx.GraphModule:
 
     module: torch.fx.GraphModule = torch.fx.GraphModule(root, graph)
     return module
+
+
+def _build_module_with_derived_offset() -> tuple[torch.fx.GraphModule, torch.fx.Node]:
+    """Build a quantize op whose offset is derived from a buffer, as with a rounded offset."""
+    root = _QuantParamHost()
+    root.register_buffer("fractional_offset", torch.tensor([10.4, -3.6]))
+    graph = torch.fx.Graph()
+
+    input_node = graph.placeholder("x")
+    scale_node = graph.get_attr("scale")
+    fractional_offset_node = graph.get_attr("fractional_offset")
+    offset_node = graph.call_function(torch.ops.aten.round.default, args=(fractional_offset_node,))
+
+    quantize_node = graph.call_function(
+        torch.ops.fastforward.affine_static_quantize.default,
+        args=(input_node, scale_node, (1,), 8.0, torch.int8, offset_node),
+    )
+    graph.output(quantize_node)
+
+    module: torch.fx.GraphModule = torch.fx.GraphModule(root, graph)
+    return module, offset_node
 
 
 def _build_module_with_view() -> tuple[torch.fx.GraphModule, torch.fx.Node, torch.fx.Node]:
@@ -291,3 +315,52 @@ def test_propagate_ff_quant_specs_preserves_existing_view_encoding() -> None:
     assert propagated_view_node.meta[FF_QUANTIZATION_SPEC] is output_spec
     assert propagated_view_node.meta[FF_QUANTIZATION_SPEC] is not input_spec
     assert propagated_view_node is view_node
+
+
+def test_ff_quantization_parameters_evaluates_derived_offset_nodes() -> None:
+    # GIVEN: A quantize op whose offset is a node derived from a buffer (a rounded offset).
+    module, offset_node = _build_module_with_derived_offset()
+
+    # WHEN: Collecting the quantization parameters of the module.
+    quant_params = _ff_quantization_parameters(module)
+
+    # THEN: The derived offset node is evaluated, and the scale is read from its buffer.
+    torch.testing.assert_close(quant_params[offset_node.name], torch.tensor([10.0, -4.0]))
+    torch.testing.assert_close(quant_params["scale"], torch.tensor([0.5]))
+
+
+def test_evaluate_param_node_evaluates_call_function_nodes_with_constant_arguments() -> None:
+    # GIVEN: A node derived from a buffer, that is combined with a constant argument.
+    module, offset_node = _build_module_with_derived_offset()
+    shifted_node = module.graph.call_function(
+        torch.ops.aten.add.Tensor, args=(offset_node, 1.0), kwargs={}
+    )
+
+    # WHEN: Evaluating the derived node.
+    value = _evaluate_param_node(shifted_node, module)
+
+    # THEN: The node is evaluated recursively, including the non-node arguments.
+    torch.testing.assert_close(value, torch.tensor([11.0, -3.0]))
+
+
+def test_evaluate_param_node_rejects_unsupported_node_types() -> None:
+    # GIVEN: A graph where the parameter is a placeholder, whose value cannot be determined.
+    _, placeholder, _ = _build_module_with_view()
+
+    # WHEN/THEN: Evaluating the node raises a NotImplementedError.
+    with pytest.raises(NotImplementedError, match="Cannot determine"):
+        _evaluate_param_node(placeholder, torch.nn.Module())
+
+
+def test_annotate_ff_quant_specs_uses_the_value_of_a_derived_offset() -> None:
+    # GIVEN: A quantize op whose offset is derived (rounded) from a fractional buffer.
+    module, _ = _build_module_with_derived_offset()
+
+    # WHEN: Running FF quantization annotation pass.
+    output_module = AnnotateFFQuantSpecs()(module).graph_module
+
+    # THEN: The spec holds the evaluated (rounded) offset, in QNN convention.
+    input_node = next(node for node in output_module.graph.nodes if node.op == "placeholder")
+    spec = input_node.meta[FF_QUANTIZATION_SPEC]
+    torch.testing.assert_close(spec.offset, 2**7 - torch.tensor([10.0, -4.0]))
+    assert not spec.symmetric

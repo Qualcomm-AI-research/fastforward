@@ -19,6 +19,7 @@ from fastforward.quantization.function import (
     QuantizationFunction,
     QuantParams_co,
 )
+from fastforward.quantization.ste import round_ste
 from fastforward.quantized_tensor import QuantizedTensor
 
 
@@ -31,6 +32,7 @@ class AbstractAffineQuantizer(Quantizer, abc.ABC, Generic[QuantParams_co]):
         num_bits: Bitwidth of quantization output granularity
         granularity: Granularity object that specifies the quantization
             granularity
+        quantized_dtype: datatype in which the quantized data is stored
     """
 
     def __init__(
@@ -139,6 +141,12 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
         param_dtype: datatype in which the quantization parameters are stored
             (which can affect the datatype in which quantization is simulated)
         device: The device used for parameters
+        round_offset: Whether to round the offset to the nearest integer when
+            quantizing. If False, the offset is used as-is, which allows
+            quantization grids that are not aligned with integer values.
+            Note that exporting non-integer offsets to formats that require integer
+            zero points (e.g., ONNX Q/DQ and QNN encodings) is not supported.
+            (Default: True)
     """
 
     scale: torch.nn.Parameter | torch.nn.UninitializedParameter
@@ -154,6 +162,7 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
         quantized_dtype: torch.dtype | None = None,
         param_dtype: torch.dtype | None = None,
         device: torch.device | str = "cpu",
+        round_offset: bool = True,
     ) -> None:
         super().__init__(
             num_bits=num_bits, granularity=granularity, quantized_dtype=quantized_dtype
@@ -161,6 +170,7 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
 
         self.scale = torch.nn.UninitializedParameter(device=device, dtype=param_dtype)  # type: ignore[call-arg]
         self.allow_one_sided = allow_one_sided
+        self.round_offset = round_offset
 
         if symmetric and not allow_one_sided:
             self.register_parameter("offset", None)
@@ -225,6 +235,8 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
     def extra_repr(self) -> str:
         """Provide extra repr information on num_bits, symmetric flag and granularities."""
         extra_repr = f"symmetric={self.symmetric}"
+        if not self.round_offset:
+            extra_repr += ", round_offset=False"
         super_extra = super().extra_repr()
         if super_extra != "":
             return super_extra + ", " + extra_repr
@@ -235,7 +247,7 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
     def quantization_parameters(self) -> "affine_quant.StaticAffineQuantParams":
         return affine_quant.StaticAffineQuantParams(
             scale=self.scale,
-            offset=self.offset,
+            offset=self.effective_offset,
             granularity=self.granularity,
             num_bits=self.num_bits,
             quantized_dtype=self.quantized_dtype,
@@ -283,6 +295,8 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
         """Part of fastforward.range_setting.SupportsRangeBasedOperator Protocol."""
         del data_shape
         scale, offset = self._parameters_for_range(min_range, max_range)
+        if self.round_offset and offset is not None:
+            offset = round_ste(offset)
         quant_context = affine_quant.quantization_context(
             scale=scale,
             offset=offset,
@@ -313,10 +327,15 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
     ) -> tuple[torch.Tensor | float | None, torch.Tensor | float | None]:
         """Getter for quantization range.
 
+        The range is computed from the offset as-is, regardless of `round_offset`,
+        such that it is the inverse of the setter. If `round_offset` is True, the
+        range that is effectively used for quantization is computed with the
+        rounded offset.
+
         Returns:
             tuple[torch.Tensor, torch.Tensor]:
-                `Tuple` of tensor representing the minimum and maximum thresholds of the
-                quantization range, respectively.
+                `Tuple` of tensor representing the minimum and maximum thresholds
+                of the quantization range, respectively.
 
         Part of fastforward.range_setting.RangeSettable Protocol
         """
@@ -330,8 +349,7 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
     ) -> None:
         """Setter for quantization range.
 
-        `quantization_range` is part of the
-        fastforward.range_setting.RangeSettable Protocol
+        Part of the fastforward.range_setting.RangeSettable Protocol
         """
         try:
             min, max = (ensure_tensor(t, device=self.scale.device) for t in quant_range)
@@ -355,3 +373,27 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
                     _ = self.offset.copy_(offset)
                 else:
                     _ = self.offset.fill_(0.0)
+
+    @property
+    def effective_offset(self) -> torch.Tensor | None:
+        """Getter for effective offset used in the quantization function (eventually-rounded)."""
+        if self.round_offset and self.offset is not None:
+            return round_ste(self.offset)
+        return self.offset
+
+    @property
+    def effective_quantization_range(
+        self,
+    ) -> tuple[torch.Tensor | float | None, torch.Tensor | float | None]:
+        """Getter for effective quantization range.
+
+        The range is computed from the effective offset, taking into consideration
+        the `round_offset` flag.
+
+        Returns: `Tuple` of tensor or floats representing the minimum and maximum
+            thresholds of the quantization range, respectively.
+
+        """
+        if self.has_uninitialized_params:
+            return None, None
+        return affine_quant.quantization_range(self.scale, self.effective_offset, self.num_bits)
