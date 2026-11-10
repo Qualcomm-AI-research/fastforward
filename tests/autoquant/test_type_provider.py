@@ -16,6 +16,70 @@ from fastforward._autoquant.cst.filter import filter_nodes_by_type
 from fastforward._autoquant.tsp.context import module_context
 from fastforward._autoquant.tsp_provider import TypeInfo, TypeProvider, type_inference_scope
 
+# Analyzing `import torch` dominates these tests, so they share one module and
+# each test checks the expressions returned by its own function.
+_TORCH_SOURCE = """
+import torch
+from torch import Tensor as Parent
+
+def lengths(tensor: torch.Tensor, values: list[int]):
+    return len(tensor), len(values), len(tensor.shape)
+
+def dimensions(tensor: torch.Tensor, index: int):
+    shape = tensor.shape
+    return tensor.shape[0], tensor.shape[-1], shape[index]
+
+def tensor_values(x: torch.Tensor, weight: torch.nn.Parameter, n: int):
+    class Scaled(torch.Tensor): pass
+    class Aliased(Parent): pass
+    class Other: pass
+    class Shadows:
+        class Tensor: pass
+        class int: pass
+
+    scaled, alias, other = Scaled(), Aliased(), Other()
+    fake, fake_int = Shadows.Tensor(), Shadows.int()
+    return (
+        x, weight, scaled, x * n, x[0], torch.zeros(3), x.sum(), other, n * 2.0,
+        alias, fake, fake_int, torch.Tensor, torch.nn.Parameter,
+    )
+
+def tensor_sequences(x: torch.Tensor, weight: torch.nn.Parameter, n: int,
+                     tensors: list[torch.Tensor], pair: tuple[torch.Tensor, ...],
+                     weights: list[torch.nn.Parameter]):
+    return tensors, pair, [x, weight], [n, 2], x.shape, weights
+"""
+
+
+class _AnalyzedModule:
+    """A module with the types that the selected backend inferred for it."""
+
+    def __init__(self, source: str) -> None:
+        self._module = libcst.parse_module(source)
+        self._metadata = libcst.MetadataWrapper(self._module, unsafe_skip_copy=True).resolve(
+            TypeProvider
+        )
+
+    def returned_types(self, function: str) -> dict[str, TypeInfo]:
+        """Map each expression in the function's returned tuple to its type."""
+        definition = next(
+            node
+            for node in filter_nodes_by_type(self._module, libcst.FunctionDef)
+            if node.name.value == function
+        )
+        returned = next(filter_nodes_by_type(definition, libcst.Return)).value
+        assert isinstance(returned, libcst.Tuple)
+        return {
+            self._module.code_for_node(element.value): self._metadata[element.value]
+            for element in returned.elements
+        }
+
+
+@pytest.fixture(scope="module")
+def torch_module() -> _AnalyzedModule:
+    """Analyze the shared torch module once for all tests in this file."""
+    return _AnalyzedModule(_TORCH_SOURCE)
+
 
 @pytest.mark.slow
 def test_assignment_targets_and_values_have_inferred_numeric_types() -> None:
@@ -92,30 +156,21 @@ def values(integer: int, floating: float, boolean: bool, numeric: int | float,
 
 
 @pytest.mark.slow
-def test_len_returns_an_integer_scalar_for_tensors_lists_and_shapes() -> None:
+def test_len_returns_an_integer_scalar_for_tensors_lists_and_shapes(
+    torch_module: _AnalyzedModule,
+) -> None:
     """Infer scalar lengths even when the argument is a tensor or its shape.
 
     Autoquant must not quantize a length used as a dimension or scalar operand.
     Query the unannotated calls themselves so an annotation on an assignment
     cannot hide missing return-type inference from the selected backend.
     """
-    # GIVEN builtin len calls on a tensor, an ordinary list, and a tensor shape.
-    module = libcst.parse_module("""
-import torch
-
-def lengths(tensor: torch.Tensor, values: list[int]):
-    return len(tensor), len(values), len(tensor.shape)
-""")
-
-    # WHEN the selected backend infers each call's return type from real source.
-    metadata = libcst.MetadataWrapper(module, unsafe_skip_copy=True).resolve(TypeProvider)
-    returned = next(filter_nodes_by_type(module, libcst.Return)).value
-    assert isinstance(returned, libcst.Tuple)
+    # GIVEN / WHEN len calls on a tensor, a list, and a tensor shape in `lengths`.
+    infos = torch_module.returned_types("lengths")
+    assert set(infos) == {"len(tensor)", "len(values)", "len(tensor.shape)"}
 
     # THEN all lengths are integer scalars, not tensors or unknown types.
-    for element in returned.elements:
-        expression = module.code_for_node(element.value)
-        info = metadata[element.value]
+    for expression, info in infos.items():
         assert info.is_subtype("builtins.int"), expression
         assert not info.is_subtype("builtins.bool"), expression
         assert info.is_proven_scalar(), expression
@@ -123,31 +178,21 @@ def lengths(tensor: torch.Tensor, values: list[int]):
 
 
 @pytest.mark.slow
-def test_indexing_a_tensor_shape_returns_an_integer_scalar() -> None:
+def test_indexing_a_tensor_shape_returns_an_integer_scalar(
+    torch_module: _AnalyzedModule,
+) -> None:
     """Recognize individual shape dimensions as scalars after indexing.
 
     Shape unpacking and tensor.size(dim) do not exercise subscript inference.
     Autoquant also needs scalar metadata for tensor.shape[index], including
     negative indices and indexing a shape stored in a local variable.
     """
-    # GIVEN direct shape indexing and a shape stored before indexing by a variable.
-    module = libcst.parse_module("""
-import torch
-
-def dimensions(tensor: torch.Tensor, index: int):
-    shape = tensor.shape
-    return tensor.shape[0], tensor.shape[-1], shape[index]
-""")
-
-    # WHEN the selected backend infers the unannotated subscript expressions.
-    metadata = libcst.MetadataWrapper(module, unsafe_skip_copy=True).resolve(TypeProvider)
-    returned = next(filter_nodes_by_type(module, libcst.Return)).value
-    assert isinstance(returned, libcst.Tuple)
+    # GIVEN / WHEN direct and stored-shape subscripts in `dimensions`.
+    infos = torch_module.returned_types("dimensions")
+    assert set(infos) == {"tensor.shape[0]", "tensor.shape[-1]", "shape[index]"}
 
     # THEN dimensions remain integer scalars instead of inheriting the tensor's type.
-    for element in returned.elements:
-        expression = module.code_for_node(element.value)
-        info = metadata[element.value]
+    for expression, info in infos.items():
         assert info.is_subtype("builtins.int"), expression
         assert not info.is_subtype("builtins.bool"), expression
         assert info.is_proven_scalar(), expression
@@ -227,7 +272,9 @@ def test_identical_source_in_different_packages_uses_its_own_imports(tmp_path: P
 
 
 @pytest.mark.slow
-def test_tensor_values_and_subclasses_are_tensor_operands() -> None:
+def test_tensor_values_and_subclasses_are_tensor_operands(
+    torch_module: _AnalyzedModule,
+) -> None:
     """Recognize concrete tensors, including subclasses, as quantizable operands.
 
     Autoquant quantizes tensor operands and leaves scalars alone. Arguments,
@@ -235,25 +282,9 @@ def test_tensor_values_and_subclasses_are_tensor_operands() -> None:
     as tensors; Parameter and user subclasses must be too. An unrelated class
     and a scalar computation must not, so the check is not just permissive Any.
     """
-    # GIVEN tensor-valued expressions, tensor subclasses, an unrelated class, and a scalar.
-    module = libcst.parse_module("""
-import torch
-
-class Scaled(torch.Tensor): pass
-class Other: pass
-
-def values(x: torch.Tensor, weight: torch.nn.Parameter, scaled: Scaled, other: Other, n: int):
-    return x, weight, scaled, x * n, x[0], torch.zeros(3), x.sum(), other, n * 2.0
-""")
-
-    # WHEN the selected backend infers each returned expression.
-    metadata = libcst.MetadataWrapper(module, unsafe_skip_copy=True).resolve(TypeProvider)
-    returned = next(filter_nodes_by_type(module, libcst.Return)).value
-    assert isinstance(returned, libcst.Tuple)
-    is_tensor = {
-        module.code_for_node(element.value): metadata[element.value].is_subtype("torch.Tensor")
-        for element in returned.elements
-    }
+    # GIVEN / WHEN tensor values, local subclasses, and negative controls in `tensor_values`.
+    infos = torch_module.returned_types("tensor_values")
+    is_tensor = {expression: info.is_subtype("torch.Tensor") for expression, info in infos.items()}
 
     # THEN only the tensor values are tensor operands.
     assert is_tensor == {
@@ -266,34 +297,27 @@ def values(x: torch.Tensor, weight: torch.nn.Parameter, scaled: Scaled, other: O
         "x.sum()": True,
         "other": False,
         "n * 2.0": False,
+        "alias": True,
+        "fake": False,
+        "fake_int": False,
+        "torch.Tensor": False,
+        "torch.nn.Parameter": False,
     }
+    assert not infos["fake_int"].is_proven_scalar()
 
 
 @pytest.mark.slow
-def test_tensor_sequences_are_distinguished_from_integer_sequences() -> None:
+def test_tensor_sequences_are_distinguished_from_integer_sequences(
+    torch_module: _AnalyzedModule,
+) -> None:
     """Match tensor lists and tuples, but not shape-like integer sequences.
 
     Operations such as torch.cat take a sequence of tensors, while integer lists
     and tensor shapes are dimensions that must not be quantized. A sequence is
     also not itself a tensor operand.
     """
-    # GIVEN annotated and literal tensor sequences alongside integer sequences.
-    module = libcst.parse_module("""
-import torch
-
-def values(x: torch.Tensor, weight: torch.nn.Parameter, n: int,
-           tensors: list[torch.Tensor], pair: tuple[torch.Tensor, ...]):
-    return tensors, pair, [x, weight], [n, 2], x.shape
-""")
-
-    # WHEN the selected backend infers each returned expression.
-    metadata = libcst.MetadataWrapper(module, unsafe_skip_copy=True).resolve(TypeProvider)
-    returned = next(filter_nodes_by_type(module, libcst.Return)).value
-    assert isinstance(returned, libcst.Tuple)
-    infos = {
-        module.code_for_node(element.value): metadata[element.value]
-        for element in returned.elements
-    }
+    # GIVEN / WHEN annotated and literal sequences and a shape in `tensor_sequences`.
+    infos = torch_module.returned_types("tensor_sequences")
 
     # THEN only tensor sequences match Sequence[Tensor], and none is a single tensor.
     assert {name: info.is_sequence_of_subtype("torch.Tensor") for name, info in infos.items()} == {
@@ -302,5 +326,6 @@ def values(x: torch.Tensor, weight: torch.nn.Parameter, n: int,
         "[x, weight]": True,
         "[n, 2]": False,
         "x.shape": False,
+        "weights": True,
     }
     assert not any(info.is_subtype("torch.Tensor") for info in infos.values())
