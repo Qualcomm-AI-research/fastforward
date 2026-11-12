@@ -8,21 +8,22 @@ backs it. The backend is selected once, at import time, through the
 `FASTFORWARD_TYPE_BACKEND` environment variable, so switching backends is a
 developer/CI concern, not a public API concern.
 
-Mypy uses the shared TSP metadata provider with an in-process client. A
-remote backend supplies a TspClient launch command and registers its provider
-and call scope here; source-range queries, metadata, and lifecycle management
-remain in fastforward._autoquant.tsp.
+Backends register a metadata provider and call scope. Remote backends supply
+a client factory so they can complete startup before metadata collection.
 """
 
 import contextlib
 import dataclasses
 import os
 
-from typing import Callable
+from typing import Callable, ClassVar
 
 import libcst
 
 from fastforward._autoquant.mypy import type_provider as _mypy_backend
+from fastforward._autoquant.pyrefly.client import PyreflyTspClient
+from fastforward._autoquant.tsp.client import TypeClient
+from fastforward._autoquant.tsp.type_provider_impl import TspTypeProvider, make_call_scoped_cache
 from fastforward._autoquant.tsp.types import TypeInfo as TypeInfo
 
 ENV_VAR = "FASTFORWARD_TYPE_BACKEND"
@@ -37,11 +38,21 @@ class _Backend:
     scoped_cache: Callable[[], contextlib.AbstractContextManager[None]]
 
 
+def _tsp_backend(factory: Callable[[], TypeClient]) -> _Backend:
+    """Use the same client factory for metadata collection and call-scoped reuse."""
+
+    class Provider(TspTypeProvider):
+        CLIENT_FACTORY: ClassVar[Callable[[], TypeClient]] = factory
+
+    return _Backend(Provider, make_call_scoped_cache(factory))
+
+
 _BACKENDS: dict[str, _Backend] = {
     "mypy": _Backend(
         provider=_mypy_backend.MypyTypeProvider,
         scoped_cache=_mypy_backend.mypy_call_scoped_cache,
     ),
+    "pyrefly": _tsp_backend(PyreflyTspClient),
 }
 
 

@@ -124,6 +124,17 @@ class TspClient:
             )
         return TypeInfo(self._resolver.resolve(typ), _OPERATIONS)
 
+    def resolve_import(self, source_uri: str, module: str) -> str | None:
+        """Return the URI of the module that an absolute import resolves to."""
+        result = self._request(
+            "typeServer/resolveImport",
+            {
+                "sourceUri": source_uri,
+                "moduleDescriptor": {"leadingDots": 0, "nameParts": module.split(".")},
+            },
+        )
+        return result if isinstance(result, str) else None
+
     def close(self) -> None:
         """Shut down the server and release its process even if shutdown fails."""
         try:

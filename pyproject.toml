@@ -23,6 +23,11 @@ dependencies = [
   "attrs",
 ]
 
+[project.optional-dependencies]
+# Pyrefly 1.5 fixes missing tuple declarations in TSP replies
+# ("Serialize TSP tuple types correctly", meta/pyrefly de742d5b1).
+pyrefly = ["pyrefly>=1.5"]
+
 [dependency-groups]
 dev = [
   # duplicate build-system.requires for editable mode (non-isolated)
