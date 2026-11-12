@@ -92,7 +92,14 @@ class TspTypeProvider(libcst.VisitorMetadataProvider[TypeInfo]):
     @override
     def on_visit(self, node: libcst.CSTNode) -> bool:
         code_range = self.get_metadata(PositionProvider, node, None)
-        if self._client is not None and code_range is not None:
+        # Passes consume expression/argument metadata; statement, whitespace and
+        # punctuation ranges need no RPC. AssignTarget retains the existing
+        # metadata contract for assignment wrappers as well as their values.
+        if (
+            isinstance(node, (libcst.BaseExpression, libcst.Arg, libcst.AssignTarget))
+            and self._client is not None
+            and code_range is not None
+        ):
             typ = self._client.get_computed_type(self._uri, code_range, self._snapshot)
             if typ is not None:
                 self.set_metadata(node, typ)

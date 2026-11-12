@@ -7,6 +7,7 @@ each queried range instead of inferring a type. These tests cover how the
 provider maps nodes and manages documents, not type inference.
 """
 
+from collections import Counter
 from pathlib import Path
 from typing import ClassVar
 from unittest.mock import Mock
@@ -18,7 +19,7 @@ from fastforward._autoquant.cst.filter import filter_nodes_by_type
 from fastforward._autoquant.tsp.context import module_context
 from fastforward._autoquant.tsp.type_provider_impl import TspTypeProvider, make_call_scoped_cache
 from fastforward._autoquant.tsp.types import TypeInfo
-from libcst.metadata import CodeRange
+from libcst.metadata import CodeRange, PositionProvider
 
 
 class _RecordingClient:
@@ -28,6 +29,7 @@ class _RecordingClient:
         self.events: list[tuple[str, str]] = []
         self.closed = False
         self._documents: dict[str, list[str]] = {}
+        self.queries: list[CodeRange] = []
 
     def open_document(self, uri: str, text: str) -> None:
         self.events.append(("open", uri))
@@ -42,6 +44,7 @@ class _RecordingClient:
 
     def get_computed_type(self, uri: str, code_range: CodeRange, snapshot: int) -> TypeInfo | None:
         del snapshot
+        self.queries.append(code_range)
         start, end = code_range.start, code_range.end
         if start.line != end.line:
             return None
@@ -143,3 +146,29 @@ def test_failed_type_query_releases_the_document_and_client(client: _RecordingCl
     (_, uri), *_ = client.events
     assert client.events == [("open", uri), ("close", uri)]
     assert client.closed
+
+
+def test_only_consumed_expression_and_wrapper_ranges_are_queried(client: _RecordingClient) -> None:
+    """Query the type server only for nodes whose metadata passes read.
+
+    Each query is a server round-trip, so whitespace, punctuation, `Element` and
+    statement nodes must not be queried. Expressions are, and so are the `Arg`
+    and `AssignTarget` wrappers, which are not expressions but still need
+    metadata. The parenthesized argument gives `Arg` a different range than its
+    tuple value, so a missing `Arg` query would change the queried ranges.
+    """
+    # GIVEN an assignment with a parenthesized argument and distinct wrapper ranges.
+    module = libcst.parse_module("value = callee((left, right))\n")
+    wrapper = libcst.MetadataWrapper(module, unsafe_skip_copy=True)
+    positions = wrapper.resolve(PositionProvider)
+    supported_nodes = (libcst.BaseExpression, libcst.Arg, libcst.AssignTarget)
+    expected = Counter(
+        location for node, location in positions.items() if isinstance(node, supported_nodes)
+    )
+    # WHEN the shared provider collects metadata.
+    metadata = wrapper.resolve(_RecordingProvider)
+    # THEN precisely the supported ranges are queried and wrapper metadata survives.
+    assert Counter(client.queries) == expected
+    for node in positions:
+        if isinstance(node, (libcst.Arg, libcst.AssignTarget)):
+            assert node in metadata
