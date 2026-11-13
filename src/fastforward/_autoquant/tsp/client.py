@@ -44,8 +44,10 @@ class TypeClient(Protocol):
         """Return the current analysis snapshot."""
         ...
 
-    def get_computed_type(self, uri: str, code_range: CodeRange, snapshot: int) -> TypeInfo | None:
-        """Look up a source range expressed in libcst coordinates."""
+    def get_computed_types(
+        self, uri: str, code_ranges: Sequence[CodeRange], snapshot: int
+    ) -> list[TypeInfo | None]:
+        """Look up source ranges expressed in libcst coordinates."""
         ...
 
     def close(self) -> None:
@@ -111,18 +113,19 @@ class TspClient:
         self._snapshot = snapshot
         return snapshot
 
-    def get_computed_type(self, uri: str, code_range: CodeRange, snapshot: int) -> TypeInfo | None:
-        """Query a node and resolve the known classes it derives from."""
+    def get_computed_types(
+        self, uri: str, code_ranges: Sequence[CodeRange], snapshot: int
+    ) -> list[TypeInfo | None]:
+        """Query nodes and resolve the known classes they derive from."""
         if self._snapshot is None:
             self._snapshot = snapshot
-        typ = self._type_at(uri, code_range)
-        if typ is None:
-            return None
+        types = self._types_at(uri, code_ranges)
         if self._resolver is None:
             self._resolver = TypeResolver(
                 self._type_at, self._read_source, self._known_classes or {}
             )
-        return TypeInfo(self._resolver.resolve(typ), _OPERATIONS)
+        resolve = self._resolver.resolve
+        return [TypeInfo(resolve(typ), _OPERATIONS) if typ is not None else None for typ in types]
 
     def resolve_import(self, source_uri: str, module: str) -> str | None:
         """Return the URI of the module that an absolute import resolves to."""
@@ -167,21 +170,41 @@ class TspClient:
 
     def _request(self, method: str, params: dict[str, Any]) -> Any:
         """Send a snapshot-bound request, retrying once on a newer snapshot."""
+        return self._request_all(method, [params])[0]
+
+    def _request_all(self, method: str, params: Sequence[dict[str, Any]]) -> list[Any]:
+        """Pipeline snapshot-bound requests, retrying all once on a newer snapshot.
+
+        Retrying only the failed requests could mix replies from two snapshots.
+        """
         if self._snapshot is None:
             self.get_snapshot()
         try:
-            return self._connection.request(method, {**params, "snapshot": self._snapshot})
+            return self._connection.request_all(
+                method, [{**p, "snapshot": self._snapshot} for p in params]
+            )
         except jsonrpc.JsonRpcError as exc:
             if exc.code not in _RETRYABLE_CODES:
                 raise
         self.get_snapshot()
-        return self._connection.request(method, {**params, "snapshot": self._snapshot})
+        return self._connection.request_all(
+            method, [{**p, "snapshot": self._snapshot} for p in params]
+        )
 
     def _type_at(self, uri: str, code_range: CodeRange) -> dict[str, Any] | None:
         """Query the computed type of an open document or a readable module."""
-        key = (uri, code_range)
-        if key in self._types:
-            return self._types[key]
+        return self._types_at(uri, [code_range])[0]
+
+    def _types_at(self, uri: str, code_ranges: Sequence[CodeRange]) -> list[dict[str, Any] | None]:
+        """Query the computed types of an open document or a readable module."""
+        missing = [r for r in dict.fromkeys(code_ranges) if (uri, r) not in self._types]
+        if missing:
+            self._types.update(zip(((uri, r) for r in missing), self._query_types(uri, missing)))
+        return [self._types[uri, r] for r in code_ranges]
+
+    def _query_types(
+        self, uri: str, code_ranges: Sequence[CodeRange]
+    ) -> list[dict[str, Any] | None]:
         lines = self._documents.get(uri)
         if lines is None:
             if uri not in self._file_lines:
@@ -189,7 +212,7 @@ class TspClient:
                 self._file_lines[uri] = text.split("\n") if text is not None else None
             lines = self._file_lines[uri]
         if lines is None:
-            return None
+            return [None] * len(code_ranges)
 
         def position(point: CodePosition) -> dict[str, int]:
             line = lines[point.line - 1]
@@ -198,11 +221,11 @@ class TspClient:
                 "character": len(line[: point.column].encode("utf-16-le")) // 2,
             }
 
-        range_ = {"start": position(code_range.start), "end": position(code_range.end)}
-        params = {"arg": {"uri": uri, "range": range_}}
-        result: dict[str, Any] | None = self._request("typeServer/getComputedType", params)
-        self._types[key] = result
-        return result
+        params = [
+            {"arg": {"uri": uri, "range": {"start": position(r.start), "end": position(r.end)}}}
+            for r in code_ranges
+        ]
+        return self._request_all("typeServer/getComputedType", params)
 
     def _read_source(self, uri: str) -> str | None:
         if uri in self._documents:
@@ -237,10 +260,12 @@ class TspClient:
         self._open(uri, "\n".join((*imports, *KNOWN_CLASSES, "")))
         try:
             self.get_snapshot()
+            locations = [
+                CodeRange(CodePosition(line, 0), CodePosition(line, len(name)))
+                for line, name in enumerate(KNOWN_CLASSES, start=len(imports) + 1)
+            ]
             known_classes = {}
-            for line, name in enumerate(KNOWN_CLASSES, start=len(imports) + 1):
-                location = CodeRange(CodePosition(line, 0), CodePosition(line, len(name)))
-                typ = self._type_at(uri, location)
+            for name, typ in zip(KNOWN_CLASSES, self._types_at(uri, locations)):
                 identity = class_identity(typ) if typ is not None else None
                 if identity is not None:
                     known_classes[name] = identity

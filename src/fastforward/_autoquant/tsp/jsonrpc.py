@@ -17,6 +17,9 @@ from typing import Any, Sequence
 JSON_RPC_METHOD_NOT_FOUND = -32601
 LSP_CONTENT_MODIFIED = -32801
 LSP_SERVER_CANCELLED = -32802
+# A server may stop reading requests while its responses fill the pipe to us,
+# so the requests awaiting a response must fit in the pipe to the server.
+_MAX_PENDING = 32
 
 
 class JsonRpcError(RuntimeError):
@@ -48,13 +51,29 @@ class JsonRpcConnection:
 
     def request(self, method: str, params: Any = None) -> Any:
         """Send a request and block until its matching response arrives."""
-        request_id = next(self._ids)
-        message: dict[str, Any] = {"jsonrpc": "2.0", "id": request_id, "method": method}
-        if params is not None:
-            message["params"] = params
-        self._write(message)
+        return self.request_all(method, [params])[0]
 
-        while True:
+    def request_all(self, method: str, params: Sequence[Any]) -> list[Any]:
+        """Pipeline requests and return their results in order.
+
+        A server processes queued requests without waiting for us to read each
+        response, which saves a round trip per request. All responses are read
+        before an error is raised, so later requests stay in step.
+
+        Raises:
+            JsonRpcError: For the first request that failed.
+        """
+        ids = [next(self._ids) for _ in params]
+        expected = set(ids)
+        responses: dict[int, dict[str, Any]] = {}
+        sent = 0
+        while len(responses) < len(ids):
+            while sent < len(ids) and sent - len(responses) < _MAX_PENDING:
+                message: dict[str, Any] = {"jsonrpc": "2.0", "id": ids[sent], "method": method}
+                if params[sent] is not None:
+                    message["params"] = params[sent]
+                self._write(message)
+                sent += 1
             response = self._read()
             if "method" in response:
                 if "id" in response:
@@ -67,14 +86,17 @@ class JsonRpcConnection:
                         },
                     })
                 continue
-            if response.get("id") != request_id:
+            if response.get("id") not in expected:
                 # A notification (e.g. `typeServer/snapshotChanged`) or a
                 # response to a request we are no longer waiting for; skip it.
                 continue
-            if "error" in response:
-                error_msg = f"{method} failed: {response['error']}"
-                raise JsonRpcError(error_msg, response["error"].get("code"))
-            return response.get("result")
+            responses[response["id"]] = response
+        for request_id in ids:
+            if "error" in responses[request_id]:
+                error = responses[request_id]["error"]
+                error_msg = f"{method} failed: {error}"
+                raise JsonRpcError(error_msg, error.get("code"))
+        return [responses[request_id].get("result") for request_id in ids]
 
     def notify(self, method: str, params: Any = None) -> None:
         """Send a notification; there is no response to wait for."""

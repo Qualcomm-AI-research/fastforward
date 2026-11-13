@@ -15,7 +15,7 @@ def test_remote_backend_reuses_its_client_in_nested_call_scopes() -> None:
     # GIVEN a remote backend with a recording client, not a running checker.
     client = Mock()
     client.get_snapshot.return_value = 1
-    client.get_computed_type.return_value = None
+    client.get_computed_types.return_value = []
     factory = Mock(return_value=client)
     backend = tsp_provider._tsp_backend(factory)
     factory.assert_not_called()

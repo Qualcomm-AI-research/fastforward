@@ -28,6 +28,11 @@ from fastforward._autoquant.tsp.jsonrpc import JsonRpcError
 def connection() -> Iterator[Mock]:
     """Patch the server connection, leaving each test to answer import lookups."""
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as factory:
+        rpc = factory.return_value
+        # Pipelined requests are answered as the individual requests they consist of.
+        rpc.request_all.side_effect = lambda method, params: [
+            rpc.request(method, p) for p in params
+        ]
         yield factory
 
 

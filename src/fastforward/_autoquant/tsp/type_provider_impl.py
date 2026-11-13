@@ -23,6 +23,7 @@ _active_clients: contextvars.ContextVar[dict[_ClientFactory, TypeClient]] = cont
     "fastforward_autoquant_type_clients", default={}
 )
 _document_ids = itertools.count(1)
+_TYPED_NODES = (libcst.BaseExpression, libcst.Arg, libcst.AssignTarget)
 
 
 @contextlib.contextmanager
@@ -63,12 +64,6 @@ class TspTypeProvider(libcst.VisitorMetadataProvider[TypeInfo]):
     METADATA_DEPENDENCIES = (PositionProvider,)
     CLIENT_FACTORY: ClassVar[_ClientFactory]
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._client: TypeClient | None = None
-        self._uri = ""
-        self._snapshot = 0
-
     @override
     def _gen_impl(self, module: libcst.Module) -> None:
         name, path = current_module()
@@ -76,31 +71,19 @@ class TspTypeProvider(libcst.VisitorMetadataProvider[TypeInfo]):
         source_path = (
             Path(path).absolute() if path else Path.cwd() / f"_{name}_{next(_document_ids)}.py"
         )
-        self._uri = source_path.as_uri()
-        with _client_scope(type(self).CLIENT_FACTORY) as client:
-            self._client = client
-            try:
-                client.open_document(self._uri, module.code)
-                self._snapshot = client.get_snapshot()
-                super()._gen_impl(module)
-            finally:
-                try:
-                    client.close_document(self._uri)
-                finally:
-                    self._client = None
-
-    @override
-    def on_visit(self, node: libcst.CSTNode) -> bool:
-        code_range = self.get_metadata(PositionProvider, node, None)
+        uri = source_path.as_uri()
         # Passes consume expression/argument metadata; statement, whitespace and
-        # punctuation ranges need no RPC. AssignTarget retains the existing
+        # punctuation ranges need no query. AssignTarget retains the existing
         # metadata contract for assignment wrappers as well as their values.
-        if (
-            isinstance(node, (libcst.BaseExpression, libcst.Arg, libcst.AssignTarget))
-            and self._client is not None
-            and code_range is not None
-        ):
-            typ = self._client.get_computed_type(self._uri, code_range, self._snapshot)
+        nodes = [node for node in self.metadata[PositionProvider] if isinstance(node, _TYPED_NODES)]
+        ranges = [self.get_metadata(PositionProvider, node) for node in nodes]
+        with _client_scope(type(self).CLIENT_FACTORY) as client:
+            try:
+                client.open_document(uri, module.code)
+                # A batch lets the client pipeline its queries to a type server.
+                types = client.get_computed_types(uri, ranges, client.get_snapshot())
+            finally:
+                client.close_document(uri)
+        for node, typ in zip(nodes, types):
             if typ is not None:
                 self.set_metadata(node, typ)
-        return super().on_visit(node)

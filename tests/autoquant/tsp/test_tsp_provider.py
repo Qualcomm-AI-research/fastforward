@@ -9,7 +9,7 @@ provider maps nodes and manages documents, not type inference.
 
 from collections import Counter
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Sequence
 from unittest.mock import Mock
 
 import libcst
@@ -42,9 +42,14 @@ class _RecordingClient:
     def get_snapshot(self) -> int:
         return 1
 
-    def get_computed_type(self, uri: str, code_range: CodeRange, snapshot: int) -> TypeInfo | None:
+    def get_computed_types(
+        self, uri: str, code_ranges: Sequence[CodeRange], snapshot: int
+    ) -> list[TypeInfo | None]:
         del snapshot
-        self.queries.append(code_range)
+        self.queries.extend(code_ranges)
+        return [self._source(uri, code_range) for code_range in code_ranges]
+
+    def _source(self, uri: str, code_range: CodeRange) -> TypeInfo | None:
         start, end = code_range.start, code_range.end
         if start.line != end.line:
             return None
@@ -135,7 +140,7 @@ def test_failed_type_query_releases_the_document_and_client(client: _RecordingCl
     """
     # GIVEN a client whose type query fails after the document is opened.
     failure = RuntimeError("type query failed")
-    client.get_computed_type = Mock(side_effect=failure)  # type: ignore[method-assign]
+    client.get_computed_types = Mock(side_effect=failure)  # type: ignore[method-assign]
     module = libcst.parse_module("result = value\n")
 
     # WHEN metadata resolution is interrupted outside any call scope.

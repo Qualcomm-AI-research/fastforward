@@ -79,17 +79,16 @@ def test_mypy_client_rejects_stale_snapshots() -> None:
         code_range = libcst.metadata.CodeRange(
             libcst.metadata.CodePosition(1, 8), libcst.metadata.CodePosition(1, 9)
         )
-        assert client.get_computed_type("file:///first.py", code_range, snapshot) is not None
+        assert client.get_computed_types("file:///first.py", [code_range], snapshot) != [None]
 
         # WHEN closing the document invalidates the analysis state.
         client.close_document("file:///first.py")
 
         # THEN its previous types cannot leak into subsequent queries.
         with pytest.raises(StaleSnapshotError, match="no longer current"):
-            client.get_computed_type("file:///first.py", code_range, snapshot)
-        assert (
-            client.get_computed_type("file:///first.py", code_range, client.get_snapshot()) is None
-        )
+            client.get_computed_types("file:///first.py", [code_range], snapshot)
+        current = client.get_snapshot()
+        assert client.get_computed_types("file:///first.py", [code_range], current) == [None]
 
 
 @pytest.mark.slow

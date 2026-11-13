@@ -24,11 +24,17 @@ from libcst.metadata import CodePosition, CodeRange
 _INT_RESPONSE = {"kind": 3, "flags": 10, "literalValue": 1}
 
 
+def _unpipelined(rpc: Mock) -> Mock:
+    """Check pipelined requests as the individual requests they consist of."""
+    rpc.request_all.side_effect = lambda method, params: [rpc.request(method, p) for p in params]
+    return rpc
+
+
 @pytest.fixture
 def connected_client() -> Iterator[tuple[TspClient, Mock]]:
     """Complete the handshake, leaving each test to specify its query responses."""
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
-        rpc = connection.return_value
+        rpc = _unpipelined(connection.return_value)
         rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
         client = TspClient(("type-server",))
         # The first document resolves the known classes, which this server lacks.
@@ -88,7 +94,7 @@ def test_known_classes_are_resolved_once_beside_the_first_document() -> None:
     """
     # GIVEN a started client.
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
-        rpc = connection.return_value
+        rpc = _unpipelined(connection.return_value)
         rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
         client = TspClient(("type-server",))
         rpc.request.side_effect = [7, *(None for _ in KNOWN_CLASSES)]
@@ -138,7 +144,9 @@ def test_variable_after_emoji_is_queried_at_its_utf16_source_range(
     rpc.request.return_value = _INT_RESPONSE
 
     # WHEN the provider queries `value` using libcst's character-based columns.
-    client.get_computed_type(uri, CodeRange(CodePosition(1, 13), CodePosition(1, 18)), snapshot=7)
+    client.get_computed_types(
+        uri, [CodeRange(CodePosition(1, 13), CodePosition(1, 18))], snapshot=7
+    )
 
     # THEN the server receives the same variable's location in LSP coordinates.
     rpc.request.assert_called_once_with(
@@ -167,13 +175,13 @@ def test_repeated_ranges_are_cached_only_within_the_current_snapshot(
     client.open_document(uri, "value = 1\n")
     rpc.request.return_value = _INT_RESPONSE
     # WHEN the same range is read twice, then the analysis snapshot advances.
-    client.get_computed_type(uri, location, 7)
-    client.get_computed_type(uri, location, 7)
+    client.get_computed_types(uri, [location], 7)
+    client.get_computed_types(uri, [location], 7)
     rpc.request.assert_called_once()
     rpc.request.return_value = 8
     assert client.get_snapshot() == 8
     rpc.request.return_value = _INT_RESPONSE
-    client.get_computed_type(uri, location, 8)
+    client.get_computed_types(uri, [location], 8)
     # THEN a fresh query uses the new snapshot rather than the cached reply.
     assert rpc.request.call_count == 3
     assert rpc.request.call_args.args[1]["snapshot"] == 8
@@ -201,8 +209,8 @@ def test_stale_analysis_snapshot_is_refreshed_before_retrying_the_type_query(
     ]
 
     # WHEN a query made against the old snapshot is rejected.
-    info = client.get_computed_type(
-        uri, CodeRange(CodePosition(1, 0), CodePosition(1, 5)), snapshot=7
+    [info] = client.get_computed_types(
+        uri, [CodeRange(CodePosition(1, 0), CodePosition(1, 5))], snapshot=7
     )
 
     # THEN the caller receives a type from a retry using the new snapshot.

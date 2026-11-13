@@ -8,7 +8,7 @@ import io
 import sysconfig
 
 from pathlib import Path
-from typing import Iterator, TypeAlias
+from typing import Iterator, Sequence, TypeAlias
 
 import libcst.metadata
 import mypy.build
@@ -146,11 +146,14 @@ class MypyClient(TypeClient):
         return self._snapshot
 
     @override
-    def get_computed_type(self, uri: str, code_range: CodeRange, snapshot: int) -> TypeInfo | None:
+    def get_computed_types(
+        self, uri: str, code_ranges: Sequence[CodeRange], snapshot: int
+    ) -> list[TypeInfo | None]:
         if snapshot != self._snapshot:
             msg = "The mypy analysis snapshot is no longer current."
             raise StaleSnapshotError(msg)
-        return self._documents.get(uri, {}).get(code_range)
+        types = self._documents.get(uri, {})
+        return [types.get(code_range) for code_range in code_ranges]
 
     @override
     def close(self) -> None:
