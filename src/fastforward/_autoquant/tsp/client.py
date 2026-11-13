@@ -6,10 +6,14 @@ import itertools
 
 from typing import Any, Protocol, Sequence
 
-from libcst.metadata import CodeRange
+from libcst.metadata import CodePosition, CodeRange
 
 from fastforward._autoquant.tsp import jsonrpc
 from fastforward._autoquant.tsp.types import TspTypeOperations, TypeInfo
+
+_OPERATIONS = TspTypeOperations()
+# LSP uses these codes when content changes or the server cancels a request.
+_RETRYABLE_CODES = (jsonrpc.LSP_CONTENT_MODIFIED, jsonrpc.LSP_SERVER_CANCELLED)
 
 
 class StaleSnapshotError(RuntimeError):
@@ -47,7 +51,6 @@ class TspClient:
         self._connection = jsonrpc.JsonRpcConnection(command)
         self._documents: dict[str, list[str]] = {}
         self._versions = itertools.count(1)
-        self._operations = TspTypeOperations()
         self._snapshot: int | None = None
         try:
             self._connection.request(
@@ -69,18 +72,7 @@ class TspClient:
 
     def open_document(self, uri: str, text: str) -> None:
         """Synchronize the virtual source using LSP document notifications."""
-        self._documents[uri] = text.split("\n")
-        self._connection.notify(
-            "textDocument/didOpen",
-            {
-                "textDocument": {
-                    "uri": uri,
-                    "languageId": "python",
-                    "version": next(self._versions),
-                    "text": text,
-                }
-            },
-        )
+        self._open(uri, text)
 
     def close_document(self, uri: str) -> None:
         """Close the virtual document, including after failed analysis."""
@@ -95,33 +87,10 @@ class TspClient:
 
     def get_computed_type(self, uri: str, code_range: CodeRange, snapshot: int) -> TypeInfo | None:
         """Query a node, retrying once if background analysis invalidates its snapshot."""
-        lines = self._documents[uri]
-        lsp_range = {
-            name: {
-                "line": position.line - 1,
-                "character": len(lines[position.line - 1][: position.column].encode("utf-16-le"))
-                // 2,
-            }
-            for name, position in (("start", code_range.start), ("end", code_range.end))
-        }
-        params: dict[str, Any] = {
-            "arg": {"uri": uri, "range": lsp_range},
-            "snapshot": self._snapshot if self._snapshot is not None else snapshot,
-        }
-        try:
-            result = self._connection.request("typeServer/getComputedType", params)
-        except jsonrpc.JsonRpcError as exc:
-            # LSP uses these when content changes or the server cancels;
-            # refresh the snapshot and retry once.
-            retryable_codes = (
-                jsonrpc.LSP_CONTENT_MODIFIED,
-                jsonrpc.LSP_SERVER_CANCELLED,
-            )
-            if exc.code not in retryable_codes:
-                raise
-            params["snapshot"] = self.get_snapshot()
-            result = self._connection.request("typeServer/getComputedType", params)
-        return TypeInfo(result, self._operations) if result is not None else None
+        if self._snapshot is None:
+            self._snapshot = snapshot
+        typ = self._type_at(uri, code_range)
+        return TypeInfo(typ, _OPERATIONS) if typ is not None else None
 
     def close(self) -> None:
         """Shut down the server and release its process even if shutdown fails."""
@@ -131,3 +100,45 @@ class TspClient:
         finally:
             self._documents.clear()
             self._connection.close()
+
+    def _open(self, uri: str, text: str) -> None:
+        self._documents[uri] = text.split("\n")
+        self._connection.notify(
+            "textDocument/didOpen",
+            {
+                "textDocument": {
+                    "uri": uri,
+                    "languageId": "python",
+                    "version": next(self._versions),
+                    "text": text,
+                }
+            },
+        )
+
+    def _request(self, method: str, params: dict[str, Any]) -> Any:
+        """Send a snapshot-bound request, retrying once on a newer snapshot."""
+        if self._snapshot is None:
+            self.get_snapshot()
+        try:
+            return self._connection.request(method, {**params, "snapshot": self._snapshot})
+        except jsonrpc.JsonRpcError as exc:
+            if exc.code not in _RETRYABLE_CODES:
+                raise
+        self.get_snapshot()
+        return self._connection.request(method, {**params, "snapshot": self._snapshot})
+
+    def _type_at(self, uri: str, code_range: CodeRange) -> dict[str, Any] | None:
+        """Query the computed type of an open document."""
+        lines = self._documents[uri]
+
+        def position(point: CodePosition) -> dict[str, int]:
+            line = lines[point.line - 1]
+            return {
+                "line": point.line - 1,
+                "character": len(line[: point.column].encode("utf-16-le")) // 2,
+            }
+
+        range_ = {"start": position(code_range.start), "end": position(code_range.end)}
+        params = {"arg": {"uri": uri, "range": range_}}
+        result: dict[str, Any] | None = self._request("typeServer/getComputedType", params)
+        return result
