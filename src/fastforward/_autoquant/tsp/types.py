@@ -3,7 +3,6 @@
 """Type metadata shared by native and remote type-checker adapters."""
 
 import dataclasses
-import re
 
 from typing import Any, Protocol, TypeVar
 
@@ -51,68 +50,63 @@ class TypeInfo:
         return self._operations.is_sequence_of_subtype(self.typ, qualified_name)
 
 
-_KIND_BUILT_IN = 0
-_KIND_DECLARED = 1
-_KIND_FUNCTION = 2
-_KIND_CLASS = 3
-_KIND_UNION = 4
-_KIND_SYNTHESIZED = 8
-_NUMERIC_NAMES = frozenset({"int", "float", "bool"})
-_SEQUENCE_NAMES = frozenset({"list", "tuple", "Sequence"})
-_STUB_DEF_RE = re.compile(r"(?:class|def)\s+(\w+)")
+@dataclasses.dataclass(frozen=True)
+class TypeFacts:
+    """The parts of a TSP type that the type predicates need.
 
+    Attributes:
+        names: Qualified names of the known classes that the type derives from.
+        instance: Whether the type describes an instance rather than a class object.
+        scalar: Whether the type is a numeric scalar.
+        unknown: Whether the type is `Any` or unknown.
+        alternatives: The members of a union type.
+        elements: The element types of a sequence type.
+        incomplete: Whether some class bases could not be resolved, so `names`
+            may miss an ancestor.
+    """
 
-def _declared_name(typ: dict[str, Any]) -> str | None:
-    if typ.get("kind") in (_KIND_CLASS, _KIND_DECLARED, _KIND_FUNCTION):
-        name = (typ.get("declaration") or {}).get("name")
-        return str(name) if name is not None else None
-    if typ.get("kind") == _KIND_SYNTHESIZED:
-        stub = typ.get("stubContent", "")
-        offset = (typ.get("metadata") or {}).get("primaryDefinitionOffset", 0)
-        match = _STUB_DEF_RE.match(stub, offset) or _STUB_DEF_RE.search(stub, offset)
-        return match.group(1) if match else None
-    return None
-
-
-def _is_unknown(typ: dict[str, Any]) -> bool:
-    return typ.get("kind") == _KIND_BUILT_IN and typ.get("name") in ("any", "unknown")
+    names: frozenset[str] = frozenset()
+    instance: bool = False
+    scalar: bool = False
+    unknown: bool = False
+    alternatives: tuple["TypeFacts", ...] | None = None
+    elements: tuple["TypeFacts", ...] | None = None
+    incomplete: bool = False
 
 
 class TspTypeOperations:
-    """Interpret TSP 0.4.1 type values.
+    """Evaluate type predicates on facts resolved from TSP replies.
 
-    TSP class declarations expose short names, without an MRO or qualified
-    name. These predicates therefore cannot establish arbitrary inheritance
-    or distinguish identically named classes. Native mypy operations retain
-    the full checker semantics instead of inheriting this wire-format limit.
+    Unknown types and classes with unresolved bases may match any class, so
+    both are treated as possible subtypes, but never as proven scalars.
     """
 
-    def is_proven_scalar(self, typ: dict[str, Any]) -> bool:
+    def is_proven_scalar(self, typ: TypeFacts) -> bool:
         """Require positive numeric evidence for every union member."""
-        if typ.get("kind") == _KIND_UNION:
-            members = typ.get("subTypes", [])
-            return bool(members) and all(self.is_proven_scalar(item) for item in members)
-        return _declared_name(typ) in _NUMERIC_NAMES
+        if typ.alternatives is not None:
+            return bool(typ.alternatives) and all(map(self.is_proven_scalar, typ.alternatives))
+        return typ.instance and typ.scalar
 
-    def is_subtype(self, typ: dict[str, Any], qualified_name: str) -> bool:
-        """Compare declared names, preserving unknowns as possible matches."""
-        if _is_unknown(typ):
-            return True
-        if typ.get("kind") == _KIND_UNION:
-            members = typ.get("subTypes", [])
-            return bool(members) and all(self.is_subtype(item, qualified_name) for item in members)
-        return _declared_name(typ) == qualified_name.rsplit(".", 1)[-1]
-
-    def is_sequence_of_subtype(self, typ: dict[str, Any], qualified_name: str) -> bool:
-        """Check known sequence type arguments, including unknown elements."""
-        if _is_unknown(typ):
-            return True
-        if typ.get("kind") == _KIND_UNION:
-            members = typ.get("subTypes", [])
-            return bool(members) and all(
-                self.is_sequence_of_subtype(item, qualified_name) for item in members
+    def is_subtype(self, typ: TypeFacts, qualified_name: str) -> bool:
+        """Match the resolved ancestors of every union member."""
+        if typ.alternatives is not None:
+            return bool(typ.alternatives) and all(
+                self.is_subtype(member, qualified_name) for member in typ.alternatives
             )
-        if _declared_name(typ) not in _SEQUENCE_NAMES:
+        if typ.unknown:
+            return True
+        return typ.instance and (qualified_name in typ.names or typ.incomplete)
+
+    def is_sequence_of_subtype(self, typ: TypeFacts, qualified_name: str) -> bool:
+        """Match the element types of every sequence union member."""
+        if typ.alternatives is not None:
+            return bool(typ.alternatives) and all(
+                self.is_sequence_of_subtype(member, qualified_name) for member in typ.alternatives
+            )
+        if typ.unknown:
+            return True
+        if not typ.instance:
             return False
-        args = typ.get("typeArgs", [])
-        return bool(args) and all(self.is_subtype(arg, qualified_name) for arg in args)
+        if typ.elements is None:
+            return typ.incomplete
+        return all(self.is_subtype(element, qualified_name) for element in typ.elements)

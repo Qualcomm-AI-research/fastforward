@@ -1,24 +1,21 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
-"""Check how TSP type descriptions inform Autoquant's quantization decisions.
+"""Check how resolved TSP type facts inform Autoquant's quantization decisions.
 
-Inputs are handwritten TSP response excerpts, not results from a running server.
-These tests check our scalar/tensor classification rules; they do not validate
-backend inference or execute the passes that insert quantizers.
+Inputs are handwritten facts, not results from a running server. These tests
+check our scalar/tensor classification rules; they do not validate backend
+inference or execute the passes that insert quantizers.
 """
-
-from typing import Any
 
 import pytest
 
-from fastforward._autoquant.tsp.types import TspTypeOperations, TypeInfo
+from fastforward._autoquant.tsp.types import TspTypeOperations, TypeFacts, TypeInfo
 
-# TSP 0.4 response excerpts: kind 3 is a class; kind 0 is a special built-in.
-# Only fields used for classification are included here.
-_INT = {"kind": 3, "declaration": {"name": "int"}}
-_FLOAT = {"kind": 3, "declaration": {"name": "float"}}
-_TENSOR = {"kind": 3, "declaration": {"name": "Tensor"}}
-_UNKNOWN = {"kind": 0, "name": "unknown"}
+_INT = TypeFacts(frozenset({"builtins.int"}), instance=True, scalar=True)
+_FLOAT = TypeFacts(frozenset({"builtins.float"}), instance=True, scalar=True)
+_TENSOR = TypeFacts(frozenset({"torch.Tensor"}), instance=True)
+_UNKNOWN = TypeFacts(unknown=True)
+_OPERATIONS = TspTypeOperations()
 
 
 def test_numeric_union_is_a_scalar_operand() -> None:
@@ -27,19 +24,16 @@ def test_numeric_union_is_a_scalar_operand() -> None:
     Every alternative in this union is numeric. Losing that information when
     decoding TSP types would prevent Autoquant from recognizing a scalar operand.
     """
-    # GIVEN the response for `scale: int | float` in an expression like `x * scale`.
-    response = {"kind": 4, "subTypes": [_INT, _FLOAT]}
+    # GIVEN the facts for `scale: int | float` in an expression like `x * scale`.
+    scale = TypeInfo(TypeFacts(alternatives=(_INT, _FLOAT)), _OPERATIONS)
 
-    # WHEN Autoquant asks whether this operand is definitely scalar.
-    scale = TypeInfo(response, TspTypeOperations())
-
-    # THEN either branch is numeric, so the operand needs no tensor quantizer.
+    # WHEN / THEN either branch is numeric, so the operand needs no tensor quantizer.
     assert scale.is_proven_scalar()
 
 
 @pytest.mark.parametrize("other_type", [_TENSOR, _UNKNOWN], ids=["Tensor", "Unknown"])
 def test_one_numeric_union_member_does_not_prove_the_whole_operand_is_scalar(
-    other_type: dict[str, Any],
+    other_type: TypeFacts,
 ) -> None:
     """Require every union alternative to be scalar before skipping quantization.
 
@@ -48,25 +42,29 @@ def test_one_numeric_union_member_does_not_prove_the_whole_operand_is_scalar(
     Autoquant to omit a needed tensor quantizer.
     """
     # GIVEN an operand that may be an int, but may also be a tensor or uninferred value.
-    response = {"kind": 4, "subTypes": [_INT, other_type]}
+    operand = TypeInfo(TypeFacts(alternatives=(_INT, other_type)), _OPERATIONS)
 
     # WHEN / THEN quantization cannot be skipped solely because one branch is numeric.
-    operand = TypeInfo(response, TspTypeOperations())
     assert not operand.is_proven_scalar()
 
 
-@pytest.mark.parametrize("name", ["any", "unknown"], ids=["Any", "Unknown"])
+@pytest.mark.parametrize(
+    "facts",
+    [_UNKNOWN, TypeFacts(instance=True, incomplete=True)],
+    ids=["Unknown", "IncompleteAncestry"],
+)
 def test_missing_type_precision_keeps_tensor_operations_eligible_for_quantization(
-    name: str,
+    facts: TypeFacts,
 ) -> None:
     """Preserve possible tensor matches when the checker lacks type information.
 
-    Any and unknown do not prove that an operand is scalar. Our conservative
-    matching policy keeps tensor and tensor-sequence operations eligible for
-    quantization; a positive match here is not proof of the runtime value's type.
+    Unknown types and classes with unresolved bases do not prove that an operand
+    is scalar. Our conservative matching policy keeps tensor and tensor-sequence
+    operations eligible for quantization; a positive match here is not proof of
+    the runtime value's type.
     """
-    # GIVEN an argument whose type checker cannot establish a concrete type.
-    argument = TypeInfo({"kind": 0, "name": name}, TspTypeOperations())
+    # GIVEN an argument whose type cannot be fully established.
+    argument = TypeInfo(facts, _OPERATIONS)
 
     # WHEN / THEN it may be a tensor or tensor sequence, but is not proven scalar.
     assert argument.is_subtype("torch.Tensor")
@@ -74,12 +72,8 @@ def test_missing_type_precision_keeps_tensor_operations_eligible_for_quantizatio
     assert not argument.is_proven_scalar()
 
 
-@pytest.mark.parametrize(
-    "element_type", [_TENSOR, {"kind": 0, "name": "any"}], ids=["list[Tensor]", "list[Any]"]
-)
-def test_tensor_sequences_are_distinguished_from_integer_sequences(
-    element_type: dict[str, Any],
-) -> None:
+@pytest.mark.parametrize("element", [_TENSOR, _UNKNOWN], ids=["list[Tensor]", "list[Any]"])
+def test_tensor_sequences_are_distinguished_from_integer_sequences(element: TypeFacts) -> None:
     """Distinguish tensor-list operands from integer shape lists and single tensors.
 
     Operations such as torch.cat take a sequence of tensors, while a shape list
@@ -87,15 +81,20 @@ def test_tensor_sequences_are_distinguished_from_integer_sequences(
     tensors so missing annotations alone do not rule out quantization.
     """
     # GIVEN tensor lists (possibly list[Any] from untyped ops) and integer shape lists.
-    tensors = TypeInfo(
-        {"kind": 3, "declaration": {"name": "list"}, "typeArgs": [element_type]},
-        TspTypeOperations(),
-    )
-    sizes = TypeInfo(
-        {"kind": 3, "declaration": {"name": "list"}, "typeArgs": [_INT]}, TspTypeOperations()
-    )
+    names = frozenset({"builtins.list"})
+    tensors = TypeInfo(TypeFacts(names, instance=True, elements=(element,)), _OPERATIONS)
+    sizes = TypeInfo(TypeFacts(names, instance=True, elements=(_INT,)), _OPERATIONS)
 
     # WHEN / THEN only the tensor list matches an operation taking Sequence[Tensor].
     assert tensors.is_sequence_of_subtype("torch.Tensor")
     assert not tensors.is_subtype("torch.Tensor")
     assert not sizes.is_sequence_of_subtype("torch.Tensor")
+
+
+def test_a_class_object_is_not_an_instance_operand() -> None:
+    """Do not quantize Tensor or builtin class objects as values."""
+    # GIVEN / WHEN resolved Tensor class identity, without the Instance flag.
+    info = TypeInfo(TypeFacts(frozenset({"torch.Tensor"})), _OPERATIONS)
+    # THEN the class is not an instance to quantize.
+    assert not info.is_subtype("torch.Tensor")
+    assert not info.is_proven_scalar()

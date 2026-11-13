@@ -47,6 +47,30 @@ def test_autoquant_ignore_annotations(snapshot: syrupy.assertion.SnapshotAsserti
 
 
 @pytest.mark.slow
+def test_autoquant_preserves_tensor_bound_type_variable() -> None:
+    """Quantize tensor operations whose operand is annotated with a type variable."""
+    # GIVEN a Tensor-bound type variable used as a multiplication operand.
+    input = """
+    import torch
+    from typing import TypeVar
+
+    T = TypeVar("T", bound=torch.Tensor)
+
+    def forward(self, x: T):
+        return x * 2
+    """
+
+    # WHEN the selected type backend informs quantizer insertion.
+    result = _autoquantize_str(input, use_type_inference=True)
+
+    # THEN both the tensor input and multiplication output retain their quantizers.
+    assert "x = self.quantizer_x(x)" in result
+    assert "fastforward.nn.functional.mul" in result
+    assert "output_quantizer=self.quantizer_mul" in result
+    assert result.count("self.quantizer_") == 2
+
+
+@pytest.mark.slow
 def test_autoquant_skip_isolation_for_if_expr(snapshot: syrupy.assertion.SnapshotAssertion) -> None:
     # Autoquant must not isolate expressions in the `body` or `orelse` of an
     # if-expression since isolation would lead to unnecessary compute (i.e.,

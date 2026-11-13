@@ -18,9 +18,10 @@ from fastforward._autoquant.tsp.jsonrpc import (
     LSP_SERVER_CANCELLED,
     JsonRpcError,
 )
+from fastforward._autoquant.tsp.type_resolver import KNOWN_CLASSES
 from libcst.metadata import CodePosition, CodeRange
 
-_INT_RESPONSE = {"kind": 3, "declaration": {"name": "int"}}
+_INT_RESPONSE = {"kind": 3, "flags": 10, "literalValue": 1}
 
 
 @pytest.fixture
@@ -30,6 +31,10 @@ def connected_client() -> Iterator[tuple[TspClient, Mock]]:
         rpc = connection.return_value
         rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
         client = TspClient(("type-server",))
+        # The first document resolves the known classes, which this server lacks.
+        rpc.request.side_effect = [7, *(None for _ in KNOWN_CLASSES)]
+        client.open_document("file:///first.py", "")
+        client.close_document("file:///first.py")
         rpc.request.reset_mock(side_effect=True)
         rpc.notify.reset_mock()
         try:
@@ -60,17 +65,60 @@ def test_documents_are_synchronized_with_lsp_notifications(
     client.close_document(uri)
 
     # THEN the server sees versioned opens with the full text and one close per open.
+    # The fixture's first document and the known-classes document used versions 1 and 2.
     def opened(version: int, text: str) -> Any:
         document = {"uri": uri, "languageId": "python", "version": version, "text": text}
         return call("textDocument/didOpen", {"textDocument": document})
 
     closed = call("textDocument/didClose", {"textDocument": {"uri": uri}})
     assert rpc.notify.call_args_list == [
-        opened(1, "value = 1\n"),
+        opened(3, "value = 1\n"),
         closed,
-        opened(2, "value = 2\n"),
+        opened(4, "value = 2\n"),
         closed,
     ]
+
+
+def test_known_classes_are_resolved_once_beside_the_first_document() -> None:
+    """Resolve the known classes with the first document's import context.
+
+    The resolver identifies classes by declaration, so it needs the declarations
+    that imports from the analyzed source resolve to. Mocked replies check only
+    which document and ranges the client queries.
+    """
+    # GIVEN a started client.
+    with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
+        rpc = connection.return_value
+        rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
+        client = TspClient(("type-server",))
+        rpc.request.side_effect = [7, *(None for _ in KNOWN_CLASSES)]
+
+        # WHEN two documents are opened.
+        client.open_document("file:///project/first.py", "")
+        client.open_document("file:///project/second.py", "")
+        rpc.request.side_effect = None
+        client.close()
+
+    # THEN a known-classes document beside the first is opened, queried and closed once.
+    known_classes_uri = "file:///project/_fastforward_known_classes.py"
+    documents = [
+        (c.args[0], c.args[1]["textDocument"])
+        for c in rpc.notify.mock_calls
+        if c.args[0].startswith("textDocument/")
+    ]
+    assert [(method, document["uri"]) for method, document in documents] == [
+        ("textDocument/didOpen", known_classes_uri),
+        ("textDocument/didClose", known_classes_uri),
+        ("textDocument/didOpen", "file:///project/first.py"),
+        ("textDocument/didOpen", "file:///project/second.py"),
+    ]
+    lines = documents[0][1]["text"].split("\n")
+    queried = [
+        lines[c.args[1]["arg"]["range"]["start"]["line"]]
+        for c in rpc.request.mock_calls
+        if c.args[0] == "typeServer/getComputedType"
+    ]
+    assert queried == list(KNOWN_CLASSES)
 
 
 def test_variable_after_emoji_is_queried_at_its_utf16_source_range(
@@ -106,6 +154,29 @@ def test_variable_after_emoji_is_queried_at_its_utf16_source_range(
             "snapshot": 7,
         },
     )
+
+
+def test_repeated_ranges_are_cached_only_within_the_current_snapshot(
+    connected_client: tuple[TspClient, Mock],
+) -> None:
+    """Deduplicate RPCs without carrying an old type into newer analysis."""
+    # GIVEN a repeatedly queried range in snapshot 7.
+    client, rpc = connected_client
+    uri = "file:///example.py"
+    location = CodeRange(CodePosition(1, 0), CodePosition(1, 5))
+    client.open_document(uri, "value = 1\n")
+    rpc.request.return_value = _INT_RESPONSE
+    # WHEN the same range is read twice, then the analysis snapshot advances.
+    client.get_computed_type(uri, location, 7)
+    client.get_computed_type(uri, location, 7)
+    rpc.request.assert_called_once()
+    rpc.request.return_value = 8
+    assert client.get_snapshot() == 8
+    rpc.request.return_value = _INT_RESPONSE
+    client.get_computed_type(uri, location, 8)
+    # THEN a fresh query uses the new snapshot rather than the cached reply.
+    assert rpc.request.call_count == 3
+    assert rpc.request.call_args.args[1]["snapshot"] == 8
 
 
 @pytest.mark.parametrize("error_code", [LSP_CONTENT_MODIFIED, LSP_SERVER_CANCELLED])
