@@ -80,6 +80,33 @@ _GEMMA4_LAYER_PATTERNS = {
     r"model\.layers\.(\d+)\.layer_scalar$": "blk.{}.layer_output_scale.weight",
 }
 
+# LFM2 mixes gated short-convolution layers (``conv.*``) with grouped-query
+# attention layers (``self_attn.*``); every layer has an operator pre-norm and
+# a SwiGLU FFN. The final norm is ``embedding_norm``, which llama.cpp's
+# ``lfm2`` loader reads as ``token_embd_norm``.
+_LFM2_STATIC_MAP = {
+    "model.embed_tokens.weight": "token_embd.weight",
+    "model.embedding_norm.weight": "token_embd_norm.weight",
+    "lm_head.weight": "output.weight",
+}
+
+_LFM2_LAYER_PATTERNS = {
+    r"model\.layers\.(\d+)\.operator_norm\.weight$": "blk.{}.attn_norm.weight",
+    r"model\.layers\.(\d+)\.ffn_norm\.weight$": "blk.{}.ffn_norm.weight",
+    r"model\.layers\.(\d+)\.self_attn\.q_proj\.weight$": "blk.{}.attn_q.weight",
+    r"model\.layers\.(\d+)\.self_attn\.k_proj\.weight$": "blk.{}.attn_k.weight",
+    r"model\.layers\.(\d+)\.self_attn\.v_proj\.weight$": "blk.{}.attn_v.weight",
+    r"model\.layers\.(\d+)\.self_attn\.out_proj\.weight$": "blk.{}.attn_output.weight",
+    r"model\.layers\.(\d+)\.self_attn\.q_layernorm\.weight$": "blk.{}.attn_q_norm.weight",
+    r"model\.layers\.(\d+)\.self_attn\.k_layernorm\.weight$": "blk.{}.attn_k_norm.weight",
+    r"model\.layers\.(\d+)\.conv\.conv\.weight$": "blk.{}.shortconv.conv.weight",
+    r"model\.layers\.(\d+)\.conv\.in_proj\.weight$": "blk.{}.shortconv.in_proj.weight",
+    r"model\.layers\.(\d+)\.conv\.out_proj\.weight$": "blk.{}.shortconv.out_proj.weight",
+    r"model\.layers\.(\d+)\.feed_forward\.w1\.weight$": "blk.{}.ffn_gate.weight",
+    r"model\.layers\.(\d+)\.feed_forward\.w3\.weight$": "blk.{}.ffn_up.weight",
+    r"model\.layers\.(\d+)\.feed_forward\.w2\.weight$": "blk.{}.ffn_down.weight",
+}
+
 # Multimodal ``*ForConditionalGeneration`` models (Gemma4, Qwen2.5-VL, Qwen3-VL)
 # nest the text decoder under this prefix, next to the vision (and audio)
 # towers; the text-only ``*ForCausalLM`` models use plain ``model.``.
@@ -123,6 +150,7 @@ def _with_multimodal_text_layout(name_map: _NameMapT) -> _NameMapT:
 llama_name_map: _NameMapT = _build_name_map(_COMMON_LAYER_PATTERNS)
 qwen3_name_map: _NameMapT = _build_name_map({**_COMMON_LAYER_PATTERNS, **_QWEN3_EXTRA_PATTERNS})
 qwen2_name_map: _NameMapT = _build_name_map({**_COMMON_LAYER_PATTERNS, **_QWEN2_EXTRA_PATTERNS})
+lfm2_name_map: _NameMapT = _build_name_map(_LFM2_LAYER_PATTERNS, _LFM2_STATIC_MAP)
 
 # The Qwen2.5-VL and Qwen3-VL text decoders are Qwen2 and Qwen3 decoders.
 qwen2vl_name_map: _NameMapT = _with_multimodal_text_layout(qwen2_name_map)

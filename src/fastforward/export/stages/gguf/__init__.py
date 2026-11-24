@@ -4,9 +4,10 @@
 """Public API for FastForward's GGUF export stages.
 
 Users pick a shipped :data:`LLAMA_ADAPTER`, :data:`QWEN2_ADAPTER`,
-:data:`QWEN3_ADAPTER`, :data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`, or
-:data:`QWEN3VL_ADAPTER`, or construct their own :class:`ArchAdapter` when
-targeting a model with a non-standard module tree; its ``tensor_rules`` are
+:data:`QWEN3_ADAPTER`, :data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`,
+:data:`QWEN3VL_ADAPTER`, or :data:`LFM2_ADAPTER`, or construct their own
+:class:`ArchAdapter` when targeting a model with a non-standard module tree;
+its ``tensor_rules`` are
 built from :class:`Rename`, :class:`Transform`, :class:`Fuse`, :class:`Split`,
 :class:`Drop`, :class:`Synthesize`, or a custom :class:`TensorRule`. The quantization format
 is selected via :data:`GGUF_Q4_0` / :data:`GGUF_Q4_1` / :data:`GGUF_Q8_0`
@@ -28,6 +29,7 @@ Custom packing formats can be defined by implementing a function matching the
 """
 
 from fastforward.export.stages.gguf._arch import GEMMA4_ADAPTER as GEMMA4_ADAPTER
+from fastforward.export.stages.gguf._arch import LFM2_ADAPTER as LFM2_ADAPTER
 from fastforward.export.stages.gguf._arch import LLAMA_ADAPTER as LLAMA_ADAPTER
 from fastforward.export.stages.gguf._arch import QWEN2_ADAPTER as QWEN2_ADAPTER
 from fastforward.export.stages.gguf._arch import QWEN3_ADAPTER as QWEN3_ADAPTER

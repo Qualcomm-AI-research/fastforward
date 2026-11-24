@@ -24,6 +24,9 @@ architecture should construct their own :class:`ArchAdapter` from
 - **Qwen2.5-VL / Qwen3-VL** text decoders are Qwen2 / Qwen3 decoders nested
   in a vision-language checkpoint. They add multimodal RoPE sections and, for
   Qwen3-VL, the deepstack layer count, and take the top-level config.
+- **LFM2** mixes gated short-convolution layers with grouped-query attention
+  layers. Conv layers are marked by zero KV heads, the depthwise conv kernels
+  stay F32, and the FFN width is derived from the config's auto-adjust rule.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ import math
 import re
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 
@@ -42,6 +45,7 @@ from fastforward.exceptions import ExportError
 from fastforward.export.stages.gguf._config import GgufSourceConfig, text_config_view
 from fastforward.export.stages.gguf._naming import (
     gemma4_name_map,
+    lfm2_name_map,
     llama_name_map,
     qwen2_name_map,
     qwen2vl_name_map,
@@ -511,6 +515,9 @@ def _write_gemma4_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None
     )
 
 
+_SHORT_CONV_PATTERN = r"model\.layers\.\d+\.conv\.conv\.weight"
+
+
 def _squeeze_short_conv(tensor: ExtractedTensor, config: GgufSourceConfig) -> ExtractedTensor:
     """Squeeze a depthwise short-conv kernel ``[C, 1, L]`` to llama.cpp's ``[C, L]``.
 
@@ -547,6 +554,106 @@ def _pin_short_conv_float_type(gguf_name: str, ndim: int, float_type: str) -> st
     if ndim <= 1 or gguf_name.endswith(".shortconv.conv.weight"):
         return "F32"
     return None
+
+
+_LFM2_LAYER_TYPES = frozenset({"conv", "full_attention"})
+_LFM2_MODEL_TYPE = "lfm2"
+
+
+def _resolve_lfm2_config(config: Any) -> GgufSourceConfig:
+    """Reject configs llama.cpp's LFM2 loader can't run before extraction.
+
+    LFM2-MoE (``lfm2_moe``) is a separate llama.cpp architecture, and LFM2-VL
+    (``lfm2_vl``) nests its decoder next to a vision tower. Configs without a
+    ``model_type`` (e.g. a ``SimpleNamespace``) are accepted.
+
+    Raises:
+        ExportError: If the config's ``model_type`` is set and is not ``lfm2``,
+            ``layer_types`` is missing, or the config enables a variant
+            llama.cpp's LFM2 loader can't run (see :func:`_validate_lfm2_config`).
+    """
+    model_type = getattr(config, "model_type", None)
+    if model_type is not None and model_type != _LFM2_MODEL_TYPE:
+        msg = (
+            f"LFM2 GGUF export supports model_type {_LFM2_MODEL_TYPE!r} "
+            + f"(Lfm2ForCausalLM), got {model_type!r}"
+        )
+        raise ExportError(msg)
+    resolved = cast(GgufSourceConfig, config)
+    _validate_lfm2_config(resolved, list(_require_config(resolved, "layer_types", "LFM2")))
+    return resolved
+
+
+def _lfm2_feed_forward_length(config: GgufSourceConfig) -> int:
+    """Return the FFN width of LFM2's SwiGLU blocks.
+
+    Mirrors transformers' ``Lfm2MLP``, which shapes the FFN weights: with
+    ``block_auto_adjust_ff_dim`` the configured ``intermediate_size`` is cut
+    to two thirds, scaled by ``block_ffn_dim_multiplier``, and rounded up to
+    a multiple of ``block_multiple_of``.
+    """
+    n_ff = int(config.intermediate_size)
+    if not _require_config(config, "block_auto_adjust_ff_dim", "LFM2"):
+        return n_ff
+    n_ff = int(2 * n_ff / 3)
+    multiplier = getattr(config, "block_ffn_dim_multiplier", None)
+    if multiplier is not None:
+        multiple_of = _require_config(config, "block_multiple_of", "LFM2")
+        n_ff = int(multiplier * n_ff)
+        n_ff = multiple_of * ((n_ff + multiple_of - 1) // multiple_of)
+    return n_ff
+
+
+def _validate_lfm2_config(config: GgufSourceConfig, layer_types: list[str]) -> None:
+    """Reject LFM2 variants llama.cpp's LFM2 loader can't run.
+
+    Raises:
+        ExportError: On unknown layer types, a layer-type count that differs
+            from the layer count, conv biases, a head dim other than
+            ``hidden_size / num_attention_heads``, or scaled RoPE.
+    """
+    head_dim = getattr(config, "head_dim", None)
+    default_head_dim = config.hidden_size // config.num_attention_heads
+    scaling_type = _rope_scaling_type(_rope_scaling(config))
+    msg = None
+    if unknown := sorted(set(layer_types) - _LFM2_LAYER_TYPES):
+        msg = f"does not support layer types {unknown}"
+    elif len(layer_types) != config.num_hidden_layers:
+        msg = f"got {len(layer_types)} layer_types for {config.num_hidden_layers} layers"
+    elif getattr(config, "conv_bias", False):
+        msg = "does not support conv_bias=True"
+    elif head_dim is not None and head_dim != default_head_dim:
+        msg = f"requires head_dim == hidden_size / num_attention_heads, got {head_dim}"
+    elif scaling_type != "default":
+        msg = f"does not support RoPE scaling type '{scaling_type}'"
+    if msg is not None:
+        msg = f"LFM2 GGUF export {msg}"
+        raise ExportError(msg)
+
+
+def _write_lfm2_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None:
+    """Write LFM2 text-decoder metadata, mirroring llama.cpp's ``LFM2Model`` converter.
+
+    Conv layers are marked by zero KV heads; the FFN width follows the
+    weights (see :func:`_lfm2_feed_forward_length`), not ``intermediate_size``.
+    Expects a config already checked by :func:`_resolve_lfm2_config`.
+
+    Raises:
+        ExportError: If a required LFM2 config field is missing.
+    """
+    layer_types = list(_require_config(config, "layer_types", "LFM2"))
+    n_head_kv = getattr(config, "num_key_value_heads", config.num_attention_heads)
+
+    writer.add_block_count(config.num_hidden_layers)
+    writer.add_context_length(config.max_position_embeddings)
+    writer.add_embedding_length(config.hidden_size)
+    writer.add_feed_forward_length(_lfm2_feed_forward_length(config))
+    writer.add_head_count(config.num_attention_heads)
+    writer.add_head_count_kv([0 if lt == "conv" else n_head_kv for lt in layer_types])
+    writer.add_rope_freq_base(_rope_theta(config))
+    writer.add_layer_norm_rms_eps(_require_config(config, "norm_eps", "LFM2"))
+    writer.add_vocab_size(config.vocab_size)
+    writer.add_shortconv_l_cache(_require_config(config, "conv_L_cache", "LFM2"))
 
 
 # Chat-template markers llama.cpp's chat parser must see in the output, so they
@@ -656,4 +763,24 @@ GEMMA4_ADAPTER = ArchAdapter(
 Works with both ``Gemma4ForCausalLM`` and ``Gemma4ForConditionalGeneration``;
 the vision and audio towers of the latter are not exported. Pass the text
 config (``config.text_config`` for multimodal checkpoints) as ``model_config``.
+"""
+
+LFM2_ADAPTER = ArchAdapter(
+    gguf_arch="lfm2",
+    tensor_rules=(
+        DROP_TIED_LM_HEAD,
+        Transform(_SHORT_CONV_PATTERN, _squeeze_short_conv),
+        Rename(lfm2_name_map),
+    ),
+    write_metadata=_write_lfm2_metadata,
+    tokenizer_model="gpt2",
+    tokenizer_pre="lfm2",
+    pin_float_type=_pin_short_conv_float_type,
+    resolve_config=_resolve_lfm2_config,
+)
+"""Built-in adapter for LFM2 / LFM2.5 text decoders (``Lfm2ForCausalLM``).
+
+Pass ``model.config`` as ``model_config``; LFM2-MoE and LFM2-VL configs are
+rejected. Leave the short-conv kernels (``conv.conv``) unquantized: llama.cpp loads them
+as F32.
 """

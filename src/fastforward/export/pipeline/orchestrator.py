@@ -84,8 +84,8 @@ class GgufLlamaCppOptions:
         arch_adapter: :class:`ArchAdapter` carrying all HF-to-GGUF assumptions
             for the target architecture: tensor rules (names, RoPE permute,
             fusions, ...), metadata writer, and tokenizer discriminators. Built-in adapters
-            ``LLAMA_ADAPTER``, ``QWEN2_ADAPTER``, ``QWEN3_ADAPTER``, and
-            ``GEMMA4_ADAPTER`` are
+            ``LLAMA_ADAPTER``, ``QWEN2_ADAPTER``, ``QWEN3_ADAPTER``,
+            ``GEMMA4_ADAPTER``, and ``LFM2_ADAPTER`` are
             importable from :mod:`fastforward.export.stages.gguf`. For a model
             whose module tree differs from the standard HuggingFace layout,
             construct your own ``ArchAdapter``.
@@ -106,8 +106,11 @@ class GgufLlamaCppOptions:
             both work. The adapter's ``resolve_config`` is applied first: the
             vision-language adapters (``QWEN25VL_ADAPTER``, ``QWEN3VL_ADAPTER``)
             take the top-level config (``model.config``) and read the decoder
-            fields from its ``text_config``. Multimodal projector (``mmproj``)
-            adapters instead take a
+            fields from its ``text_config``. ``LFM2_ADAPTER`` reads the
+            RMS-norm eps from ``norm_eps`` instead of ``rms_norm_eps``, and
+            also requires ``layer_types``, ``conv_L_cache``, and the
+            ``block_*`` FFN-sizing fields of ``Lfm2Config``. Multimodal
+            projector (``mmproj``) adapters instead take a
             :class:`~fastforward.export.stages.gguf.MmprojSourceConfig`, built
             with ``MmprojSourceConfig.from_hf(model.config, processor)``.
         tokenizer: Optional HuggingFace tokenizer; when provided, its vocabulary

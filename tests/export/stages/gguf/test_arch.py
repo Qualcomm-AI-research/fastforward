@@ -4,9 +4,10 @@
 """Tests for the built-in GGUF architecture adapters.
 
 The adapters (:data:`LLAMA_ADAPTER`, :data:`QWEN2_ADAPTER`, :data:`QWEN3_ADAPTER`,
-:data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`, :data:`QWEN3VL_ADAPTER`) are the
-pipeline's default reference implementations of the public :class:`ArchAdapter`
-surface. The mmproj adapters are tested in ``test_mmproj.py``. These tests exercise the fields users
+:data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`, :data:`QWEN3VL_ADAPTER`,
+:data:`LFM2_ADAPTER`) are the pipeline's default reference implementations of
+the public :class:`ArchAdapter` surface. The mmproj adapters are tested in
+``test_mmproj.py``. These tests exercise the fields users
 are most likely to depend on (tensor rules, transforms, metadata).
 """
 
@@ -25,6 +26,7 @@ from fastforward.export.stages.gguf import (
     GEMMA4_ADAPTER,
     GGUF_Q4_0,
     GGUF_Q4_1,
+    LFM2_ADAPTER,
     LLAMA_ADAPTER,
     QWEN2_ADAPTER,
     QWEN3_ADAPTER,
@@ -276,8 +278,9 @@ def test_llama_adapter_permutes_quantized_q_proj_before_renaming() -> None:
         (QWEN2_ADAPTER, "gpt2", "qwen2"),
         (QWEN3_ADAPTER, "gpt2", "qwen2"),
         (GEMMA4_ADAPTER, "gemma4", None),
+        (LFM2_ADAPTER, "gpt2", "lfm2"),
     ],
-    ids=["llama", "qwen2", "qwen3", "gemma4"],
+    ids=["llama", "qwen2", "qwen3", "gemma4", "lfm2"],
 )
 def test_adapter_carries_tokenizer_discriminators(
     adapter: ArchAdapter, tokenizer_model: str, tokenizer_pre: str | None
@@ -960,3 +963,223 @@ def test_pin_short_conv_float_type_pins_norms_and_conv_kernels(
     # GIVEN/WHEN/THEN: norms and short-conv kernels are pinned to F32; the rest
     # follow the export's float type.
     assert _pin_short_conv_float_type(gguf_name, ndim, "F16") == expected
+
+
+_LFM25_LAYER_TYPES = [
+    "conv",
+    "conv",
+    "full_attention",
+    "conv",
+    "conv",
+    "full_attention",
+    "conv",
+    "conv",
+    "full_attention",
+    "conv",
+    "full_attention",
+    "conv",
+    "full_attention",
+    "conv",
+    "full_attention",
+    "conv",
+]
+
+
+def _lfm25_config(**overrides: Any) -> GgufSourceConfig:
+    """The config of ``LiquidAI/LFM2.5-1.2B-Instruct``, with optional field overrides."""
+    fields: dict[str, Any] = {
+        "num_hidden_layers": 16,
+        "max_position_embeddings": 128000,
+        "hidden_size": 2048,
+        "intermediate_size": 12288,
+        "block_auto_adjust_ff_dim": True,
+        "block_ffn_dim_multiplier": 1.0,
+        "block_multiple_of": 256,
+        "num_attention_heads": 32,
+        "num_key_value_heads": 8,
+        "norm_eps": 1e-5,
+        "vocab_size": 65536,
+        "layer_types": _LFM25_LAYER_TYPES,
+        "rope_parameters": {"rope_type": "default", "rope_theta": 1e6},
+        "conv_L_cache": 3,
+        "conv_bias": False,
+        "tie_word_embeddings": True,
+    }
+    return cast(GgufSourceConfig, SimpleNamespace(**{**fields, **overrides}))
+
+
+@pytest.mark.parametrize(
+    ("hf_name", "gguf_name"),
+    [
+        ("model.embed_tokens.weight", "token_embd.weight"),
+        ("model.embedding_norm.weight", "token_embd_norm.weight"),
+        ("model.layers.0.operator_norm.weight", "blk.0.attn_norm.weight"),
+        ("model.layers.0.ffn_norm.weight", "blk.0.ffn_norm.weight"),
+        ("model.layers.0.conv.in_proj.weight", "blk.0.shortconv.in_proj.weight"),
+        ("model.layers.0.conv.out_proj.weight", "blk.0.shortconv.out_proj.weight"),
+        ("model.layers.2.self_attn.q_proj.weight", "blk.2.attn_q.weight"),
+        ("model.layers.2.self_attn.k_proj.weight", "blk.2.attn_k.weight"),
+        ("model.layers.2.self_attn.v_proj.weight", "blk.2.attn_v.weight"),
+        ("model.layers.2.self_attn.out_proj.weight", "blk.2.attn_output.weight"),
+        ("model.layers.2.self_attn.q_layernorm.weight", "blk.2.attn_q_norm.weight"),
+        ("model.layers.2.self_attn.k_layernorm.weight", "blk.2.attn_k_norm.weight"),
+        ("model.layers.15.feed_forward.w1.weight", "blk.15.ffn_gate.weight"),
+        ("model.layers.15.feed_forward.w3.weight", "blk.15.ffn_up.weight"),
+        ("model.layers.15.feed_forward.w2.weight", "blk.15.ffn_down.weight"),
+        ("lm_head.weight", None),
+    ],
+)
+def test_lfm2_adapter_name_map_covers_lfm2_tensors(hf_name: str, gguf_name: str | None) -> None:
+    # GIVEN: the lfm2 adapter's tensor rules and a tied-embedding LFM2.5 config.
+    # WHEN: mapping a HuggingFace parameter path.
+    # THEN: it maps to llama.cpp's lfm2 tensor name; the tied head is dropped.
+    assert _gguf_name(LFM2_ADAPTER, hf_name, _lfm25_config()) == gguf_name
+
+
+def test_lfm2_adapter_keeps_untied_lm_head() -> None:
+    # GIVEN: an LFM2 config with untied embeddings.
+    config = _lfm25_config(tie_word_embeddings=False)
+
+    # WHEN/THEN: the head is exported as output.weight.
+    assert _gguf_name(LFM2_ADAPTER, "lm_head.weight", config) == "output.weight"
+
+
+def test_lfm2_adapter_squeezes_short_conv_kernel() -> None:
+    # GIVEN: a float depthwise Conv1d kernel [C, 1, L].
+    kernel = torch.arange(4 * 3, dtype=torch.float32).reshape(4, 1, 3)
+    tensor = ExtractedTensor(
+        hf_name="model.layers.1.conv.conv.weight", kind="float", rows=4, float_data=kernel
+    )
+
+    # WHEN: running the lfm2 tensor rules.
+    (result,) = apply_tensor_rules([tensor], LFM2_ADAPTER.tensor_rules, _lfm25_config())
+
+    # THEN: it is renamed and squeezed to llama.cpp's [C, L] layout.
+    assert result.gguf_name == "blk.1.shortconv.conv.weight"
+    assert result.float_data is not None
+    torch.testing.assert_close(result.float_data, kernel.squeeze(1))
+
+
+def test_lfm2_metadata_matches_reference_gguf() -> None:
+    # GIVEN: an in-memory GGUF writer.
+    writer = GGUFWriter(None, arch=LFM2_ADAPTER.gguf_arch)
+
+    # WHEN: writing the LFM2.5-1.2B metadata.
+    LFM2_ADAPTER.write_metadata(writer, _lfm25_config())
+
+    # THEN: the keys match LiquidAI/LFM2.5-1.2B-Instruct-GGUF.
+    metadata = {key: value.value for key, value in writer.kv_data[0].items()}
+    assert metadata["lfm2.block_count"] == 16
+    assert metadata["lfm2.context_length"] == 128000
+    assert metadata["lfm2.embedding_length"] == 2048
+    assert metadata["lfm2.feed_forward_length"] == 8192
+    assert metadata["lfm2.attention.head_count"] == 32
+    assert metadata["lfm2.attention.head_count_kv"] == [
+        0 if layer_type == "conv" else 8 for layer_type in _LFM25_LAYER_TYPES
+    ]
+    assert metadata["lfm2.rope.freq_base"] == 1e6
+    assert metadata["lfm2.attention.layer_norm_rms_epsilon"] == pytest.approx(1e-5)
+    assert metadata["lfm2.vocab_size"] == 65536
+    assert metadata["lfm2.shortconv.l_cache"] == 3
+    assert "lfm2.rope.scaling.type" not in metadata
+
+
+@requires_transformers
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {},
+        {"intermediate_size": 1000},
+        {"intermediate_size": 1000, "block_ffn_dim_multiplier": 1.5, "block_multiple_of": 64},
+        {"intermediate_size": 1000, "block_auto_adjust_ff_dim": False},
+    ],
+    ids=["lfm25", "rounded-up", "multiplier", "no-auto-adjust"],
+)
+def test_lfm2_feed_forward_length_matches_transformers_mlp(overrides: dict[str, Any]) -> None:
+    # GIVEN: a transformers LFM2 config and the FFN block it builds.
+    from transformers import Lfm2Config
+    from transformers.models.lfm2.modeling_lfm2 import Lfm2MLP
+
+    hf_config = Lfm2Config(hidden_size=64, **overrides)
+    n_ff = Lfm2MLP(hf_config).w1.out_features
+    writer = GGUFWriter(None, arch=LFM2_ADAPTER.gguf_arch)
+
+    # WHEN: writing the metadata for the same FFN settings.
+    LFM2_ADAPTER.write_metadata(writer, _lfm25_config(hidden_size=64, **overrides))
+
+    # THEN: the exported FFN width matches the weights transformers creates.
+    metadata = {key: value.value for key, value in writer.kv_data[0].items()}
+    assert metadata["lfm2.feed_forward_length"] == n_ff
+
+
+def test_lfm2_feed_forward_length_skips_rounding_without_multiplier() -> None:
+    # GIVEN: auto-adjust on and no FFN multiplier, where transformers' Lfm2MLP
+    # skips the round-up to block_multiple_of that llama.cpp's converter applies.
+    config = _lfm25_config(intermediate_size=1000, block_ffn_dim_multiplier=None)
+    writer = GGUFWriter(None, arch=LFM2_ADAPTER.gguf_arch)
+
+    # WHEN: writing the metadata.
+    LFM2_ADAPTER.write_metadata(writer, config)
+
+    # THEN: the FFN width is that of the weights, int(2 * 1000 / 3), not 768.
+    metadata = {key: value.value for key, value in writer.kv_data[0].items()}
+    assert metadata["lfm2.feed_forward_length"] == 666
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({"layer_types": ["sliding_attention"] * 16}, "layer types"),
+        ({"layer_types": _LFM25_LAYER_TYPES[:-1]}, "15 layer_types for 16 layers"),
+        ({"conv_bias": True}, "conv_bias"),
+        ({"head_dim": 128}, "head_dim"),
+        (
+            {"rope_parameters": {"rope_type": "linear", "rope_theta": 1e6, "factor": 2.0}},
+            "RoPE scaling type 'linear'",
+        ),
+        ({"layer_types": None}, "'layer_types'"),
+    ],
+    ids=[
+        "sliding-attention",
+        "layer-count-mismatch",
+        "conv-bias",
+        "head-dim",
+        "rope-scaling",
+        "missing-layer-types",
+    ],
+)
+def test_lfm2_adapter_rejects_unsupported_config(overrides: dict[str, Any], match: str) -> None:
+    # GIVEN: an LFM2 config llama.cpp's lfm2 loader cannot run.
+    config = _lfm25_config(**overrides)
+
+    # WHEN/THEN: resolving it, as the extraction stage does first, raises.
+    with pytest.raises(ExportError, match=match):
+        LFM2_ADAPTER.resolve_config(config)
+
+
+def test_lfm2_metadata_requires_conv_l_cache() -> None:
+    # GIVEN: an LFM2 config without the short-conv cache length.
+    writer = GGUFWriter(None, arch=LFM2_ADAPTER.gguf_arch)
+
+    # WHEN/THEN: writing its metadata raises.
+    with pytest.raises(ExportError, match="'conv_L_cache'"):
+        LFM2_ADAPTER.write_metadata(writer, _lfm25_config(conv_L_cache=None))
+
+
+@pytest.mark.parametrize("model_type", ["lfm2_moe", "lfm2_vl"])
+def test_lfm2_adapter_rejects_other_lfm2_models(model_type: str) -> None:
+    # GIVEN: the config of an LFM2 variant the lfm2 architecture can't load.
+    config = _lfm25_config(model_type=model_type)
+
+    # WHEN/THEN: resolving it, as the extraction stage does first, raises.
+    with pytest.raises(ExportError, match=f"got '{model_type}'"):
+        LFM2_ADAPTER.resolve_config(config)
+
+
+@pytest.mark.parametrize("model_type", ["lfm2", None])
+def test_lfm2_adapter_accepts_lfm2_config(model_type: str | None) -> None:
+    # GIVEN: an LFM2 config, with or without a model_type.
+    config = _lfm25_config(model_type=model_type)
+
+    # WHEN/THEN: resolving it returns the config unchanged.
+    assert LFM2_ADAPTER.resolve_config(config) is config

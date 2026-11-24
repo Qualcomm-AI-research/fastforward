@@ -23,6 +23,7 @@ import torch
 from fastforward.export.pipeline import ExportRequest, GgufLlamaCppOptions, export_with_pipeline
 from fastforward.export.stages.gguf import (
     GGUF_Q4_0,
+    LFM2_ADAPTER,
     LLAMA_ADAPTER,
     ArchAdapter,
     MmprojSourceConfig,
@@ -336,6 +337,88 @@ def test_gguf_pipeline_writes_float_only_file_for_unquantized_model(
     assert {tensor.tensor_type for tensor in reader.tensors} == {gguf.GGMLQuantizationType.F16}
     assert "blk.0.attn_q.weight" in {tensor.name for tensor in reader.tensors}
     assert not any(key.startswith("tokenizer.") for key in reader.fields)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("tie_word_embeddings", [True, False], ids=["tied", "untied"])
+def test_gguf_pipeline_exports_lfm2_hybrid_model(
+    tmp_path: pathlib.Path, _seed_prngs: int, tie_word_embeddings: bool
+) -> None:
+    # GIVEN: a tiny transformers LFM2 model with one short-conv and one attention
+    # layer, whose linears are FF-quantized (the conv kernels stay float).
+    transformers = pytest.importorskip("transformers")
+    hidden, n_kv, l_cache = 64, 2, 3
+    config = transformers.Lfm2Config(
+        vocab_size=64,
+        hidden_size=hidden,
+        intermediate_size=192,
+        block_multiple_of=32,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=n_kv,
+        max_position_embeddings=128,
+        layer_types=["conv", "full_attention"],
+        conv_L_cache=l_cache,
+        tie_word_embeddings=tie_word_embeddings,
+    )
+    model = transformers.Lfm2ForCausalLM(config)
+    _quantize_linears(model)
+    model.eval()
+    n_ff = model.model.layers[0].feed_forward.w1.out_features
+
+    # WHEN: exporting with F16 floats.
+    options = GgufLlamaCppOptions(
+        arch_adapter=LFM2_ADAPTER, quant_format=GGUF_Q4_0, model_config=config, float_type="F16"
+    )
+    artifacts = export_with_pipeline(
+        ExportRequest(
+            model=model,
+            sample_inputs=[],
+            output_dir=tmp_path,
+            model_name="tiny-lfm2",
+            target="gguf",
+            format="llama_cpp",
+            options=options.to_context(),
+        )
+    )
+
+    # THEN: every tensor llama.cpp's lfm2 loader reads is present, and nothing else.
+    reader = gguf.GGUFReader(str(artifacts.stage_outputs["write_gguf"]))
+    tensors = {tensor.name: tensor for tensor in reader.tensors}
+    ffn = {"attn_norm", "ffn_norm", "ffn_gate", "ffn_up", "ffn_down"}
+    conv = {"shortconv.conv", "shortconv.in_proj", "shortconv.out_proj"}
+    attn = {"attn_q", "attn_k", "attn_v", "attn_output", "attn_q_norm", "attn_k_norm"}
+    expected = {f"blk.0.{name}.weight" for name in ffn | conv}
+    expected |= {f"blk.1.{name}.weight" for name in ffn | attn}
+    expected |= {"token_embd.weight", "token_embd_norm.weight"}
+    if not tie_word_embeddings:
+        expected.add("output.weight")
+    assert set(tensors) == expected
+
+    # THEN: layer linears are Q4_0, norms and the conv kernel F32, the rest F16.
+    assert tensors["blk.0.shortconv.in_proj.weight"].tensor_type == gguf.GGMLQuantizationType.Q4_0
+    assert tensors["blk.1.attn_output.weight"].tensor_type == gguf.GGMLQuantizationType.Q4_0
+    assert tensors["blk.1.attn_q_norm.weight"].tensor_type == gguf.GGMLQuantizationType.F32
+    assert tensors["token_embd_norm.weight"].tensor_type == gguf.GGMLQuantizationType.F32
+    assert tensors["token_embd.weight"].tensor_type == gguf.GGMLQuantizationType.F16
+    conv_kernel = tensors["blk.0.shortconv.conv.weight"]
+    assert conv_kernel.tensor_type == gguf.GGMLQuantizationType.F32
+    assert list(conv_kernel.shape) == [l_cache, hidden]
+    torch.testing.assert_close(
+        torch.from_numpy(conv_kernel.data.copy()),
+        model.model.layers[0].conv.conv.weight.detach().squeeze(1),
+    )
+
+    # THEN: the header marks the conv layer with zero KV heads and carries the
+    # FFN width of the actual weights.
+    def field(key: str) -> Any:
+        value = reader.get_field(key)
+        assert value is not None
+        return value.contents()
+
+    assert field("lfm2.attention.head_count_kv") == [0, n_kv]
+    assert field("lfm2.shortconv.l_cache") == l_cache
+    assert field("lfm2.feed_forward_length") == n_ff
 
 
 _TINY_VL_TEXT_CONFIG = {
