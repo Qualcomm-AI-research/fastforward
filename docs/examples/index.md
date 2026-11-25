@@ -91,4 +91,14 @@ hide:
 
 
 
+-   :material-transit-connection-variant:{ .lg .middle } __Getting Started with Orchestration__
+
+    ---
+
+    Watch `layerwise_optimize` run an algorithm: the data it makes, and the order of each step.
+
+    [:octicons-arrow-right-24: Orchestration](orchestration.nb.py)
+
+
+
 </div>
