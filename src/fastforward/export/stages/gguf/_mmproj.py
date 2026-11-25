@@ -18,21 +18,33 @@ all other tensors in float, with the float types ``clip.cpp`` requires pinned.
   and SiLU MLPs, a fused QKV projection that llama.cpp loads split, and a
   Conv3D patch embedding over two frames that llama.cpp loads as two Conv2D
   kernels.
+- **Qwen3-VL** (``qwen3vl_merger``): a ViT with LayerNorms, GELU MLPs, a fused
+  QKV projection, learned position embeddings, a two-frame Conv3D patch
+  embedding, and deepstack mergers that project the features of a few vision
+  blocks into the text decoder's early layers. Qwen3-VL-MoE (``qwen3_vl_moe``)
+  is not supported.
 """
 
 from __future__ import annotations
 
+import math
+import re
+
+from dataclasses import replace
 from typing import Any, cast
 
 from gguf import GGUFType, GGUFWriter, VisionProjectorType
+from typing_extensions import override
 
 from fastforward.exceptions import ExportError
 from fastforward.export.stages.gguf._config import GgufSourceConfig, MmprojSourceConfig
+from fastforward.export.stages.gguf._extract import ExtractedTensor
 from fastforward.export.stages.gguf._naming import (
+    qwen3vl_vision_name_map,
     qwen25vl_vision_name_map,
 )
 from fastforward.export.stages.gguf.adapter import ArchAdapter
-from fastforward.export.stages.gguf.rules import Drop, Rename, Split
+from fastforward.export.stages.gguf.rules import Drop, Rename, Split, TensorRule
 
 _CLIP_ARCH = "clip"
 
@@ -108,6 +120,9 @@ def _write_clip_vision_metadata(
 
 # ``clip.cpp`` loads the Conv3D patch embedding as two Conv2D kernels, one per frame.
 _QWEN_VL_TEMPORAL_PATCH_SIZE = 2
+
+# ``clip.cpp``'s Qwen-VL mergers concatenate a 2x2 patch grid.
+_QWEN_VL_SPATIAL_MERGE_SIZE = 2
 
 # transformers hardcodes the eps of every Qwen2.5-VL and Qwen3-VL vision norm.
 # llama.cpp's converter writes the text decoder's ``rms_norm_eps`` instead,
@@ -190,6 +205,114 @@ def _write_qwen25vl_mmproj_metadata(writer: GGUFWriter, config: GgufSourceConfig
     writer.add_vision_attention_layernorm_eps(_QWEN_VL_VISION_NORM_EPS)
 
 
+def _qwen3vl_image_size(vision_config: Any) -> int:
+    """Return the image size the learned position embeddings cover.
+
+    llama.cpp's converter derives it as ``sqrt(num_position_embeddings) *
+    patch_size``, e.g. 48 * 16 = 768 for Qwen3-VL.
+    """
+    num_positions = int(_find_param(vision_config, "num_position_embeddings"))
+    if num_positions < 1 or math.isqrt(num_positions) ** 2 != num_positions:
+        msg = (
+            "Qwen3-VL mmproj export requires a non-empty square grid of position "
+            + f"embeddings, got num_position_embeddings={num_positions}"
+        )
+        raise ExportError(msg)
+    return math.isqrt(num_positions) * int(_find_param(vision_config, "patch_size"))
+
+
+def _qwen3vl_deepstack_indexes(vision_config: Any) -> list[int]:
+    """Return the vision blocks whose features feed a deepstack merger, validated."""
+    depth = int(_find_param(vision_config, "num_hidden_layers", "depth"))
+    raw_indexes = getattr(vision_config, "deepstack_visual_indexes", None)
+    indexes = [] if raw_indexes is None else [int(index) for index in raw_indexes]
+    if any(not 0 <= index < depth for index in indexes) or len(set(indexes)) != len(indexes):
+        msg = (
+            f"Qwen3-VL deepstack_visual_indexes={indexes} must be distinct vision "
+            + f"blocks 0 to {depth - 1}"
+        )
+        raise ExportError(msg)
+    return indexes
+
+
+def _write_qwen3vl_mmproj_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None:
+    """Write Qwen3-VL mmproj metadata, mirroring llama.cpp's ``Qwen3VLVisionModel`` converter.
+
+    Raises:
+        ExportError: If the config is not a Qwen3-VL one (``model_type``
+            ``qwen3_vl``), its temporal patch size or spatial merge size is
+            not 2, it has no image size and its position embeddings don't
+            form a square grid, or its deepstack indexes are not distinct
+            vision blocks.
+    """
+    vision_config = _qwen_vl_vision_config(config, "qwen3_vl", "Qwen3-VL")
+    spatial_merge_size = getattr(vision_config, "spatial_merge_size", None)
+    if spatial_merge_size is not None and spatial_merge_size != _QWEN_VL_SPATIAL_MERGE_SIZE:
+        msg = (
+            "llama.cpp only supports Qwen3-VL with spatial_merge_size "
+            + f"{_QWEN_VL_SPATIAL_MERGE_SIZE}, got {spatial_merge_size!r}"
+        )
+        raise ExportError(msg)
+    image_size = getattr(vision_config, "image_size", None) or _qwen3vl_image_size(vision_config)
+    _write_clip_vision_metadata(writer, _as_mmproj_config(config), default_image_size=image_size)
+    writer.add_clip_projector_type(VisionProjectorType.QWEN3VL)
+    writer.add_vision_use_gelu(True)
+    if spatial_merge_size is not None:
+        writer.add_vision_spatial_merge_size(int(spatial_merge_size))
+    writer.add_vision_attention_layernorm_eps(_QWEN_VL_VISION_NORM_EPS)
+    deepstack_indexes = set(_qwen3vl_deepstack_indexes(vision_config))
+    depth = int(_find_param(vision_config, "num_hidden_layers", "depth"))
+    writer.add_vision_is_deepstack_layers([block in deepstack_indexes for block in range(depth)])
+
+
+_QWEN3VL_DEEPSTACK_PATTERN = re.compile(
+    r"(?:model\.)?visual\.deepstack_merger_list\.(\d+)\.(norm|linear_fc1|linear_fc2)\.(weight|bias)"
+)
+_QWEN3VL_DEEPSTACK_SLOTS = {"norm": "norm", "linear_fc1": "fc1", "linear_fc2": "fc2"}
+
+
+class _Qwen3VLDeepstackRename(TensorRule):
+    """Name the deepstack mergers after the vision block they read from.
+
+    ``deepstack_merger_list.{j}`` becomes ``v.deepstack.{b}``, where ``b`` is
+    the ``j``-th entry of ``vision_config.deepstack_visual_indexes``.
+    ``clip.cpp`` loads these tensors as optional, so a wrong name would drop
+    the merger silently.
+    """
+
+    __slots__ = ()
+
+    @override
+    def apply(
+        self, tensors: list[ExtractedTensor], config: GgufSourceConfig
+    ) -> list[ExtractedTensor]:
+        if not any(_QWEN3VL_DEEPSTACK_PATTERN.fullmatch(tensor.hf_name) for tensor in tensors):
+            return tensors
+        indexes = _qwen3vl_deepstack_indexes(_as_mmproj_config(config).vision_config)
+        renamed: list[ExtractedTensor] = []
+        for tensor in tensors:
+            match = _QWEN3VL_DEEPSTACK_PATTERN.fullmatch(tensor.hf_name)
+            if match is None:
+                renamed.append(tensor)
+                continue
+            merger, slot, kind = match.groups()
+            if int(merger) >= len(indexes):
+                msg = (
+                    f"'{tensor.hf_name}' has no vision block: deepstack_visual_indexes "
+                    + f"lists {len(indexes)} merger(s)"
+                )
+                raise ExportError(msg)
+            gguf_name = (
+                f"v.deepstack.{indexes[int(merger)]}.{_QWEN3VL_DEEPSTACK_SLOTS[slot]}.{kind}"
+            )
+            renamed.append(replace(tensor, gguf_name=gguf_name))
+        return renamed
+
+    @override
+    def claims(self, hf_name: str) -> bool:
+        return _QWEN3VL_DEEPSTACK_PATTERN.fullmatch(hf_name) is not None
+
+
 def _pin_clip_float_type(gguf_name: str, ndim: int, float_type: str) -> str | None:
     """Pin the float types ``clip.cpp`` requires, as llama.cpp's converter does.
 
@@ -239,6 +362,30 @@ Exports the vision tower of ``Qwen2_5_VLForConditionalGeneration``, with its
 quantized linears (attention, MLP, merger) packed like the text decoder's; the
 Conv3D patch embedding stays float. The text decoder is exported separately
 with :data:`~fastforward.export.stages.gguf.QWEN25VL_ADAPTER`. Pass
+``MmprojSourceConfig.from_hf(model.config, processor)`` as ``model_config``,
+and no tokenizer.
+"""
+
+QWEN3VL_MMPROJ_ADAPTER = ArchAdapter(
+    gguf_arch=_CLIP_ARCH,
+    tensor_rules=(
+        _DROP_NON_VISION,
+        _SPLIT_QWEN_VL_PATCH_EMBED,
+        _Qwen3VLDeepstackRename(),
+        Rename(qwen3vl_vision_name_map),
+    ),
+    write_metadata=_write_qwen3vl_mmproj_metadata,
+    tokenizer_model=None,
+    tokenizer_pre=None,
+    resolve_config=_require_mmproj_config,
+    pin_float_type=_pin_clip_float_type,
+)
+"""Built-in adapter for the Qwen3-VL vision tower, merger, and deepstack mergers (``mmproj``).
+
+Exports the vision tower of ``Qwen3VLForConditionalGeneration``, with its
+quantized linears (attention, MLP, mergers) packed like the text decoder's; the
+Conv3D patch embedding stays float. The text decoder is exported separately
+with :data:`~fastforward.export.stages.gguf.QWEN3VL_ADAPTER`. Pass
 ``MmprojSourceConfig.from_hf(model.config, processor)`` as ``model_config``,
 and no tokenizer.
 """

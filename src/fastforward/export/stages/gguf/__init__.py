@@ -6,8 +6,9 @@
 Users pick a shipped :data:`LLAMA_ADAPTER`, :data:`QWEN2_ADAPTER`,
 :data:`QWEN3_ADAPTER`, :data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`,
 :data:`QWEN3VL_ADAPTER`, or :data:`LFM2_ADAPTER`, or the vision projector
-(``mmproj``) adapter :data:`QWEN25VL_MMPROJ_ADAPTER` with an
-:class:`MmprojSourceConfig`, or construct their own :class:`ArchAdapter` when
+(``mmproj``) adapters :data:`QWEN25VL_MMPROJ_ADAPTER` and
+:data:`QWEN3VL_MMPROJ_ADAPTER` with an :class:`MmprojSourceConfig`, or
+construct their own :class:`ArchAdapter` when
 targeting a model with a non-standard module tree; its ``tensor_rules`` are
 built from :class:`Rename`, :class:`Transform`, :class:`Fuse`, :class:`Split`,
 :class:`Drop`, :class:`Synthesize`, or a custom :class:`TensorRule`. The quantization format
@@ -43,6 +44,9 @@ from fastforward.export.stages.gguf._config import GgufSourceConfig as GgufSourc
 from fastforward.export.stages.gguf._config import MmprojSourceConfig as MmprojSourceConfig
 from fastforward.export.stages.gguf._config import text_config_view as text_config_view
 from fastforward.export.stages.gguf._extract import ExtractedTensor as ExtractedTensor
+from fastforward.export.stages.gguf._mmproj import (
+    QWEN3VL_MMPROJ_ADAPTER as QWEN3VL_MMPROJ_ADAPTER,
+)
 from fastforward.export.stages.gguf._mmproj import (
     QWEN25VL_MMPROJ_ADAPTER as QWEN25VL_MMPROJ_ADAPTER,
 )

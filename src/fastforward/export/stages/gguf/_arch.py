@@ -732,8 +732,9 @@ QWEN3VL_ADAPTER = ArchAdapter(
 )
 """Built-in adapter for Qwen3-VL text decoders.
 
-Exports the text decoder of ``Qwen3VLForConditionalGeneration``; the vision
-tower is not exported. Pass the top-level config (``model.config``) as
+Exports the text decoder of ``Qwen3VLForConditionalGeneration``; export the
+vision tower with :data:`~fastforward.export.stages.gguf.QWEN3VL_MMPROJ_ADAPTER`.
+Pass the top-level config (``model.config``) as
 ``model_config``: the deepstack layer count comes from its ``vision_config``.
 """
 

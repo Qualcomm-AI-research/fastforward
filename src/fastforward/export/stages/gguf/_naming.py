@@ -197,3 +197,46 @@ _qwen25vl_vision_blocks_name_map = _build_name_map(
 def qwen25vl_vision_name_map(hf_name: str) -> str | None:
     """Map a Qwen2.5-VL vision-tower tensor name to its llama.cpp mmproj name."""
     return _qwen25vl_vision_blocks_name_map(hf_name.removeprefix("model."))
+
+
+# Qwen3-VL vision tower and merger, as llama.cpp's ``clip`` (mmproj) loader
+# names them. Unlike Qwen2.5-VL, ``attn.qkv`` stays fused and the norms are
+# LayerNorms with biases. The Conv3D patch embedding is split by the adapter's
+# ``Split`` rule into ``patch_embed.proj.weight.{0,1}`` before renaming, and the
+# deepstack mergers are renamed by the adapter, since their GGUF block index
+# comes from the config.
+
+_QWEN3VL_VISION_STATIC_MAP = {
+    "visual.patch_embed.proj.weight.0": "v.patch_embd.weight",
+    "visual.patch_embed.proj.weight.1": "v.patch_embd.weight.1",
+    "visual.patch_embed.proj.bias": "v.patch_embd.bias",
+    "visual.pos_embed.weight": "v.position_embd.weight",
+    "visual.merger.norm.weight": "v.post_ln.weight",
+    "visual.merger.norm.bias": "v.post_ln.bias",
+    "visual.merger.linear_fc1.weight": "mm.0.weight",
+    "visual.merger.linear_fc1.bias": "mm.0.bias",
+    "visual.merger.linear_fc2.weight": "mm.2.weight",
+    "visual.merger.linear_fc2.bias": "mm.2.bias",
+}
+
+_QWEN3VL_VISION_BLOCK_PATTERNS = {
+    r"visual\.blocks\.(\d+)\.norm1\.(weight|bias)$": "v.blk.{}.ln1.{}",
+    r"visual\.blocks\.(\d+)\.norm2\.(weight|bias)$": "v.blk.{}.ln2.{}",
+    r"visual\.blocks\.(\d+)\.attn\.qkv\.(weight|bias)$": "v.blk.{}.attn_qkv.{}",
+    r"visual\.blocks\.(\d+)\.attn\.proj\.(weight|bias)$": "v.blk.{}.attn_out.{}",
+    r"visual\.blocks\.(\d+)\.mlp\.linear_fc1\.(weight|bias)$": "v.blk.{}.ffn_up.{}",
+    r"visual\.blocks\.(\d+)\.mlp\.linear_fc2\.(weight|bias)$": "v.blk.{}.ffn_down.{}",
+}
+
+_qwen3vl_vision_blocks_name_map = _build_name_map(
+    _QWEN3VL_VISION_BLOCK_PATTERNS, _QWEN3VL_VISION_STATIC_MAP
+)
+
+
+def qwen3vl_vision_name_map(hf_name: str) -> str | None:
+    """Map a Qwen3-VL vision-tower tensor name to its llama.cpp mmproj name.
+
+    The deepstack mergers (``visual.deepstack_merger_list.*``) map to ``None``:
+    their names depend on ``vision_config.deepstack_visual_indexes``.
+    """
+    return _qwen3vl_vision_blocks_name_map(hf_name.removeprefix("model."))

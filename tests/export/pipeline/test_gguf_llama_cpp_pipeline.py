@@ -8,6 +8,7 @@ FastForward, runs the pipeline, and reads the produced GGUF back with the
 ``gguf`` reader.
 """
 
+import logging
 import pathlib
 import re
 
@@ -25,6 +26,7 @@ from fastforward.export.stages.gguf import (
     GGUF_Q4_0,
     LFM2_ADAPTER,
     LLAMA_ADAPTER,
+    QWEN3VL_MMPROJ_ADAPTER,
     QWEN25VL_MMPROJ_ADAPTER,
     ArchAdapter,
     MmprojSourceConfig,
@@ -454,6 +456,26 @@ def _tiny_qwen25vl(transformers: Any) -> torch.nn.Module:
     return cast(torch.nn.Module, transformers.Qwen2_5_VLForConditionalGeneration(config))
 
 
+def _tiny_qwen3vl(transformers: Any) -> torch.nn.Module:
+    config = transformers.Qwen3VLConfig(
+        text_config={
+            **_TINY_VL_TEXT_CONFIG,
+            "head_dim": 32,
+            "rope_parameters": {
+                "rope_type": "default",
+                "rope_theta": 5e6,
+                "mrope_section": [6, 5, 5],
+                "mrope_interleaved": True,
+            },
+        },
+        # Three vision blocks, with the deepstack mergers reading blocks 2 and 1
+        # so that merger j and block indexes[j] differ.
+        vision_config={**_TINY_VL_VISION_CONFIG, "depth": 3, "deepstack_visual_indexes": [2, 1]},
+        tie_word_embeddings=False,
+    )
+    return cast(torch.nn.Module, transformers.Qwen3VLForConditionalGeneration(config))
+
+
 _TINY_PREPROCESSOR = {"image_mean": [0.5, 0.5, 0.5], "image_std": [0.25, 0.25, 0.25]}
 
 _VISION_BLOCK_TENSORS = (
@@ -534,3 +556,78 @@ def test_gguf_pipeline_exports_quantized_qwen25vl_mmproj(
     assert fields["general.architecture"].contents() == "clip"
     assert fields["clip.projector_type"].contents() == "qwen2.5vl_merger"
     assert not any(key.startswith("tokenizer.") for key in fields)
+
+
+_QWEN3VL_VISION_BLOCK_TENSORS = tuple(
+    f"{slot}.{kind}"
+    for slot in ("ln1", "ln2", "attn_qkv", "attn_out", "ffn_up", "ffn_down")
+    for kind in ("weight", "bias")
+)
+
+
+@pytest.mark.slow
+def test_gguf_pipeline_exports_quantized_qwen3vl_mmproj(
+    tmp_path: pathlib.Path, _seed_prngs: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Local end-to-end check against real HF tensor names. transformers is not
+    # part of the CI `test` dependency group, so this skips in CI; the adapter
+    # logic is unit-tested in tests/export/stages/gguf/test_mmproj.py.
+    transformers = pytest.importorskip("transformers")
+
+    # GIVEN: a tiny Qwen3-VL whose vision-tower, merger, and deepstack-merger
+    # linears are FF-quantized to 4 bits, with deepstack mergers reading vision
+    # blocks 2 and 1.
+    model = _tiny_qwen3vl(transformers)
+    _quantize_linears(model, "**/visual/**/[cls:ff.nn.QuantizedLinear]")
+    model.eval()
+
+    # WHEN: exporting the mmproj file.
+    with caplog.at_level(logging.WARNING, logger="fastforward.export.stages.gguf"):
+        output = _export_mmproj(model, tmp_path, QWEN3VL_MMPROJ_ADAPTER)
+    reader = gguf.GGUFReader(str(output))
+
+    # THEN: exactly the vision tower, merger, and deepstack mergers are
+    # written, under clip.cpp's names.
+    tensors = {tensor.name: tensor for tensor in reader.tensors}
+    assert set(tensors) == {
+        "v.patch_embd.weight",
+        "v.patch_embd.weight.1",
+        "v.patch_embd.bias",
+        "v.position_embd.weight",
+        "v.post_ln.weight",
+        "v.post_ln.bias",
+        *(f"mm.{i}.{kind}" for i in (0, 2) for kind in ("weight", "bias")),
+        *(f"v.blk.{i}.{name}" for i in range(3) for name in _QWEN3VL_VISION_BLOCK_TENSORS),
+        *(
+            f"v.deepstack.{block}.{slot}.{kind}"
+            for block in (1, 2)
+            for slot in ("norm", "fc1", "fc2")
+            for kind in ("weight", "bias")
+        ),
+    }
+
+    # THEN: every linear weight is Q4_0, while the patch embedding, position
+    # embedding, norms, and biases keep the float types clip.cpp requires.
+    for name, tensor in tensors.items():
+        if name.startswith("v.patch_embd.") and len(tensor.shape) > 1:
+            expected_type = gguf.GGMLQuantizationType.F16
+        elif len(tensor.shape) == 1 or name == "v.position_embd.weight":
+            expected_type = gguf.GGMLQuantizationType.F32
+        else:
+            expected_type = gguf.GGMLQuantizationType.Q4_0
+        assert tensor.tensor_type == expected_type, name
+
+    # THEN: the header is a Qwen3-VL clip mmproj file without vocabulary.
+    fields = reader.fields
+    assert fields["general.architecture"].contents() == "clip"
+    assert fields["clip.projector_type"].contents() == "qwen3vl_merger"
+    assert not any(key.startswith("tokenizer.") for key in fields)
+
+    # THEN: neither the dropped text decoder nor the deepstack mergers are
+    # reported as unclaimed.
+    assert not [
+        record
+        for record in caplog.records
+        if record.name.startswith("fastforward.export.stages.gguf")
+        and record.levelno >= logging.WARNING
+    ]

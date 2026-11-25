@@ -8,7 +8,7 @@ parameter-name assumption, every architecture-specific tensor rewrite, and
 every tokenizer-metadata knob lives on the adapter passed by the user. Built-in
 adapters (``LLAMA_ADAPTER``, ``QWEN2_ADAPTER``, ``QWEN3_ADAPTER``,
 ``GEMMA4_ADAPTER``, ``QWEN25VL_ADAPTER``, ``QWEN3VL_ADAPTER``, ``LFM2_ADAPTER``,
-``QWEN25VL_MMPROJ_ADAPTER``) are shipped alongside as reference
+``QWEN25VL_MMPROJ_ADAPTER``, ``QWEN3VL_MMPROJ_ADAPTER``) are shipped alongside as reference
 implementations; for a model whose module tree differs (custom wrapper class,
 LoRA-merged copy, non-HF codebase), construct your own ``ArchAdapter`` and pass
 it via ``GgufLlamaCppOptions.arch_adapter``.

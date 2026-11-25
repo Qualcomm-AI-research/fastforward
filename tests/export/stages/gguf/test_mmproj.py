@@ -11,6 +11,7 @@ import torch
 
 from fastforward.exceptions import ExportError
 from fastforward.export.stages.gguf import (
+    QWEN3VL_MMPROJ_ADAPTER,
     QWEN25VL_MMPROJ_ADAPTER,
     ArchAdapter,
     ExtractedTensor,
@@ -18,9 +19,12 @@ from fastforward.export.stages.gguf import (
 )
 from fastforward.export.stages.gguf._mmproj import (
     _pin_clip_float_type,
+    _qwen3vl_deepstack_indexes,
+    _qwen3vl_image_size,
     _qwen25vl_window_attention_pattern,
 )
 from fastforward.export.stages.gguf._naming import (
+    qwen3vl_vision_name_map,
     qwen25vl_vision_name_map,
 )
 from fastforward.export.stages.gguf.rules import apply_tensor_rules
@@ -45,6 +49,28 @@ def _qwen25vl_config(**vision_overrides: Any) -> SimpleNamespace:
         setattr(vision_config, key, value)
     return SimpleNamespace(
         model_type="qwen2_5_vl",
+        text_config=SimpleNamespace(hidden_size=64),
+        vision_config=vision_config,
+    )
+
+
+def _qwen3vl_config(**vision_overrides: Any) -> SimpleNamespace:
+    """A top-level Qwen3-VL-shaped config with a tiny vision tower."""
+    vision_config = SimpleNamespace(
+        depth=4,
+        hidden_size=32,
+        intermediate_size=64,
+        num_heads=2,
+        patch_size=16,
+        temporal_patch_size=2,
+        spatial_merge_size=2,
+        num_position_embeddings=64,
+        deepstack_visual_indexes=[1, 3],
+    )
+    for key, value in vision_overrides.items():
+        setattr(vision_config, key, value)
+    return SimpleNamespace(
+        model_type="qwen3_vl",
         text_config=SimpleNamespace(hidden_size=64),
         vision_config=vision_config,
     )
@@ -167,8 +193,9 @@ def test_mmproj_source_config_rejects_unknown_processor() -> None:
     ("adapter", "model_config"),
     [
         (QWEN25VL_MMPROJ_ADAPTER, _qwen25vl_config()),
+        (QWEN3VL_MMPROJ_ADAPTER, _qwen3vl_config()),
     ],
-    ids=["qwen2.5-vl"],
+    ids=["qwen2.5-vl", "qwen3-vl"],
 )
 def test_mmproj_adapter_rejects_raw_model_config(adapter: ArchAdapter, model_config: Any) -> None:
     # GIVEN/WHEN/THEN: the adapter rejects model.config without the processor.
@@ -315,3 +342,192 @@ def test_qwen25vl_mmproj_metadata_rejects_unsupported_config(
     # WHEN/THEN: writing the metadata raises.
     with pytest.raises(ExportError, match=match):
         _write_metadata(config)
+
+
+@pytest.mark.parametrize(
+    ("hf_name", "expected"),
+    [
+        ("model.visual.patch_embed.proj.weight.0", "v.patch_embd.weight"),
+        ("visual.patch_embed.proj.weight.1", "v.patch_embd.weight.1"),
+        ("model.visual.patch_embed.proj.bias", "v.patch_embd.bias"),
+        ("model.visual.pos_embed.weight", "v.position_embd.weight"),
+        ("model.visual.blocks.3.norm1.bias", "v.blk.3.ln1.bias"),
+        ("visual.blocks.0.norm2.weight", "v.blk.0.ln2.weight"),
+        ("model.visual.blocks.1.attn.qkv.weight", "v.blk.1.attn_qkv.weight"),
+        ("model.visual.blocks.1.attn.proj.bias", "v.blk.1.attn_out.bias"),
+        ("model.visual.blocks.2.mlp.linear_fc1.weight", "v.blk.2.ffn_up.weight"),
+        ("model.visual.blocks.2.mlp.linear_fc2.bias", "v.blk.2.ffn_down.bias"),
+        ("model.visual.merger.norm.weight", "v.post_ln.weight"),
+        ("model.visual.merger.linear_fc1.bias", "mm.0.bias"),
+        ("model.visual.merger.linear_fc2.weight", "mm.2.weight"),
+        ("model.visual.deepstack_merger_list.0.linear_fc1.weight", None),
+        ("model.visual.patch_embed.proj.weight", None),
+        ("model.language_model.layers.0.self_attn.q_proj.weight", None),
+    ],
+)
+def test_qwen3vl_vision_name_map(hf_name: str, expected: str | None) -> None:
+    # GIVEN/WHEN/THEN: vision-tower names map onto clip.cpp's names, with and
+    # without transformers 5's `model.` prefix; QKV stays fused, while the
+    # deepstack mergers, the unsplit patch embedding, and text names don't map.
+    assert qwen3vl_vision_name_map(hf_name) == expected
+
+
+def _qwen3vl_rule_config(**vision_overrides: Any) -> Any:
+    return QWEN3VL_MMPROJ_ADAPTER.resolve_config(
+        MmprojSourceConfig.from_hf(_qwen3vl_config(**vision_overrides), _PREPROCESSOR)
+    )
+
+
+def test_qwen3vl_mmproj_rules_name_deepstack_mergers_after_their_vision_block() -> None:
+    # GIVEN: deepstack merger tensors, one quantized, whose mergers read vision
+    # blocks 3 and 1, a fused QKV projection, a two-frame Conv3D patch
+    # embedding, and a text-decoder tensor.
+    fc1 = make_quantized_tensor("model.visual.deepstack_merger_list.0.linear_fc1.weight", 4, 32)
+    norm = _float("model.visual.deepstack_merger_list.1.norm.bias", 4)
+    fc2 = _float("visual.deepstack_merger_list.1.linear_fc2.weight", 2, 4)
+    qkv = _float("model.visual.blocks.0.attn.qkv.weight", 6, 4)
+    patch = _float("model.visual.patch_embed.proj.weight", 4, 3, 2, 2, 2)
+    text = _float("model.language_model.norm.weight", 4)
+    config = _qwen3vl_rule_config(deepstack_visual_indexes=[3, 1])
+
+    # WHEN: applying the adapter's tensor rules.
+    tensors = apply_tensor_rules(
+        [fc1, norm, fc2, qkv, patch, text], QWEN3VL_MMPROJ_ADAPTER.tensor_rules, config
+    )
+
+    # THEN: merger j is named after the j-th deepstack block, keeps its kind,
+    # QKV stays fused, the patch embedding is split into one Conv2D kernel per
+    # frame, and the text decoder is dropped.
+    by_name = {tensor.gguf_name: tensor for tensor in tensors}
+    assert set(by_name) == {
+        "v.deepstack.3.fc1.weight",
+        "v.deepstack.1.norm.bias",
+        "v.deepstack.1.fc2.weight",
+        "v.blk.0.attn_qkv.weight",
+        "v.patch_embd.weight",
+        "v.patch_embd.weight.1",
+    }
+    assert by_name["v.deepstack.3.fc1.weight"].kind == "quantized"
+    assert by_name["v.deepstack.3.fc1.weight"].int_codes is fc1.int_codes
+    assert by_name["v.blk.0.attn_qkv.weight"].float_data is qkv.float_data
+    assert patch.float_data is not None
+    for frame, name in enumerate(("v.patch_embd.weight", "v.patch_embd.weight.1")):
+        torch.testing.assert_close(by_name[name].float_data, patch.float_data[:, :, frame])
+
+
+def test_qwen3vl_mmproj_rules_reject_merger_without_vision_block() -> None:
+    # GIVEN: a second deepstack merger, but only one deepstack block.
+    merger = _float("model.visual.deepstack_merger_list.1.norm.weight", 4)
+    config = _qwen3vl_rule_config(deepstack_visual_indexes=[1])
+
+    # WHEN/THEN: applying the adapter's tensor rules raises instead of
+    # writing a merger clip.cpp would not load.
+    with pytest.raises(ExportError, match="lists 1 merger"):
+        apply_tensor_rules([merger], QWEN3VL_MMPROJ_ADAPTER.tensor_rules, config)
+
+
+@pytest.mark.parametrize(
+    ("num_position_embeddings", "patch_size", "expected"),
+    [(2304, 16, 768), (64, 16, 128), (1, 14, 14)],
+)
+def test_qwen3vl_image_size(num_position_embeddings: int, patch_size: int, expected: int) -> None:
+    # GIVEN/WHEN/THEN: the image size is the side of the square position-
+    # embedding grid in pixels.
+    vision_config = SimpleNamespace(
+        num_position_embeddings=num_position_embeddings, patch_size=patch_size
+    )
+    assert _qwen3vl_image_size(vision_config) == expected
+
+
+@pytest.mark.parametrize(
+    ("indexes", "expected"),
+    [([5, 11, 17], [5, 11, 17]), ((3, 0), [3, 0]), ([], []), (None, [])],
+)
+def test_qwen3vl_deepstack_indexes(indexes: Any, expected: list[int]) -> None:
+    # GIVEN/WHEN/THEN: deepstack blocks within the tower are kept in merger order.
+    vision_config = SimpleNamespace(depth=24, deepstack_visual_indexes=indexes)
+    assert _qwen3vl_deepstack_indexes(vision_config) == expected
+
+
+def test_qwen3vl_mmproj_metadata() -> None:
+    # GIVEN: a Qwen3-VL source config without an image size.
+    config = MmprojSourceConfig.from_hf(_qwen3vl_config(), _PREPROCESSOR)
+
+    # WHEN: writing the mmproj metadata.
+    metadata = _write_metadata(config, QWEN3VL_MMPROJ_ADAPTER)
+
+    # THEN: the clip keys describe the vision tower, its merger, and which
+    # blocks feed a deepstack merger; the image size covers the 8x8 grid of
+    # position embeddings.
+    expected = {
+        "general.type": "mmproj",
+        "clip.has_vision_encoder": True,
+        "clip.projector_type": "qwen3vl_merger",
+        "clip.use_gelu": True,
+        "clip.vision.projection_dim": 64,
+        "clip.vision.image_size": 128,
+        "clip.vision.patch_size": 16,
+        "clip.vision.embedding_length": 32,
+        "clip.vision.feed_forward_length": 64,
+        "clip.vision.block_count": 4,
+        "clip.vision.attention.head_count": 2,
+        "clip.vision.spatial_merge_size": 2,
+        "clip.vision.image_mean": [0.5, 0.25, 0.125],
+        "clip.vision.image_std": [1.0, 2.0, 3.0],
+        "clip.vision.is_deepstack_layers": [False, True, False, True],
+    }
+    assert {key: metadata.get(key) for key in expected} == expected
+    assert metadata["clip.vision.attention.layer_norm_epsilon"] == pytest.approx(1e-6)
+    assert "clip.use_silu" not in metadata
+    assert not any(key.startswith("tokenizer.") for key in metadata)
+
+
+def test_qwen3vl_mmproj_metadata_prefers_configured_image_size() -> None:
+    # GIVEN: a Qwen3-VL config that sets an image size and whose position
+    # embeddings don't form a square grid.
+    config = MmprojSourceConfig.from_hf(
+        _qwen3vl_config(image_size=224, num_position_embeddings=60), _PREPROCESSOR
+    )
+
+    # WHEN: writing the mmproj metadata.
+    metadata = _write_metadata(config, QWEN3VL_MMPROJ_ADAPTER)
+
+    # THEN: the configured image size is written and the grid isn't checked.
+    assert metadata["clip.vision.image_size"] == 224
+
+
+@pytest.mark.parametrize(
+    ("model_config", "match"),
+    [
+        (_qwen25vl_config(), "model_type 'qwen3_vl'"),
+        (_qwen3vl_config(temporal_patch_size=1), "temporal_patch_size 2"),
+        (_qwen3vl_config(spatial_merge_size=4), "spatial_merge_size 2, got 4"),
+        (_qwen3vl_config(num_position_embeddings=60), "square grid"),
+        (_qwen3vl_config(num_position_embeddings=0), "non-empty square grid"),
+        (_qwen3vl_config(num_position_embeddings=-4), "non-empty square grid"),
+        (_qwen3vl_config(num_position_embeddings=None), r"\['num_position_embeddings'\]"),
+        (_qwen3vl_config(deepstack_visual_indexes=[1, 4]), "distinct vision blocks 0 to 3"),
+        (_qwen3vl_config(deepstack_visual_indexes=[-1]), "distinct vision blocks 0 to 3"),
+        (_qwen3vl_config(deepstack_visual_indexes=[1, 1]), "distinct vision blocks 0 to 3"),
+    ],
+    ids=[
+        "qwen2.5-vl",
+        "single-frame",
+        "spatial-merge-4",
+        "non-square-grid",
+        "empty-grid",
+        "negative-grid",
+        "no-position-embeddings",
+        "deepstack-past-tower",
+        "negative-deepstack",
+        "repeated-deepstack",
+    ],
+)
+def test_qwen3vl_mmproj_metadata_rejects_unsupported_config(model_config: Any, match: str) -> None:
+    # GIVEN: a config llama.cpp's Qwen3-VL loader does not support, or that
+    # lacks a required field.
+    config = MmprojSourceConfig.from_hf(model_config, _PREPROCESSOR)
+
+    # WHEN/THEN: writing the metadata raises.
+    with pytest.raises(ExportError, match=match):
+        _write_metadata(config, QWEN3VL_MMPROJ_ADAPTER)
