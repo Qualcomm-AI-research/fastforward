@@ -159,3 +159,41 @@ qwen3vl_name_map: _NameMapT = _with_multimodal_text_layout(qwen3_name_map)
 gemma4_name_map: _NameMapT = _with_multimodal_text_layout(
     _build_name_map(_GEMMA4_LAYER_PATTERNS, _GEMMA4_STATIC_MAP)
 )
+
+
+# Qwen2.5-VL vision tower and merger, as llama.cpp's ``clip`` (mmproj) loader
+# names them. The fused ``attn.qkv`` and the Conv3D patch embedding are split
+# by the adapter's ``Split`` rules before renaming, into ``attn.{q,k,v}`` and
+# ``patch_embed.proj.weight.{0,1}``. transformers 5 nests the tower under
+# ``model.visual.``, older releases under ``visual.``; both are accepted.
+
+_QWEN25VL_VISION_STATIC_MAP = {
+    "visual.patch_embed.proj.weight.0": "v.patch_embd.weight",
+    "visual.patch_embed.proj.weight.1": "v.patch_embd.weight.1",
+    "visual.merger.ln_q.weight": "v.post_ln.weight",
+    "visual.merger.mlp.0.weight": "mm.0.weight",
+    "visual.merger.mlp.0.bias": "mm.0.bias",
+    "visual.merger.mlp.2.weight": "mm.2.weight",
+    "visual.merger.mlp.2.bias": "mm.2.bias",
+}
+
+_QWEN25VL_VISION_BLOCK_PATTERNS = {
+    r"visual\.blocks\.(\d+)\.norm1\.weight$": "v.blk.{}.ln1.weight",
+    r"visual\.blocks\.(\d+)\.norm2\.weight$": "v.blk.{}.ln2.weight",
+    r"visual\.blocks\.(\d+)\.attn\.q\.(weight|bias)$": "v.blk.{}.attn_q.{}",
+    r"visual\.blocks\.(\d+)\.attn\.k\.(weight|bias)$": "v.blk.{}.attn_k.{}",
+    r"visual\.blocks\.(\d+)\.attn\.v\.(weight|bias)$": "v.blk.{}.attn_v.{}",
+    r"visual\.blocks\.(\d+)\.attn\.proj\.(weight|bias)$": "v.blk.{}.attn_out.{}",
+    r"visual\.blocks\.(\d+)\.mlp\.gate_proj\.(weight|bias)$": "v.blk.{}.ffn_gate.{}",
+    r"visual\.blocks\.(\d+)\.mlp\.up_proj\.(weight|bias)$": "v.blk.{}.ffn_up.{}",
+    r"visual\.blocks\.(\d+)\.mlp\.down_proj\.(weight|bias)$": "v.blk.{}.ffn_down.{}",
+}
+
+_qwen25vl_vision_blocks_name_map = _build_name_map(
+    _QWEN25VL_VISION_BLOCK_PATTERNS, _QWEN25VL_VISION_STATIC_MAP
+)
+
+
+def qwen25vl_vision_name_map(hf_name: str) -> str | None:
+    """Map a Qwen2.5-VL vision-tower tensor name to its llama.cpp mmproj name."""
+    return _qwen25vl_vision_blocks_name_map(hf_name.removeprefix("model."))

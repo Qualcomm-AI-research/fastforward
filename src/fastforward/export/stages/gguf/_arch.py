@@ -715,8 +715,9 @@ QWEN25VL_ADAPTER = ArchAdapter(
 )
 """Built-in adapter for Qwen2.5-VL text decoders.
 
-Exports the text decoder of ``Qwen2_5_VLForConditionalGeneration``; the vision
-tower is not exported. Pass the top-level config (``model.config``) as
+Exports the text decoder of ``Qwen2_5_VLForConditionalGeneration``; export the
+vision tower with :data:`~fastforward.export.stages.gguf.QWEN25VL_MMPROJ_ADAPTER`.
+Pass the top-level config (``model.config``) as
 ``model_config``: transformers 5 keeps ``tie_word_embeddings`` there, not on
 ``text_config``.
 """

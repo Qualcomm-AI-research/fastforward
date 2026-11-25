@@ -25,6 +25,7 @@ from fastforward.export.stages.gguf import (
     GGUF_Q4_0,
     LFM2_ADAPTER,
     LLAMA_ADAPTER,
+    QWEN25VL_MMPROJ_ADAPTER,
     ArchAdapter,
     MmprojSourceConfig,
     Rename,
@@ -441,10 +442,34 @@ _TINY_VL_VISION_CONFIG = {
 }
 
 
+def _tiny_qwen25vl(transformers: Any) -> torch.nn.Module:
+    config = transformers.Qwen2_5_VLConfig(
+        text_config={
+            **_TINY_VL_TEXT_CONFIG,
+            "rope_scaling": {"type": "mrope", "mrope_section": [4, 6, 6]},
+        },
+        vision_config={**_TINY_VL_VISION_CONFIG, "fullatt_block_indexes": [1]},
+        tie_word_embeddings=True,
+    )
+    return cast(torch.nn.Module, transformers.Qwen2_5_VLForConditionalGeneration(config))
+
+
 _TINY_PREPROCESSOR = {"image_mean": [0.5, 0.5, 0.5], "image_std": [0.25, 0.25, 0.25]}
 
+_VISION_BLOCK_TENSORS = (
+    "ln1.weight",
+    "ln2.weight",
+    *(
+        f"{slot}.{kind}"
+        for slot in ("attn_q", "attn_k", "attn_v", "attn_out", "ffn_gate", "ffn_up", "ffn_down")
+        for kind in ("weight", "bias")
+    ),
+)
 
-def _export_mmproj(model: Any, output_dir: pathlib.Path, adapter: ArchAdapter) -> pathlib.Path:
+
+def _export_mmproj(
+    model: Any, output_dir: pathlib.Path, adapter: ArchAdapter = QWEN25VL_MMPROJ_ADAPTER
+) -> pathlib.Path:
     options = GgufLlamaCppOptions(
         arch_adapter=adapter,
         model_config=MmprojSourceConfig.from_hf(model.config, _TINY_PREPROCESSOR),
@@ -462,3 +487,50 @@ def _export_mmproj(model: Any, output_dir: pathlib.Path, adapter: ArchAdapter) -
         )
     )
     return cast(pathlib.Path, artifacts.stage_outputs["write_gguf"])
+
+
+@pytest.mark.slow
+def test_gguf_pipeline_exports_quantized_qwen25vl_mmproj(
+    tmp_path: pathlib.Path, _seed_prngs: int
+) -> None:
+    # Local end-to-end check against real HF tensor names. transformers is not
+    # part of the CI `test` dependency group, so this skips in CI; the adapter
+    # logic is unit-tested in tests/export/stages/gguf/test_mmproj.py.
+    transformers = pytest.importorskip("transformers")
+
+    # GIVEN: a tiny Qwen2.5-VL whose vision-tower and merger linears are
+    # FF-quantized to 4 bits.
+    model = _tiny_qwen25vl(transformers)
+    _quantize_linears(model, "**/visual/**/[cls:ff.nn.QuantizedLinear]")
+    model.eval()
+
+    # WHEN: exporting the mmproj file.
+    reader = gguf.GGUFReader(str(_export_mmproj(model, tmp_path)))
+
+    # THEN: exactly the vision tower and merger are written, under clip.cpp's
+    # names.
+    tensors = {tensor.name: tensor for tensor in reader.tensors}
+    assert set(tensors) == {
+        "v.patch_embd.weight",
+        "v.patch_embd.weight.1",
+        "v.post_ln.weight",
+        *(f"mm.{i}.{kind}" for i in (0, 2) for kind in ("weight", "bias")),
+        *(f"v.blk.{i}.{name}" for i in range(2) for name in _VISION_BLOCK_TENSORS),
+    }
+
+    # THEN: every linear weight is Q4_0, while the patch embedding, norms, and
+    # biases keep the float types clip.cpp requires.
+    for name, tensor in tensors.items():
+        if name.startswith("v.patch_embd."):
+            expected_type = gguf.GGMLQuantizationType.F16
+        elif len(tensor.shape) == 1:
+            expected_type = gguf.GGMLQuantizationType.F32
+        else:
+            expected_type = gguf.GGMLQuantizationType.Q4_0
+        assert tensor.tensor_type == expected_type, name
+
+    # THEN: the header is a Qwen2.5-VL clip mmproj file without vocabulary.
+    fields = reader.fields
+    assert fields["general.architecture"].contents() == "clip"
+    assert fields["clip.projector_type"].contents() == "qwen2.5vl_merger"
+    assert not any(key.startswith("tokenizer.") for key in fields)
