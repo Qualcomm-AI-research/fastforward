@@ -85,7 +85,7 @@ class GgufLlamaCppOptions:
             for the target architecture: tensor rules (names, RoPE permute,
             fusions, ...), metadata writer, and tokenizer discriminators. Built-in adapters
             ``LLAMA_ADAPTER``, ``QWEN2_ADAPTER``, ``QWEN3_ADAPTER``,
-            ``GEMMA4_ADAPTER``, and ``LFM2_ADAPTER`` are
+            ``GEMMA4_ADAPTER``, ``LFM2_ADAPTER``, and ``QWEN35_ADAPTER`` are
             importable from :mod:`fastforward.export.stages.gguf`. For a model
             whose module tree differs from the standard HuggingFace layout,
             construct your own ``ArchAdapter``.

@@ -5,9 +5,9 @@
 
 The adapters (:data:`LLAMA_ADAPTER`, :data:`QWEN2_ADAPTER`, :data:`QWEN3_ADAPTER`,
 :data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`, :data:`QWEN3VL_ADAPTER`,
-:data:`LFM2_ADAPTER`) are the pipeline's default reference implementations of
-the public :class:`ArchAdapter` surface. The mmproj adapters are tested in
-``test_mmproj.py``. These tests exercise the fields users
+:data:`LFM2_ADAPTER`, :data:`QWEN35_ADAPTER`) are the pipeline's default
+reference implementations of the public :class:`ArchAdapter` surface. The
+mmproj adapters are tested in ``test_mmproj.py``. These tests exercise the fields users
 are most likely to depend on (tensor rules, transforms, metadata).
 """
 
@@ -32,6 +32,7 @@ from fastforward.export.stages.gguf import (
     QWEN3_ADAPTER,
     QWEN3VL_ADAPTER,
     QWEN25VL_ADAPTER,
+    QWEN35_ADAPTER,
     ArchAdapter,
     ExtractedTensor,
     GgufSourceConfig,
@@ -279,8 +280,9 @@ def test_llama_adapter_permutes_quantized_q_proj_before_renaming() -> None:
         (QWEN3_ADAPTER, "gpt2", "qwen2"),
         (GEMMA4_ADAPTER, "gemma4", None),
         (LFM2_ADAPTER, "gpt2", "lfm2"),
+        (QWEN35_ADAPTER, "gpt2", "qwen35"),
     ],
-    ids=["llama", "qwen2", "qwen3", "gemma4", "lfm2"],
+    ids=["llama", "qwen2", "qwen3", "gemma4", "lfm2", "qwen35"],
 )
 def test_adapter_carries_tokenizer_discriminators(
     adapter: ArchAdapter, tokenizer_model: str, tokenizer_pre: str | None
@@ -855,7 +857,7 @@ def test_qwen_vl_metadata_matches_reference_gguf(
     [
         (None, "1 to 4 entries"),
         ([2, 2, 2, 1, 1], "1 to 4 entries"),
-        ([4, 4, 4], "covers 24 rotary dims, but the head dimension is 16"),
+        ([4, 4, 4], "covers 24 rotary dims, but the head dimension is 16 with 16 rotary"),
     ],
     ids=["missing", "too-many", "wrong-head-dim"],
 )
@@ -1183,3 +1185,381 @@ def test_lfm2_adapter_accepts_lfm2_config(model_type: str | None) -> None:
 
     # WHEN/THEN: resolving it returns the config unchanged.
     assert LFM2_ADAPTER.resolve_config(config) is config
+
+
+_QWEN35_2B_LAYER_TYPES = ["linear_attention"] * 3 + ["full_attention"]
+_QWEN35_2B_ROPE_PARAMETERS = {
+    "mrope_interleaved": True,
+    "mrope_section": [11, 11, 10],
+    "rope_type": "default",
+    "rope_theta": 1e7,
+    "partial_rotary_factor": 0.25,
+}
+
+
+def _qwen35_2b_text_config(**overrides: Any) -> SimpleNamespace:
+    """The text config of ``Qwen/Qwen3.5-2B``, with optional field overrides."""
+    fields: dict[str, Any] = {
+        "num_hidden_layers": 24,
+        "max_position_embeddings": 262144,
+        "hidden_size": 2048,
+        "intermediate_size": 6144,
+        "num_attention_heads": 8,
+        "num_key_value_heads": 2,
+        "head_dim": 256,
+        "rms_norm_eps": 1e-6,
+        "vocab_size": 248320,
+        "layer_types": _QWEN35_2B_LAYER_TYPES * 6,
+        "rope_parameters": dict(_QWEN35_2B_ROPE_PARAMETERS),
+        "partial_rotary_factor": None,
+        "linear_conv_kernel_dim": 4,
+        "linear_key_head_dim": 128,
+        "linear_value_head_dim": 128,
+        "linear_num_key_heads": 16,
+        "linear_num_value_heads": 16,
+        "tie_word_embeddings": True,
+    }
+    return SimpleNamespace(**{**fields, **overrides})
+
+
+def _qwen35_vlm_config(
+    text_config: SimpleNamespace, tie_word_embeddings: bool = True
+) -> SimpleNamespace:
+    """A Qwen3.5 VLM's top-level config around ``text_config``."""
+    return SimpleNamespace(
+        text_config=text_config,
+        vision_config=SimpleNamespace(depth=24),
+        tie_word_embeddings=tie_word_embeddings,
+    )
+
+
+def _qwen35_2b_config(**text_overrides: Any) -> GgufSourceConfig:
+    """The top-level config of ``Qwen/Qwen3.5-2B``, resolved to its text decoder."""
+    return QWEN35_ADAPTER.resolve_config(
+        _qwen35_vlm_config(_qwen35_2b_text_config(**text_overrides))
+    )
+
+
+def _qwen35_metadata(config: GgufSourceConfig) -> dict[str, Any]:
+    writer = GGUFWriter(None, arch=QWEN35_ADAPTER.gguf_arch)
+    QWEN35_ADAPTER.write_metadata(writer, config)
+    return {key: value.value for key, value in writer.kv_data[0].items()}
+
+
+@pytest.mark.parametrize(
+    ("hf_name", "gguf_name"),
+    [
+        ("model.language_model.layers.0.linear_attn.in_proj_z.weight", "blk.0.attn_gate.weight"),
+        ("model.language_model.layers.0.linear_attn.dt_bias", "blk.0.ssm_dt.bias"),
+        ("model.language_model.layers.0.linear_attn.A_log", "blk.0.ssm_a"),
+        ("model.embed_tokens.weight", "token_embd.weight"),
+        ("model.layers.3.self_attn.q_norm.weight", "blk.3.attn_q_norm.weight"),
+    ],
+)
+def test_qwen35_adapter_name_map_covers_qwen35_tensors(hf_name: str, gguf_name: str) -> None:
+    # GIVEN: the qwen35 adapter's tensor rules and the Qwen3.5-2B config.
+    # WHEN: mapping a text-decoder parameter of the VLM or the text-only model.
+    # THEN: it maps to llama.cpp's qwen35 tensor name.
+    assert _gguf_name(QWEN35_ADAPTER, hf_name, _qwen35_2b_config()) == gguf_name
+
+
+@pytest.mark.parametrize(
+    "hf_name",
+    ["lm_head.weight", "model.visual.blocks.0.attn.qkv.weight", "model.visual.merger.norm.weight"],
+)
+def test_qwen35_adapter_skips_tied_head_and_vision_tower(hf_name: str) -> None:
+    # GIVEN: the qwen35 adapter's tensor rules and the tied Qwen3.5-2B config.
+    # WHEN/THEN: the tied head and the vision tower are dropped.
+    assert _gguf_name(QWEN35_ADAPTER, hf_name, _qwen35_2b_config()) is None
+
+
+@pytest.mark.parametrize(
+    ("top_level_tie", "text_tie", "gguf_name"),
+    [(True, False, None), (False, True, "output.weight")],
+    ids=["tied-top-level", "untied-top-level"],
+)
+def test_qwen35_adapter_reads_tie_flag_from_top_level_vlm_config(
+    top_level_tie: bool, text_tie: bool, gguf_name: str | None
+) -> None:
+    # GIVEN: a Qwen3.5 VLM config whose text_config disagrees with the
+    # top-level tie flag that transformers ties the head by.
+    config = _qwen35_vlm_config(_qwen35_2b_text_config(tie_word_embeddings=text_tie), top_level_tie)
+
+    # WHEN/THEN: the head follows the top-level flag.
+    resolved = QWEN35_ADAPTER.resolve_config(config)
+    assert _gguf_name(QWEN35_ADAPTER, "lm_head.weight", resolved) == gguf_name
+
+
+def test_qwen35_adapter_keeps_untied_lm_head_of_text_only_model() -> None:
+    # GIVEN: a text-only Qwen3.5 config with untied embeddings.
+    config = QWEN35_ADAPTER.resolve_config(_qwen35_2b_text_config(tie_word_embeddings=False))
+
+    # WHEN/THEN: the head is exported as output.weight.
+    assert _gguf_name(QWEN35_ADAPTER, "lm_head.weight", config) == "output.weight"
+
+
+def _run_qwen35_rules(hf_name: str, data: torch.Tensor) -> ExtractedTensor:
+    tensor = ExtractedTensor(hf_name=hf_name, kind="float", rows=data.shape[0], float_data=data)
+    (result,) = apply_tensor_rules([tensor], QWEN35_ADAPTER.tensor_rules, _qwen35_2b_config())
+    assert result.float_data is not None
+    return result
+
+
+@pytest.mark.parametrize(
+    ("hf_name", "shifted"),
+    [
+        ("model.language_model.norm.weight", True),
+        ("model.language_model.layers.0.input_layernorm.weight", True),
+        ("model.language_model.layers.0.post_attention_layernorm.weight", True),
+        ("model.language_model.layers.3.self_attn.q_norm.weight", True),
+        ("model.language_model.layers.3.self_attn.k_norm.weight", True),
+        ("model.layers.3.self_attn.q_norm.weight", True),
+        ("model.language_model.layers.0.linear_attn.norm.weight", False),
+        ("model.layers.0.linear_attn.norm.weight", False),
+    ],
+)
+def test_qwen35_adapter_folds_one_plus_weight_norms(hf_name: str, shifted: bool) -> None:
+    # GIVEN: a bfloat16 RMSNorm weight.
+    weight = torch.tensor([-0.5, 0.0, 0.25], dtype=torch.bfloat16)
+
+    # WHEN: running the qwen35 tensor rules.
+    result = _run_qwen35_rules(hf_name, weight)
+
+    # THEN: norms that scale by `1 + w` are exported as `1 + w` in float32, and
+    # the gated linear-attention norm (a plain `w` scale) is left as is.
+    expected = weight.float() + 1 if shifted else weight
+    torch.testing.assert_close(result.float_data, expected)
+
+
+def test_qwen35_adapter_exports_decay_rate_from_a_log() -> None:
+    # GIVEN: a Gated DeltaNet A_log parameter.
+    a_log = torch.tensor([-1.0, 0.0, 2.0])
+
+    # WHEN: running the qwen35 tensor rules.
+    result = _run_qwen35_rules("model.language_model.layers.0.linear_attn.A_log", a_log)
+
+    # THEN: it is exported as llama.cpp's ssm_a = -exp(A_log).
+    assert result.gguf_name == "blk.0.ssm_a"
+    torch.testing.assert_close(result.float_data, -torch.exp(a_log))
+
+
+def test_qwen35_adapter_squeezes_conv_kernel() -> None:
+    # GIVEN: a depthwise Conv1d kernel [C, 1, K].
+    kernel = torch.arange(6 * 4, dtype=torch.float32).reshape(6, 1, 4)
+
+    # WHEN: running the qwen35 tensor rules.
+    result = _run_qwen35_rules("model.language_model.layers.2.linear_attn.conv1d.weight", kernel)
+
+    # THEN: it is squeezed to llama.cpp's [C, K] layout.
+    assert result.gguf_name == "blk.2.ssm_conv1d.weight"
+    torch.testing.assert_close(result.float_data, kernel.squeeze(1))
+
+
+@pytest.mark.parametrize(
+    ("gguf_name", "ndim", "expected"),
+    [
+        ("blk.0.ssm_conv1d.weight", 2, "F32"),
+        ("blk.0.ssm_a", 1, "F32"),
+        ("blk.0.ssm_alpha.weight", 2, None),
+    ],
+)
+def test_qwen35_adapter_pins_1d_tensors_and_conv_to_f32(
+    gguf_name: str, ndim: int, expected: str | None
+) -> None:
+    # GIVEN: the qwen35 adapter's float-type pin.
+    pin = QWEN35_ADAPTER.pin_float_type
+    assert pin is not None
+
+    # WHEN/THEN: 1-D tensors and conv kernels are pinned to F32; the rest follow the default.
+    assert pin(gguf_name, ndim, "F16") == expected
+
+
+def test_qwen35_metadata_matches_reference_gguf() -> None:
+    # GIVEN: the Qwen3.5-2B VLM config.
+    # WHEN: writing the text-decoder metadata.
+    metadata = _qwen35_metadata(_qwen35_2b_config())
+
+    # THEN: the architecture keys match the llama.cpp-converted GGUF that AI Hub
+    # ships (unsloth/Qwen3.5-2B-GGUF).
+    expected = {
+        "qwen35.block_count": 24,
+        "qwen35.context_length": 262144,
+        "qwen35.embedding_length": 2048,
+        "qwen35.feed_forward_length": 6144,
+        "qwen35.attention.head_count": 8,
+        "qwen35.attention.head_count_kv": 2,
+        "qwen35.attention.key_length": 256,
+        "qwen35.attention.value_length": 256,
+        "qwen35.rope.freq_base": 1e7,
+        "qwen35.rope.dimension_count": 64,
+        "qwen35.rope.dimension_sections": [11, 11, 10, 0],
+        "qwen35.ssm.conv_kernel": 4,
+        "qwen35.ssm.state_size": 128,
+        "qwen35.ssm.group_count": 16,
+        "qwen35.ssm.time_step_rank": 16,
+        "qwen35.ssm.inner_size": 2048,
+        "qwen35.full_attention_interval": 4,
+    }
+    assert {key: metadata.get(key) for key in expected} == expected
+    assert metadata["qwen35.attention.layer_norm_rms_epsilon"] == pytest.approx(1e-6)
+
+
+def test_qwen35_metadata_defaults_mrope_section() -> None:
+    # GIVEN: a Qwen3.5 config that omits mrope_section, as transformers' defaults do.
+    config = _qwen35_2b_config(
+        rope_parameters={"rope_type": "default", "rope_theta": 1e7, "partial_rotary_factor": 0.25}
+    )
+
+    # WHEN: writing the metadata.
+    metadata = _qwen35_metadata(config)
+
+    # THEN: transformers' default sections are written.
+    assert metadata["qwen35.rope.dimension_sections"] == [11, 11, 10, 0]
+
+
+def test_qwen35_metadata_reads_top_level_partial_rotary_factor() -> None:
+    # GIVEN: a config that sets partial_rotary_factor outside rope_parameters.
+    config = _qwen35_2b_config(
+        rope_parameters={"rope_type": "default", "rope_theta": 1e7, "mrope_section": [22, 21, 21]},
+        partial_rotary_factor=0.5,
+    )
+
+    # WHEN: writing the metadata.
+    metadata = _qwen35_metadata(config)
+
+    # THEN: the rotated part of each head is scaled by it.
+    assert metadata["qwen35.rope.dimension_count"] == 128
+
+
+@pytest.mark.parametrize(
+    ("overrides", "vlm", "match"),
+    [
+        ({"model_type": "qwen3_5_moe_text"}, False, "got 'qwen3_5_moe_text'"),
+        ({"model_type": "qwen3_5_moe_text"}, True, "got 'qwen3_5_moe_text'"),
+        (
+            {"linear_num_key_heads": 16, "linear_num_value_heads": 32},
+            False,
+            "16 key and 32 value heads",
+        ),
+        ({"linear_num_key_heads": 0, "linear_num_value_heads": 0}, False, "key heads, got 0"),
+        ({"linear_value_head_dim": 64}, False, "got 128 and 64"),
+        (
+            {"layer_types": ["linear_attention", "full_attention", "full_attention"] * 8},
+            False,
+            "full-attention layer every N layers",
+        ),
+        ({"layer_types": ["linear_attention"] * 24}, False, "full-attention layer every N layers"),
+        ({"layer_types": _QWEN35_2B_LAYER_TYPES * 5}, False, "20 layer_types for 24 layers"),
+        ({"layer_types": None}, False, "'layer_types'"),
+        (
+            {"rope_parameters": {**_QWEN35_2B_ROPE_PARAMETERS, "mrope_section": [16, 24, 24]}},
+            False,
+            "head dimension is 256 with 64 rotary dims",
+        ),
+        (
+            {"rope_parameters": {**_QWEN35_2B_ROPE_PARAMETERS, "mrope_section": [16, 24, 24]}},
+            True,
+            "head dimension is 256 with 64 rotary dims",
+        ),
+        (
+            {"rope_parameters": {**_QWEN35_2B_ROPE_PARAMETERS, "mrope_section": [8] * 5}},
+            False,
+            "1 to 4 entries",
+        ),
+        (
+            {"rope_parameters": {"rope_type": "default", "rope_theta": 1e7}},
+            False,
+            "head dimension is 256 with 256 rotary dims",
+        ),
+        (
+            {
+                "rope_parameters": {"rope_type": "default", "rope_theta": 1e7},
+                "partial_rotary_factor": 0.0,
+            },
+            False,
+            "head dimension is 256 with 0 rotary dims",
+        ),
+    ],
+    ids=[
+        "moe",
+        "vlm-moe",
+        "fewer-key-heads",
+        "no-key-heads",
+        "unequal-head-dims",
+        "non-periodic-layers",
+        "no-full-attention",
+        "layer-count-mismatch",
+        "missing-layer-types",
+        "mrope-not-partial",
+        "vlm-mrope-not-partial",
+        "too-many-mrope-sections",
+        "no-partial-rotary-factor",
+        "zero-partial-rotary-factor",
+    ],
+)
+def test_qwen35_adapter_rejects_unsupported_config(
+    overrides: dict[str, Any], vlm: bool, match: str
+) -> None:
+    # GIVEN: a Qwen3.5 config, of a text-only model or a VLM, that llama.cpp's
+    # qwen35 loader cannot run.
+    text_config = _qwen35_2b_text_config(**overrides)
+    config = _qwen35_vlm_config(text_config) if vlm else text_config
+
+    # WHEN/THEN: resolving it, as the extraction stage does first, raises.
+    with pytest.raises(ExportError, match=match):
+        QWEN35_ADAPTER.resolve_config(config)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({"linear_conv_kernel_dim": None}, "'linear_conv_kernel_dim'"),
+        (
+            {
+                "rope_parameters": {
+                    **_QWEN35_2B_ROPE_PARAMETERS,
+                    "rope_type": "dynamic",
+                    "factor": 2.0,
+                }
+            },
+            "RoPE scaling type 'dynamic'",
+        ),
+    ],
+    ids=[
+        "missing-conv-kernel",
+        "rope-scaling",
+    ],
+)
+def test_qwen35_metadata_rejects_unsupported_config(overrides: dict[str, Any], match: str) -> None:
+    # GIVEN: a Qwen3.5 config llama.cpp's qwen35 loader cannot run.
+    config = _qwen35_2b_config(**overrides)
+
+    # WHEN/THEN: writing its metadata raises.
+    with pytest.raises(ExportError, match=match):
+        _qwen35_metadata(config)
+
+
+@requires_transformers
+def test_qwen35_metadata_reads_transformers_config() -> None:
+    # GIVEN: a tiny transformers Qwen3.5 VLM config, left at its RoPE defaults.
+    from transformers import Qwen3_5Config
+
+    hf_config = Qwen3_5Config(
+        text_config={
+            "num_hidden_layers": 6,
+            "full_attention_interval": 3,
+            "head_dim": 256,
+            "linear_num_key_heads": 2,
+            "linear_num_value_heads": 2,
+        },
+    )
+
+    # WHEN: writing its metadata.
+    metadata = _qwen35_metadata(QWEN35_ADAPTER.resolve_config(hf_config))
+
+    # THEN: the layer pattern, the partial rotary dim, and transformers' default
+    # mrope sections come out of the real config.
+    assert metadata["qwen35.full_attention_interval"] == 3
+    assert metadata["qwen35.rope.dimension_count"] == 64
+    assert metadata["qwen35.rope.dimension_sections"] == [11, 11, 10, 0]
+    assert metadata["qwen35.ssm.group_count"] == 2

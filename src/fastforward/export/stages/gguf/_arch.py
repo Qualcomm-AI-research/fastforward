@@ -27,6 +27,11 @@ architecture should construct their own :class:`ArchAdapter` from
 - **LFM2** mixes gated short-convolution layers with grouped-query attention
   layers. Conv layers are marked by zero KV heads, the depthwise conv kernels
   stay F32, and the FFN width is derived from the config's auto-adjust rule.
+- **Qwen3.5** (text decoder, also of the Qwen3.5 VLMs) interleaves Gated
+  DeltaNet linear-attention layers with gated full-attention layers. Its
+  RMSNorms scale by ``1 + w`` (folded into the weights), ``A_log`` is exported
+  as ``-exp(A_log)``, the depthwise conv kernels stay F32, and it rotates only
+  part of each head with multimodal RoPE sections.
 """
 
 from __future__ import annotations
@@ -51,6 +56,7 @@ from fastforward.export.stages.gguf._naming import (
     qwen2vl_name_map,
     qwen3_name_map,
     qwen3vl_name_map,
+    qwen35_name_map,
 )
 from fastforward.export.stages.gguf._vocab import make_llama_hf_vocab_writer
 from fastforward.export.stages.gguf.adapter import ArchAdapter
@@ -191,6 +197,20 @@ def _rope_scaling_type(rope_scaling: dict[str, Any]) -> str:
 
 def _head_dim(config: GgufSourceConfig) -> int:
     return getattr(config, "head_dim", None) or config.hidden_size // config.num_attention_heads
+
+
+def _rotary_dim(config: GgufSourceConfig) -> int:
+    """Return the number of rotated dimensions per attention head.
+
+    That is the head dimension scaled by ``partial_rotary_factor``, read from
+    ``rope_parameters`` (transformers 5) or the config (default 1).
+    """
+    factor = _rope_scaling(config).get("partial_rotary_factor")
+    if factor is None:
+        factor = getattr(config, "partial_rotary_factor", None)
+    if factor is None:
+        factor = 1.0
+    return int(_head_dim(config) * factor)
 
 
 def llama3_rope_freqs(config: GgufSourceConfig) -> dict[str, torch.Tensor]:
@@ -358,13 +378,16 @@ _N_MROPE_SECTIONS = 4
 _QWEN3VL_DEFAULT_MROPE_SECTION = (24, 20, 20)
 
 
-def _write_mrope_sections(
-    writer: GGUFWriter, config: GgufSourceConfig, default: Sequence[int] = ()
-) -> None:
-    """Write the multimodal RoPE sections, padded to llama.cpp's four.
+def _mrope_sections(config: GgufSourceConfig, default: Sequence[int] = ()) -> list[int]:
+    """Return the config's multimodal RoPE sections, checked against the head.
 
     Each section is a number of rotary frequency pairs, so together they must
-    cover half the head dimension. ``default`` is used if the config sets none.
+    cover half the rotated part of the head (see :func:`_rotary_dim`).
+    ``default`` is used if the config sets none.
+
+    Raises:
+        ExportError: If there are not 1 to 4 sections or they don't cover
+            the rotary dimensions.
     """
     sections = [int(n) for n in _rope_scaling(config).get("mrope_section") or default]
     if not 0 < len(sections) <= _N_MROPE_SECTIONS:
@@ -373,13 +396,26 @@ def _write_mrope_sections(
             + f"rope_parameters['mrope_section'], got {sections}"
         )
         raise ExportError(msg)
-    head_dim = _head_dim(config)
-    if 2 * sum(sections) != head_dim:
+    rotary_dim = _rotary_dim(config)
+    if 2 * sum(sections) != rotary_dim:
         msg = (
             f"rope_parameters['mrope_section'] {sections} covers {2 * sum(sections)} "
-            + f"rotary dims, but the head dimension is {head_dim}"
+            + f"rotary dims, but the head dimension is {_head_dim(config)} with "
+            + f"{rotary_dim} rotary dims"
         )
         raise ExportError(msg)
+    return sections
+
+
+def _write_mrope_sections(
+    writer: GGUFWriter, config: GgufSourceConfig, default: Sequence[int] = ()
+) -> None:
+    """Write the multimodal RoPE sections, padded to llama.cpp's four.
+
+    Raises:
+        ExportError: If the sections are invalid (see :func:`_mrope_sections`).
+    """
+    sections = _mrope_sections(config, default)
     writer.add_rope_dimension_sections(sections + [0] * (_N_MROPE_SECTIONS - len(sections)))
 
 
@@ -669,6 +705,207 @@ _GEMMA4_VISIBLE_TOKENS = frozenset({
 })
 
 
+# Matches the text decoder under both the text-only and the multimodal layout.
+_QWEN35_LAYERS = r"model\.(?:language_model\.)?layers\.\d+"
+# Every Qwen3.5 RMSNorm except the gated ``linear_attn.norm`` scales by ``1 + w``.
+_QWEN35_SHIFTED_NORM_PATTERN = (
+    r"model\.(?:language_model\.)?(?:norm|layers\.\d+\."
+    + r"(?:input_layernorm|post_attention_layernorm|self_attn\.[qk]_norm))\.weight"
+)
+_QWEN35_A_LOG_PATTERN = _QWEN35_LAYERS + r"\.linear_attn\.A_log"
+_QWEN35_CONV_PATTERN = _QWEN35_LAYERS + r"\.linear_attn\.conv1d\.weight"
+# transformers' default when a Qwen3.5 config omits ``mrope_section``.
+_QWEN35_DEFAULT_MROPE_SECTION = (11, 11, 10)
+# The text decoder's model_type, for both the VLM (``qwen3_5``) and the text-only model.
+_QWEN35_MODEL_TYPE = "qwen3_5_text"
+
+
+def _float_data(tensor: ExtractedTensor) -> torch.Tensor:
+    # Extraction only quantizes 2-D weights, so the 1-D and 3-D tensors the
+    # qwen35 rules rewrite are always float.
+    assert tensor.kind != "quantized" and tensor.float_data is not None
+    return tensor.float_data
+
+
+def _shift_norm_weight(tensor: ExtractedTensor, config: GgufSourceConfig) -> ExtractedTensor:
+    """Fold an RMSNorm that scales by ``1 + w`` into llama.cpp's plain ``w`` scale.
+
+    Computed in float32, as transformers' ``Qwen3_5RMSNorm`` does.
+    """
+    del config
+    return replace(tensor, float_data=_float_data(tensor).float() + 1.0)
+
+
+def _qwen35_ssm_a(tensor: ExtractedTensor, config: GgufSourceConfig) -> ExtractedTensor:
+    """Turn the Gated DeltaNet ``A_log`` into the decay rate ``-exp(A_log)`` llama.cpp reads.
+
+    Computed in float32, as transformers' ``Qwen3_5GatedDeltaNet`` does.
+    """
+    del config
+    return replace(tensor, float_data=-torch.exp(_float_data(tensor).float()))
+
+
+def _pin_qwen35_float_type(gguf_name: str, ndim: int, float_type: str) -> str | None:
+    """Pin the tensors llama.cpp's converter writes as F32.
+
+    Those are the 1-D tensors (norms, ``ssm_a``, ``ssm_dt.bias``) and the conv kernels.
+    """
+    del float_type
+    if ndim <= 1 or gguf_name.endswith(".ssm_conv1d.weight"):
+        return "F32"
+    return None
+
+
+def _qwen35_full_attention_interval(layer_types: list[str], n_layers: int) -> int:
+    """Return the full-attention interval that reproduces ``layer_types``.
+
+    The export writes the layer pattern as ``full_attention_interval`` only,
+    from which llama.cpp's ``qwen35`` loader derives the layer types: layer
+    ``i`` is full attention iff ``(i + 1) % interval == 0``. (The loader also
+    accepts a per-layer ``recurrent_layers`` array, which is not written.)
+
+    Raises:
+        ExportError: If ``layer_types`` has the wrong length or no such interval.
+    """
+    if len(layer_types) != n_layers:
+        msg = f"Qwen3.5 GGUF export got {len(layer_types)} layer_types for {n_layers} layers"
+        raise ExportError(msg)
+    interval = layer_types.index("full_attention") + 1 if "full_attention" in layer_types else 0
+    expected = [
+        "full_attention" if interval and (i + 1) % interval == 0 else "linear_attention"
+        for i in range(n_layers)
+    ]
+    if interval == 0 or layer_types != expected:
+        msg = (
+            "Qwen3.5 GGUF export needs a full-attention layer every N layers "
+            + "(it writes the layer pattern as full_attention_interval), "
+            + f"got layer_types {layer_types}"
+        )
+        raise ExportError(msg)
+    return interval
+
+
+def _validate_qwen35_config(config: GgufSourceConfig) -> None:
+    """Reject Qwen3.5 variants llama.cpp's ``qwen35`` loader can't run.
+
+    Qwen3.5-MoE (``qwen3_5_moe_text``) is a separate llama.cpp architecture.
+    Configs without a ``model_type`` (e.g. a ``SimpleNamespace``) are accepted.
+
+    Raises:
+        ExportError: If the config's ``model_type`` is set and is not
+            ``qwen3_5_text``, ``layer_types`` is missing or doesn't repeat with
+            a fixed full-attention interval, the linear-attention layers have
+            no key heads or different key and value head dimensions (llama.cpp
+            reads both as ``ssm.state_size``), or they have fewer key than
+            value heads (llama.cpp needs those reordered, which is not
+            supported), or the multimodal RoPE sections don't cover the
+            rotary dimensions (see :func:`_mrope_sections`).
+    """
+    model_type = getattr(config, "model_type", None)
+    if model_type is not None and model_type != _QWEN35_MODEL_TYPE:
+        msg = (
+            f"Qwen3.5 GGUF export supports the dense model_type {_QWEN35_MODEL_TYPE!r}, "
+            + f"got {model_type!r}"
+        )
+        raise ExportError(msg)
+    layer_types = list(_require_config(config, "layer_types", "Qwen3.5"))
+    _qwen35_full_attention_interval(layer_types, config.num_hidden_layers)
+    n_k_heads = _require_config(config, "linear_num_key_heads", "Qwen3.5")
+    n_v_heads = _require_config(config, "linear_num_value_heads", "Qwen3.5")
+    if n_k_heads < 1:
+        msg = f"Qwen3.5 GGUF export needs linear-attention key heads, got {n_k_heads}"
+        raise ExportError(msg)
+    head_k_dim = _require_config(config, "linear_key_head_dim", "Qwen3.5")
+    head_v_dim = _require_config(config, "linear_value_head_dim", "Qwen3.5")
+    if head_k_dim != head_v_dim:
+        msg = (
+            "Qwen3.5 GGUF export needs equal linear-attention key and value head "
+            + f"dimensions (llama.cpp reads both from ssm.state_size), got {head_k_dim} "
+            + f"and {head_v_dim}"
+        )
+        raise ExportError(msg)
+    if n_k_heads != n_v_heads:
+        msg = (
+            "Qwen3.5 GGUF export needs as many linear-attention key heads as value "
+            + f"heads, got {n_k_heads} key and {n_v_heads} value heads; reordering the "
+            + "value heads for llama.cpp is not supported yet"
+        )
+        raise ExportError(msg)
+    _mrope_sections(config, _QWEN35_DEFAULT_MROPE_SECTION)
+
+
+def _write_qwen35_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None:
+    """Write Qwen3.5 text-decoder metadata, mirroring llama.cpp's ``Qwen3_5TextModel`` converter.
+
+    Adds the attention head dimension, the partial and multimodal RoPE
+    dimensions, the Gated DeltaNet sizes, and the full-attention interval to
+    the common set. Writes no multi-token-prediction (MTP) layers: transformers
+    does not load them. Expects a config already checked by
+    :func:`_resolve_qwen35_config`.
+
+    Raises:
+        ExportError: If a required Qwen3.5 config field is missing.
+    """
+    layer_types = list(_require_config(config, "layer_types", "Qwen3.5"))
+    interval = _qwen35_full_attention_interval(layer_types, config.num_hidden_layers)
+    n_k_heads = _require_config(config, "linear_num_key_heads", "Qwen3.5")
+    n_v_heads = _require_config(config, "linear_num_value_heads", "Qwen3.5")
+    head_v_dim = _require_config(config, "linear_value_head_dim", "Qwen3.5")
+
+    _write_common_metadata(writer, config)
+    head_dim = _head_dim(config)
+    writer.add_key_length(head_dim)
+    writer.add_value_length(head_dim)
+    writer.add_rope_dimension_count(_rotary_dim(config))
+    _write_mrope_sections(writer, config, _QWEN35_DEFAULT_MROPE_SECTION)
+    writer.add_ssm_conv_kernel(_require_config(config, "linear_conv_kernel_dim", "Qwen3.5"))
+    writer.add_ssm_state_size(_require_config(config, "linear_key_head_dim", "Qwen3.5"))
+    writer.add_ssm_group_count(n_k_heads)
+    writer.add_ssm_time_step_rank(n_v_heads)
+    writer.add_ssm_inner_size(head_v_dim * n_v_heads)
+    writer.add_full_attention_interval(interval)
+
+
+class _Qwen35VlmConfig:
+    """A Qwen3.5 VLM's text view whose ``tie_word_embeddings`` is the top-level one.
+
+    Unlike the Qwen-VL text configs, ``Qwen3_5TextConfig`` has its own
+    ``tie_word_embeddings`` (default false), but transformers ties the VLM's
+    head by the top-level flag.
+    """
+
+    __slots__ = ("_text_view", "tie_word_embeddings")
+
+    def __init__(self, text_view: GgufSourceConfig, tie_word_embeddings: bool) -> None:
+        self._text_view = text_view
+        self.tie_word_embeddings = tie_word_embeddings
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__slots__:
+            # Unset slot, e.g. while copying: don't recurse into ourselves.
+            raise AttributeError(name)
+        return getattr(self._text_view, name)
+
+
+def _resolve_qwen35_config(config: Any) -> GgufSourceConfig:
+    """Accept a Qwen3.5 VLM's top-level config or a text-only decoder config.
+
+    Rejects variants llama.cpp's ``qwen35`` loader can't run before extraction.
+
+    Raises:
+        ExportError: If the config is not supported (see
+            :func:`_validate_qwen35_config`).
+    """
+    if getattr(config, "text_config", None) is None:
+        resolved = cast(GgufSourceConfig, config)
+    else:
+        text_view = _require_multimodal_config(config)
+        tie = bool(getattr(config, "tie_word_embeddings", False))
+        resolved = cast(GgufSourceConfig, _Qwen35VlmConfig(text_view, tie))
+    _validate_qwen35_config(resolved)
+    return resolved
+
+
 LLAMA_ADAPTER = ArchAdapter(
     gguf_arch="llama",
     tensor_rules=(
@@ -785,4 +1022,29 @@ LFM2_ADAPTER = ArchAdapter(
 Pass ``model.config`` as ``model_config``; LFM2-MoE and LFM2-VL configs are
 rejected. Leave the short-conv kernels (``conv.conv``) unquantized: llama.cpp loads them
 as F32.
+"""
+
+QWEN35_ADAPTER = ArchAdapter(
+    gguf_arch="qwen35",
+    tensor_rules=(
+        _DROP_QWENVL_VISION,
+        DROP_TIED_LM_HEAD,
+        Transform(_QWEN35_SHIFTED_NORM_PATTERN, _shift_norm_weight),
+        Transform(_QWEN35_A_LOG_PATTERN, _qwen35_ssm_a),
+        Transform(_QWEN35_CONV_PATTERN, _squeeze_short_conv),
+        Rename(qwen35_name_map),
+    ),
+    write_metadata=_write_qwen35_metadata,
+    tokenizer_model="gpt2",
+    tokenizer_pre="qwen35",
+    resolve_config=_resolve_qwen35_config,
+    pin_float_type=_pin_qwen35_float_type,
+)
+"""Built-in adapter for dense Qwen3.5 text decoders (e.g. ``Qwen3.5-2B``).
+
+Works with both ``Qwen3_5ForConditionalGeneration`` (pass the top-level
+``model.config``) and ``Qwen3_5ForCausalLM``; the vision tower of the former
+is not exported. Only checkpoints with as many linear-attention key heads as
+value heads are supported (Qwen3.5-0.8B and 2B). Leave the conv kernels
+(``linear_attn.conv1d``) unquantized: llama.cpp loads them as F32.
 """

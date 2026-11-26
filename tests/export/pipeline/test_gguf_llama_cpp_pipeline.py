@@ -28,6 +28,7 @@ from fastforward.export.stages.gguf import (
     LLAMA_ADAPTER,
     QWEN3VL_MMPROJ_ADAPTER,
     QWEN25VL_MMPROJ_ADAPTER,
+    QWEN35_ADAPTER,
     ArchAdapter,
     MmprojSourceConfig,
     Rename,
@@ -422,6 +423,114 @@ def test_gguf_pipeline_exports_lfm2_hybrid_model(
     assert field("lfm2.attention.head_count_kv") == [0, n_kv]
     assert field("lfm2.shortconv.l_cache") == l_cache
     assert field("lfm2.feed_forward_length") == n_ff
+
+
+@pytest.mark.slow
+def test_gguf_pipeline_exports_quantized_qwen35_hybrid_model(
+    tmp_path: pathlib.Path, _seed_prngs: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Local end-to-end check against real HF tensor names. transformers is not
+    # part of the CI `test` dependency group, so this skips in CI; the adapter
+    # logic is unit-tested in tests/export/stages/gguf/test_arch.py.
+    transformers = pytest.importorskip("transformers")
+
+    # GIVEN: a tiny Qwen3.5 VLM with two linear-attention layers and one
+    # full-attention layer, whose decoder linears are FF-quantized to 4 bits.
+    config = transformers.Qwen3_5Config(
+        text_config={
+            "vocab_size": 64,
+            "hidden_size": 64,
+            "intermediate_size": 128,
+            "num_hidden_layers": 3,
+            "num_attention_heads": 4,
+            "num_key_value_heads": 2,
+            "head_dim": 32,
+            "linear_num_key_heads": 2,
+            "linear_num_value_heads": 2,
+            "linear_key_head_dim": 32,
+            "linear_value_head_dim": 32,
+            "linear_conv_kernel_dim": 4,
+            "full_attention_interval": 3,
+            "max_position_embeddings": 128,
+            "rope_parameters": {
+                "rope_type": "default",
+                "rope_theta": 1e7,
+                "partial_rotary_factor": 0.25,
+                "mrope_section": [2, 1, 1],
+                "mrope_interleaved": True,
+            },
+        },
+        vision_config={
+            "depth": 1,
+            "hidden_size": 32,
+            "num_heads": 2,
+            "intermediate_size": 64,
+            "out_hidden_size": 64,
+        },
+        tie_word_embeddings=False,
+    )
+    model = transformers.Qwen3_5ForConditionalGeneration(config)
+    _quantize_linears(model)
+    model.eval()
+
+    # WHEN: exporting with F16 floats.
+    options = GgufLlamaCppOptions(
+        arch_adapter=QWEN35_ADAPTER, quant_format=GGUF_Q4_0, model_config=config, float_type="F16"
+    )
+    with caplog.at_level(logging.WARNING, logger="fastforward.export.stages.gguf"):
+        artifacts = export_with_pipeline(
+            ExportRequest(
+                model=model,
+                sample_inputs=[],
+                output_dir=tmp_path,
+                model_name="tiny-qwen35",
+                target="gguf",
+                format="llama_cpp",
+                options=options.to_context(),
+            )
+        )
+    reader = gguf.GGUFReader(str(artifacts.stage_outputs["write_gguf"]))
+
+    # THEN: exactly the tensors llama.cpp's qwen35 loader reads are written (no
+    # vision tower).
+    tensors = {tensor.name: tensor for tensor in reader.tensors}
+    common = {"attn_norm", "post_attention_norm", "ffn_gate", "ffn_up", "ffn_down"}
+    linear_attn = {"attn_qkv", "attn_gate", "ssm_beta", "ssm_alpha", "ssm_conv1d", "ssm_norm"}
+    linear_attn |= {"ssm_out"}
+    full_attn = {"attn_q", "attn_k", "attn_v", "attn_output", "attn_q_norm", "attn_k_norm"}
+    assert set(tensors) == {
+        *(f"blk.{i}.{name}.weight" for i in (0, 1) for name in common | linear_attn),
+        *(f"blk.{i}.{name}" for i in (0, 1) for name in ("ssm_a", "ssm_dt.bias")),
+        *(f"blk.2.{name}.weight" for name in common | full_attn),
+        "token_embd.weight",
+        "output_norm.weight",
+        "output.weight",
+    }
+
+    # THEN: every decoder linear is Q4_0, while 1-D tensors and the conv kernel
+    # are F32 and the embeddings F16.
+    for name, tensor in tensors.items():
+        if name in {"token_embd.weight", "output.weight"}:
+            expected_type = gguf.GGMLQuantizationType.F16
+        elif len(tensor.shape) == 1 or name.endswith(".ssm_conv1d.weight"):
+            expected_type = gguf.GGMLQuantizationType.F32
+        else:
+            expected_type = gguf.GGMLQuantizationType.Q4_0
+        assert tensor.tensor_type == expected_type, name
+
+    # THEN: the header is a qwen35 file with the config's layer pattern.
+    fields = reader.fields
+    assert fields["general.architecture"].contents() == "qwen35"
+    assert fields["qwen35.full_attention_interval"].contents() == 3
+
+    # THEN: neither the dropped vision tower nor any decoder tensor is
+    # reported as unclaimed.
+    assert not [
+        record
+        for record in caplog.records
+        if record.name.startswith("fastforward.export.stages.gguf")
+        and record.levelno >= logging.WARNING
+    ]
 
 
 _TINY_VL_TEXT_CONFIG = {

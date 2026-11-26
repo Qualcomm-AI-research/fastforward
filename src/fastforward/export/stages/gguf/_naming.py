@@ -107,6 +107,34 @@ _LFM2_LAYER_PATTERNS = {
     r"model\.layers\.(\d+)\.feed_forward\.w2\.weight$": "blk.{}.ffn_down.weight",
 }
 
+# Qwen3.5 interleaves Gated DeltaNet linear-attention layers (``linear_attn.*``)
+# with gated full-attention layers (``self_attn.*``). Its FFN pre-norm is
+# ``post_attention_layernorm``, which llama.cpp's ``qwen35`` loader reads as
+# ``post_attention_norm``. ``A_log`` and ``dt_bias`` are bare parameters;
+# llama.cpp names them ``ssm_a`` (no suffix) and ``ssm_dt.bias``.
+_QWEN35_LAYER_PATTERNS = {
+    r"model\.layers\.(\d+)\.input_layernorm\.weight$": "blk.{}.attn_norm.weight",
+    r"model\.layers\.(\d+)\.post_attention_layernorm\.weight$": "blk.{}.post_attention_norm.weight",
+    r"model\.layers\.(\d+)\.self_attn\.q_proj\.weight$": "blk.{}.attn_q.weight",
+    r"model\.layers\.(\d+)\.self_attn\.k_proj\.weight$": "blk.{}.attn_k.weight",
+    r"model\.layers\.(\d+)\.self_attn\.v_proj\.weight$": "blk.{}.attn_v.weight",
+    r"model\.layers\.(\d+)\.self_attn\.o_proj\.weight$": "blk.{}.attn_output.weight",
+    r"model\.layers\.(\d+)\.self_attn\.q_norm\.weight$": "blk.{}.attn_q_norm.weight",
+    r"model\.layers\.(\d+)\.self_attn\.k_norm\.weight$": "blk.{}.attn_k_norm.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.in_proj_qkv\.weight$": "blk.{}.attn_qkv.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.in_proj_z\.weight$": "blk.{}.attn_gate.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.in_proj_b\.weight$": "blk.{}.ssm_beta.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.in_proj_a\.weight$": "blk.{}.ssm_alpha.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.conv1d\.weight$": "blk.{}.ssm_conv1d.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.dt_bias$": "blk.{}.ssm_dt.bias",
+    r"model\.layers\.(\d+)\.linear_attn\.A_log$": "blk.{}.ssm_a",
+    r"model\.layers\.(\d+)\.linear_attn\.norm\.weight$": "blk.{}.ssm_norm.weight",
+    r"model\.layers\.(\d+)\.linear_attn\.out_proj\.weight$": "blk.{}.ssm_out.weight",
+    r"model\.layers\.(\d+)\.mlp\.gate_proj\.weight$": "blk.{}.ffn_gate.weight",
+    r"model\.layers\.(\d+)\.mlp\.up_proj\.weight$": "blk.{}.ffn_up.weight",
+    r"model\.layers\.(\d+)\.mlp\.down_proj\.weight$": "blk.{}.ffn_down.weight",
+}
+
 # Multimodal ``*ForConditionalGeneration`` models (Gemma4, Qwen2.5-VL, Qwen3-VL)
 # nest the text decoder under this prefix, next to the vision (and audio)
 # towers; the text-only ``*ForCausalLM`` models use plain ``model.``.
@@ -151,6 +179,7 @@ llama_name_map: _NameMapT = _build_name_map(_COMMON_LAYER_PATTERNS)
 qwen3_name_map: _NameMapT = _build_name_map({**_COMMON_LAYER_PATTERNS, **_QWEN3_EXTRA_PATTERNS})
 qwen2_name_map: _NameMapT = _build_name_map({**_COMMON_LAYER_PATTERNS, **_QWEN2_EXTRA_PATTERNS})
 lfm2_name_map: _NameMapT = _build_name_map(_LFM2_LAYER_PATTERNS, _LFM2_STATIC_MAP)
+qwen35_name_map: _NameMapT = _with_multimodal_text_layout(_build_name_map(_QWEN35_LAYER_PATTERNS))
 
 # The Qwen2.5-VL and Qwen3-VL text decoders are Qwen2 and Qwen3 decoders.
 qwen2vl_name_map: _NameMapT = _with_multimodal_text_layout(qwen2_name_map)

@@ -5,8 +5,8 @@
 
 Users pick a shipped :data:`LLAMA_ADAPTER`, :data:`QWEN2_ADAPTER`,
 :data:`QWEN3_ADAPTER`, :data:`GEMMA4_ADAPTER`, :data:`QWEN25VL_ADAPTER`,
-:data:`QWEN3VL_ADAPTER`, or :data:`LFM2_ADAPTER`, or the vision projector
-(``mmproj``) adapters :data:`QWEN25VL_MMPROJ_ADAPTER` and
+:data:`QWEN3VL_ADAPTER`, :data:`LFM2_ADAPTER`, or :data:`QWEN35_ADAPTER`, or
+the vision projector (``mmproj``) adapters :data:`QWEN25VL_MMPROJ_ADAPTER` and
 :data:`QWEN3VL_MMPROJ_ADAPTER` with an :class:`MmprojSourceConfig`, or
 construct their own :class:`ArchAdapter` when
 targeting a model with a non-standard module tree; its ``tensor_rules`` are
@@ -37,6 +37,7 @@ from fastforward.export.stages.gguf._arch import QWEN2_ADAPTER as QWEN2_ADAPTER
 from fastforward.export.stages.gguf._arch import QWEN3_ADAPTER as QWEN3_ADAPTER
 from fastforward.export.stages.gguf._arch import QWEN3VL_ADAPTER as QWEN3VL_ADAPTER
 from fastforward.export.stages.gguf._arch import QWEN25VL_ADAPTER as QWEN25VL_ADAPTER
+from fastforward.export.stages.gguf._arch import QWEN35_ADAPTER as QWEN35_ADAPTER
 from fastforward.export.stages.gguf._arch import gemma4_rope_freqs as gemma4_rope_freqs
 from fastforward.export.stages.gguf._arch import llama3_rope_freqs as llama3_rope_freqs
 from fastforward.export.stages.gguf._arch import llama_rope_permute as llama_rope_permute
