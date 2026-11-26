@@ -57,6 +57,7 @@ class _SearchGridGenerator(Protocol):
         self,
         __data_sample: torch.Tensor,
         __symmetric: bool,
+        __allow_one_sided: bool,
         __parameter_dimensionality: int,
         __num_candidates: int,
     ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -78,17 +79,22 @@ def mse_error(quantized_data: torch.Tensor, unquantized_data: torch.Tensor) -> t
 
 @dataclasses.dataclass
 class _UniformSearchGrid:
-    absolute_margin: float = 0.5
     relative_margin: float = 1.0
+    max_clip: float = 0.2
 
     def __call__(
         self,
         tiled_data_sample: torch.Tensor,
         symmetric: bool,
+        allow_one_sided: bool,
         parameter_dimensionality: int,
         num_candidates: int,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Generate a uniform grid for grid search.
+
+        Every candidate range lies within the data range scaled by
+        `relative_margin`, so with the default margin no candidate spends
+        quantization levels on values that the data does not have.
 
         Returns
             (Torch.Tensor, Torch.Tensor): min_threshold and max_threshold tensors of dimension
@@ -96,78 +102,78 @@ class _UniformSearchGrid:
         """
         assert tiled_data_sample.ndim == 2
         assert tiled_data_sample.shape[0] == parameter_dimensionality
-        rel_margin = self.relative_margin
-        abs_margin = self.absolute_margin
-
-        max_data = rel_margin * tiled_data_sample.max(dim=1).values + abs_margin
-        min_data = rel_margin * tiled_data_sample.min(dim=1).values - abs_margin
-        negative_data = min_data.min() < 0
-
         tkwargs: _TensorKwargs = {
             "dtype": tiled_data_sample.dtype,
             "device": tiled_data_sample.device,
         }
-        if not negative_data:
-            # Case, search from 0ish - max for upper min_threshold
-            # Potentially, also search for lower threshold 0ish-max?
-            min_threshold = torch.zeros((num_candidates, parameter_dimensionality), **tkwargs)
-            steps = torch.linspace(1 / num_candidates, 1, num_candidates, **tkwargs)
-            max_threshold = steps.unsqueeze(1) * max_data.unsqueeze(0)
 
-        elif not symmetric:  # and negative_data
-            # Asymmetric, search a combinatorial search space of:
-            #   min_range: [min_range, margin * min_range] x [max_range, margin * max_range]
-            margin = 0.6
+        data_min = self.relative_margin * tiled_data_sample.amin(dim=1)
+        data_max = self.relative_margin * tiled_data_sample.amax(dim=1)
 
-            num_candidates_min_threshold = floor(sqrt(num_candidates))
-            num_candidates_max_threshold = (
-                num_candidates_min_threshold + num_candidates - num_candidates_min_threshold**2
-            )
+        # The three cases follow `affine.parameters_for_range`.
+        if symmetric and allow_one_sided and data_min.min() >= 0:
+            # Symmetric, one-sided: the integer grid starts at zero, so search
+            # ranges (0, t) for t in (0, data_max].
+            fractions = torch.linspace(1 / num_candidates, 1, num_candidates, **tkwargs)
+            max_threshold = fractions.unsqueeze(1) * data_max.unsqueeze(0)
+            min_threshold = torch.zeros_like(max_threshold)
 
-            steps_min_threshold = torch.linspace(1, margin, num_candidates_min_threshold, **tkwargs)
-            steps_max_threshold = torch.linspace(margin, 1, num_candidates_max_threshold, **tkwargs)
-
-            min_threshold = steps_min_threshold.unsqueeze(1) * (
-                rel_margin * min_data.unsqueeze(0) + abs_margin
-            )
-            max_threshold = steps_max_threshold.unsqueeze(1) * (
-                rel_margin * max_data.unsqueeze(0) + abs_margin
-            )
-
-            # Make combinatorial optimization grid
-            min_threshold = min_threshold.repeat(num_candidates_max_threshold, 1)
-            max_threshold = max_threshold.repeat_interleave(num_candidates_min_threshold, dim=0)
-
-        else:  # symmetric and negative_data
-            # search [(-delta, delta), ... (-max, max)]
-            steps = torch.linspace(1 / num_candidates, 1, num_candidates, **tkwargs)
-            max_abs_data = torch.max(torch.abs(min_data), torch.abs(max_data))
-            max_threshold = steps.unsqueeze(1) * max_abs_data.unsqueeze(0)
+        elif symmetric:
+            # Symmetric: the integer grid is centered on zero, so only
+            # max(|data|) matters. Search ranges (-t, t) for t in (0, max(|data|)].
+            data_abs_max = torch.maximum(data_min.abs(), data_max.abs())
+            fractions = torch.linspace(1 / num_candidates, 1, num_candidates, **tkwargs)
+            max_threshold = fractions.unsqueeze(1) * data_abs_max.unsqueeze(0)
             min_threshold = -max_threshold
+
+        else:
+            # Asymmetric: the offset places the integer grid anywhere, so zero has
+            # no special role. Clip a fraction in [0, max_clip] of the data range
+            # at each end. For max_clip in [0, 0.5], every candidate lies inside
+            # the data range and is not empty.
+            data_width = data_max - data_min
+            num_min_candidates = floor(sqrt(num_candidates))
+            num_max_candidates = num_candidates - num_min_candidates * (num_min_candidates - 1)
+            lower_clips = torch.linspace(0, self.max_clip, num_min_candidates, **tkwargs)
+            upper_clips = torch.linspace(0, self.max_clip, num_max_candidates, **tkwargs)
+            min_candidates = data_min.unsqueeze(0) + lower_clips.unsqueeze(1) * data_width
+            max_candidates = data_max.unsqueeze(0) - upper_clips.unsqueeze(1) * data_width
+
+            # Pair every lower threshold with every upper threshold.
+            min_threshold = min_candidates.repeat(num_max_candidates, 1)
+            max_threshold = max_candidates.repeat_interleave(num_min_candidates, dim=0)
 
         return min_threshold, max_threshold
 
 
-def uniform_search_grid(
-    absolute_margin: float = 0.5, relative_margin: float = 1.0
-) -> _UniformSearchGrid:
+def uniform_search_grid(relative_margin: float = 1.0, max_clip: float = 0.2) -> _UniformSearchGrid:
     """Uniform search grid generator.
 
     Generates a search grid with a margin based on the provided data.
 
-    The search grid will contain ranges within `(r * min + a, r * max + a)`
-    where `r` denotes `relative_margin`, `a` denotes `absolute_margin` and
-    `min` and `max` denote    the minimum an maximum value of the observed
-    batch.
+    The search grid will contain ranges within `(r * min, r * max)` where `r`
+    denotes `relative_margin` and `min` and `max` denote the minimum and
+    maximum value of the observed batch. For a symmetric quantizer, the ranges
+    lie within `(0, r * max)` if it may fall back to one-sided and the data is
+    non-negative, and within `(-r * m, r * m)` otherwise, where `m` denotes
+    the maximum absolute value of the observed batch. For an asymmetric
+    quantizer, each range clips a fraction in `[0, max_clip]` of the data
+    range at each end.
 
     Args:
-        absolute_margin: The absolute margin to use
-        relative_margin: The absolute margin to use
+        relative_margin: The relative margin to use
+        max_clip: The largest fraction of the data range that an asymmetric
+            candidate clips at each end. Values above 0.5 give candidates with
+            an empty range, and negative values give candidates wider than the
+            data range. The default of
+            0.2 clips up to 40% of the data range in total, which for data
+            centered on zero equals shrinking each threshold by up to 40%
+            toward zero.
 
     Return:
         Instance of `_UniformSearchGrid`.
     """
-    return _UniformSearchGrid(absolute_margin=absolute_margin, relative_margin=relative_margin)
+    return _UniformSearchGrid(relative_margin=relative_margin, max_clip=max_clip)
 
 
 class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator], torch.nn.Module):
@@ -213,7 +219,11 @@ class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator],
         tiled_data = tiles_to_rows(data, tile_size)
 
         self.min_threshold, self.max_threshold = self.search_grid_generator(
-            tiled_data, self._quantizer.symmetric, parameter_dimensionality, self.num_candidates
+            tiled_data,
+            self._quantizer.symmetric,
+            self._quantizer.allow_one_sided,
+            parameter_dimensionality,
+            self.num_candidates,
         )
         self.cumulative_error = torch.zeros_like(self.min_threshold)
 
@@ -266,11 +276,12 @@ class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator],
         candidate with one launch per chunk of candidates.
 
         `parameters_for_range` is elementwise in the thresholds except for the
-        `one_sided` decision, which is derived from `min_range.min()`. Every
-        candidate's `min_threshold` in a search grid is a positive multiple of a
-        single per-tile vector, so the sign of that minimum -- and hence
-        `one_sided` -- is the same for all candidates. Evaluating the whole
-        grid at once therefore yields exactly the per-candidate parameters.
+        `one_sided` decision, which is derived from `min_range.min()` and only
+        affects symmetric quantizers. In a symmetric search grid, either every
+        candidate's `min_threshold` is zero, or every candidate has a negative
+        `min_threshold`, so `one_sided` is the same for all candidates.
+        Evaluating the whole grid at once therefore yields exactly the
+        per-candidate parameters.
 
         Candidates are processed in chunks rather than all at once: expanding
         `tiled_data` over the candidate dimension and flattening it forces a
@@ -282,7 +293,7 @@ class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator],
         budget regardless of tensor size. On CPU, `_candidate_chunk_size`
         always chunks by a single candidate -- see its docstring for why.
         """
-        if quantizer.allow_one_sided:
+        if quantizer.symmetric and quantizer.allow_one_sided:
             candidate_is_one_sided = self.min_threshold.amin(dim=1) >= 0
             if not torch.all(candidate_is_one_sided == candidate_is_one_sided[0]):
                 msg = (

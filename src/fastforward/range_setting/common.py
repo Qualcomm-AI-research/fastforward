@@ -85,6 +85,16 @@ class SupportsRangeBasedOperator(RangeSettable, Protocol):
         """
         raise NotImplementedError
 
+    @property
+    def allow_one_sided(self) -> bool:
+        """Boolean indicating if a symmetric quantizer may fall back to one-sided.
+
+        Returns:
+            Boolean indicating if a symmetric quantization operator may use a
+            one-sided range for non-negative data
+        """
+        raise NotImplementedError
+
     def operator_for_range(
         self, __min: torch.Tensor, __max: torch.Tensor, __data_shape: torch.Size
     ) -> Callable[[torch.Tensor], QuantizedTensor]:

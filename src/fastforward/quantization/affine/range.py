@@ -111,7 +111,9 @@ def parameters_for_range(
         # Choose scale such that entire range falls within bounds
         neg_scale = torch.abs(min_range) / abs(int_min)
         pos_scale = torch.abs(max_range) / abs(integer_maximum(num_bits))
-        return torch.max(neg_scale, pos_scale), None
+        scale = torch.max(neg_scale, pos_scale)
+        scale = scale.clamp(torch.finfo(scale.dtype).eps)
+        return scale, None
     else:
         # Choose scale and offset such that integer_minimum and integer_maximum
         # map to min and max, respectively.

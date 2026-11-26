@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import Callable, cast, override
+from typing import Any, Callable, cast, override
 
 import pytest
 import torch
@@ -11,8 +11,8 @@ from fastforward.quantization import granularity
 from fastforward.quantization.granularity import Granularity
 from fastforward.quantization.tiled_tensor import tiles_to_rows
 from fastforward.quantized_tensor import QuantizedTensor
-from fastforward.range_setting import estimate_ranges
-from fastforward.range_setting.common import SupportsRangeBasedOperator
+from fastforward.range_setting import estimate_ranges, smoothed_minmax
+from fastforward.range_setting.common import RangeEstimator, SupportsRangeBasedOperator
 from fastforward.range_setting.min_error import (
     MinErrorGridRangeEstimator,
     _MinAvgErrorGridEstimator,
@@ -81,6 +81,7 @@ def test__UniformSearchGrid(symmetric: bool, negative_data: bool) -> None:
     min_threshold, max_threshold = search_grid_generator(
         data,
         symmetric=symmetric,
+        allow_one_sided=True,
         parameter_dimensionality=parameter_dimensionality,
         num_candidates=num_candidates,
     )
@@ -88,6 +89,131 @@ def test__UniformSearchGrid(symmetric: bool, negative_data: bool) -> None:
     assert min_threshold.shape == (num_candidates, parameter_dimensionality)
     assert max_threshold.shape == (num_candidates, parameter_dimensionality)
     assert (min_threshold < max_threshold).all()
+
+
+_WEIGHT = [-0.085, -0.030, 0.010, 0.070, 0.136]
+_RELU_OUTPUT = [0.000, 0.020, 0.050, 0.100, 0.120]
+_POSITIVE_DATA = [100.0, 102.0, 105.0, 108.0, 110.0]
+_NEGATIVE_DATA = [-110.0, -108.0, -105.0, -102.0, -100.0]
+
+_SMALL_DATA_CASES = {
+    "mixed-sign data": _WEIGHT,
+    "non-negative data": _RELU_OUTPUT,
+    "positive data": _POSITIVE_DATA,
+    "strictly negative data": _NEGATIVE_DATA,
+}
+
+
+def _search_grid(data: list[float], symmetric: bool, allow_one_sided: bool = True) -> torch.Tensor:
+    """Return the search grid of `mse_grid` for `data` as rows of `(min, max)`."""
+    quantizer = LinearQuantizer(
+        3,
+        granularity=granularity.PerTensor(),
+        symmetric=symmetric,
+        allow_one_sided=allow_one_sided,
+    )
+    estimator = _MinAvgErrorGridEstimator(cast(SupportsRangeBasedOperator, quantizer))
+    estimator.setup_estimator(torch.tensor([data]))
+    return torch.stack([estimator.min_threshold[:, 0], estimator.max_threshold[:, 0]], dim=1)
+
+
+def _minmax_range(data: list[float], symmetric: bool) -> tuple[float, float]:
+    """Return the min-max range of `data` for a quantizer with the given symmetry."""
+    if symmetric:
+        abs_max = max(abs(value) for value in data)
+        return -abs_max, abs_max
+    return min(data), max(data)
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+@pytest.mark.parametrize("case", _SMALL_DATA_CASES)
+def test_mse_grid_candidates_are_inside_the_minmax_range(case: str, symmetric: bool) -> None:
+    # GIVEN small-scale data, and the min-max range of that data
+    data = _SMALL_DATA_CASES[case]
+    minmax_low, minmax_high = _minmax_range(data, symmetric)
+
+    # WHEN generating the mse_grid search grid
+    candidates = _search_grid(data, symmetric)
+
+    # THEN no candidate is wider than the min-max range, so no candidate wastes levels on
+    # values that the data does not have
+    assert (candidates[:, 0] >= minmax_low - 1e-6).all(), (
+        f"lower bound below the min-max range:\n{candidates}"
+    )
+    assert (candidates[:, 1] <= minmax_high + 1e-6).all(), (
+        f"upper bound above the min-max range:\n{candidates}"
+    )
+
+
+@pytest.mark.parametrize("allow_one_sided", [True, False])
+def test_mse_grid_symmetric_searches_one_sided_ranges_only_if_allowed(
+    allow_one_sided: bool,
+) -> None:
+    # GIVEN non-negative data for a symmetric quantizer
+    data = _RELU_OUTPUT
+
+    # WHEN generating the mse_grid search grid
+    candidates = _search_grid(data, symmetric=True, allow_one_sided=allow_one_sided)
+
+    # THEN the candidates are one-sided ranges (0, t) if the quantizer may fall back to
+    # one-sided, and ranges (-t, t) otherwise
+    expected_low = torch.zeros_like(candidates[:, 1]) if allow_one_sided else -candidates[:, 1]
+    torch.testing.assert_close(candidates[:, 0], expected_low)
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+@pytest.mark.parametrize("negative_data", [True, False])
+@pytest.mark.parametrize("scale", [0.04, 1.0, 10.0])
+def test_mse_grid_error_is_not_higher_than_minmax(
+    symmetric: bool, negative_data: bool, scale: float, _seed_prngs: int
+) -> None:
+    # GIVEN per-channel data of different scales
+    data = torch.randn(32, 64) * scale
+    if not negative_data:
+        data = data.abs()
+
+    def quantization_error(estimator: type[RangeEstimator[Any, Any]]) -> float:
+        quantizer = LinearQuantizer(
+            3, granularity=granularity.PerChannel(channel_dim=0), symmetric=symmetric
+        )
+        with estimate_ranges(quantizer, estimator):
+            quantizer(data)
+        return (quantizer(data).dequantize() - data).pow(2).sum().item()
+
+    # WHEN estimating ranges with mse_grid and with min-max
+    mse_grid_error = quantization_error(mse_grid)
+    minmax_error = quantization_error(smoothed_minmax)
+
+    # THEN mse_grid gives an error that is not higher than min-max
+    assert mse_grid_error <= minmax_error * (1 + 1e-5)
+
+
+@pytest.mark.parametrize("allow_one_sided", [True, False])
+@pytest.mark.parametrize("shift", [100.0, -100.0])
+@pytest.mark.parametrize("scale", [0.04, 1.0, 10.0])
+def test_mse_grid_asymmetric_error_is_not_higher_than_minmax_away_from_zero(
+    allow_one_sided: bool, shift: float, scale: float, _seed_prngs: int
+) -> None:
+    # GIVEN per-channel data of different scales, with a data range that does not contain zero
+    data = torch.randn(32, 64) * scale + shift
+
+    def quantization_error(estimator: type[RangeEstimator[Any, Any]]) -> float:
+        quantizer = LinearQuantizer(
+            3,
+            granularity=granularity.PerChannel(channel_dim=0),
+            symmetric=False,
+            allow_one_sided=allow_one_sided,
+        )
+        with estimate_ranges(quantizer, estimator):
+            quantizer(data)
+        return (quantizer(data).dequantize() - data).pow(2).sum().item()
+
+    # WHEN estimating ranges for an asymmetric quantizer with mse_grid and with min-max
+    mse_grid_error = quantization_error(mse_grid)
+    minmax_error = quantization_error(smoothed_minmax)
+
+    # THEN mse_grid gives an error that is not higher than min-max
+    assert mse_grid_error <= minmax_error * (1 + 1e-5)
 
 
 def _l3_error(quantized_data: torch.Tensor, unquantized_data: torch.Tensor) -> torch.Tensor:
@@ -287,6 +413,29 @@ def test_candidate_errors_batched_rejects_mixed_one_sided_ranges(_seed_prngs: in
     # WHEN evaluating candidates in a batch
     with pytest.raises(ValueError, match="one-sided"):
         estimator._candidate_errors_batched(quantizer, tiled_data)
+
+
+def test_candidate_errors_batched_accepts_asymmetric_candidates_on_both_sides_of_zero() -> None:
+    # GIVEN an asymmetric quantizer, and data for which some candidates have a negative
+    # lower threshold and others a positive one
+    data = torch.linspace(-0.01, 1.0, 16).reshape(4, 4)
+    quantizer = LinearQuantizer(4, granularity=granularity.PerTensor(), symmetric=False)
+    range_based_quantizer = cast(SupportsRangeBasedOperator, quantizer)
+    estimator = _MinAvgErrorGridEstimator(range_based_quantizer)
+    estimator.setup_estimator(data)
+    assert (estimator.min_threshold < 0).any() and (estimator.min_threshold > 0).any()
+    tile_size = quantizer.granularity.tile_size(data.shape)
+    tiled_data = tiles_to_rows(data, tile_size)
+
+    # WHEN computing the candidate errors via the batched path and the per-candidate loop
+    batched = estimator._candidate_errors_batched(quantizer, tiled_data)
+    per_candidate = estimator._candidate_errors_per_candidate(
+        range_based_quantizer, data, tiled_data, tile_size
+    )
+
+    # THEN the batched path accepts the candidates, as being one-sided does not affect an
+    # asymmetric quantizer, and it gives the same errors as the per-candidate loop
+    torch.testing.assert_close(batched, per_candidate)
 
 
 def test_candidate_errors_uses_fallback_for_quantizer_subclasses(_seed_prngs: int) -> None:

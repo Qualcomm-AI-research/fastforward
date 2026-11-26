@@ -38,3 +38,25 @@ def test_parameters_for_range_with_different_datatypes(
     # THEN the quantization parameters must match exactly
     torch.testing.assert_close(scale_16, scale_32, rtol=0.0, atol=0.0)
     torch.testing.assert_close(offset_16, offset_32, rtol=0.0, atol=0.0)
+
+
+@pytest.mark.parametrize("symmetric", (True, False))
+@pytest.mark.parametrize("allow_one_sided", (True, False))
+def test_parameters_for_range_with_a_zero_width_range(
+    symmetric: bool, allow_one_sided: bool
+) -> None:
+    # GIVEN ranges where one range has zero width, e.g., for an all-zero channel
+    min_range = torch.tensor([-1.0, 0.0])
+    max_range = torch.tensor([1.0, 0.0])
+
+    # WHEN the affine quantization parameters are computed
+    scale, _ = parameters_for_range(
+        min_range=min_range,
+        max_range=max_range,
+        num_bits=8,
+        symmetric=symmetric,
+        allow_one_sided=allow_one_sided,
+    )
+
+    # THEN every scale is positive, so quantization does not divide by zero
+    assert (scale > 0).all()
