@@ -76,6 +76,13 @@ def _qwen3vl_config(**vision_overrides: Any) -> SimpleNamespace:
     )
 
 
+def _qwen35_config(**vision_overrides: Any) -> SimpleNamespace:
+    """A top-level Qwen3.5-shaped config: Qwen3-VL's vision tower without deepstack."""
+    config = _qwen3vl_config(**{"deepstack_visual_indexes": [], **vision_overrides})
+    config.model_type = "qwen3_5"
+    return config
+
+
 def _write_metadata(config: Any, adapter: ArchAdapter = QWEN25VL_MMPROJ_ADAPTER) -> dict[str, Any]:
     writer = GGUFWriter(None, arch=adapter.gguf_arch)
     adapter.write_metadata(writer, adapter.resolve_config(config))
@@ -436,7 +443,7 @@ def test_qwen3vl_image_size(num_position_embeddings: int, patch_size: int, expec
     vision_config = SimpleNamespace(
         num_position_embeddings=num_position_embeddings, patch_size=patch_size
     )
-    assert _qwen3vl_image_size(vision_config) == expected
+    assert _qwen3vl_image_size(vision_config, "Qwen3-VL") == expected
 
 
 @pytest.mark.parametrize(
@@ -446,7 +453,7 @@ def test_qwen3vl_image_size(num_position_embeddings: int, patch_size: int, expec
 def test_qwen3vl_deepstack_indexes(indexes: Any, expected: list[int]) -> None:
     # GIVEN/WHEN/THEN: deepstack blocks within the tower are kept in merger order.
     vision_config = SimpleNamespace(depth=24, deepstack_visual_indexes=indexes)
-    assert _qwen3vl_deepstack_indexes(vision_config) == expected
+    assert _qwen3vl_deepstack_indexes(vision_config, "Qwen3-VL") == expected
 
 
 def test_qwen3vl_mmproj_metadata() -> None:
@@ -496,13 +503,35 @@ def test_qwen3vl_mmproj_metadata_prefers_configured_image_size() -> None:
     assert metadata["clip.vision.image_size"] == 224
 
 
+@pytest.mark.parametrize("has_deepstack_field", [True, False], ids=["empty", "missing"])
+def test_qwen3vl_mmproj_metadata_for_qwen35(has_deepstack_field: bool) -> None:
+    # GIVEN: a Qwen3.5 source config, whose vision tower has no deepstack
+    # mergers: checkpoints set deepstack_visual_indexes to [], transformers'
+    # default config omits it.
+    model_config = _qwen35_config()
+    if not has_deepstack_field:
+        del model_config.vision_config.deepstack_visual_indexes
+    config = MmprojSourceConfig.from_hf(model_config, _PREPROCESSOR)
+
+    # WHEN: writing the mmproj metadata with the Qwen3-VL adapter.
+    metadata = _write_metadata(config, QWEN3VL_MMPROJ_ADAPTER)
+
+    # THEN: the header is Qwen3-VL's, with no block marked as a deepstack
+    # layer; llama.cpp's converter writes the all-False list too.
+    assert metadata["clip.projector_type"] == "qwen3vl_merger"
+    assert metadata["clip.vision.block_count"] == 4
+    assert metadata["clip.vision.image_size"] == 128
+    assert metadata["clip.vision.is_deepstack_layers"] == [False] * 4
+
+
 @pytest.mark.parametrize(
     ("model_config", "match"),
     [
-        (_qwen25vl_config(), "model_type 'qwen3_vl'"),
+        (_qwen25vl_config(), "model_type 'qwen3_vl' or 'qwen3_5', got 'qwen2_5_vl'"),
         (_qwen3vl_config(temporal_patch_size=1), "temporal_patch_size 2"),
         (_qwen3vl_config(spatial_merge_size=4), "spatial_merge_size 2, got 4"),
         (_qwen3vl_config(num_position_embeddings=60), "square grid"),
+        (_qwen35_config(num_position_embeddings=60), "Qwen3.5 mmproj export requires"),
         (_qwen3vl_config(num_position_embeddings=0), "non-empty square grid"),
         (_qwen3vl_config(num_position_embeddings=-4), "non-empty square grid"),
         (_qwen3vl_config(num_position_embeddings=None), r"\['num_position_embeddings'\]"),
@@ -515,6 +544,7 @@ def test_qwen3vl_mmproj_metadata_prefers_configured_image_size() -> None:
         "single-frame",
         "spatial-merge-4",
         "non-square-grid",
+        "qwen3.5-non-square-grid",
         "empty-grid",
         "negative-grid",
         "no-position-embeddings",

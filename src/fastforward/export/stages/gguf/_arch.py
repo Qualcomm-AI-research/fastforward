@@ -1043,8 +1043,9 @@ QWEN35_ADAPTER = ArchAdapter(
 """Built-in adapter for dense Qwen3.5 text decoders (e.g. ``Qwen3.5-2B``).
 
 Works with both ``Qwen3_5ForConditionalGeneration`` (pass the top-level
-``model.config``) and ``Qwen3_5ForCausalLM``; the vision tower of the former
-is not exported. Only checkpoints with as many linear-attention key heads as
+``model.config``) and ``Qwen3_5ForCausalLM``; export the vision tower of the
+former with :data:`~fastforward.export.stages.gguf.QWEN3VL_MMPROJ_ADAPTER`.
+Only checkpoints with as many linear-attention key heads as
 value heads are supported (Qwen3.5-0.8B and 2B). Leave the conv kernels
 (``linear_attn.conv1d``) unquantized: llama.cpp loads them as F32.
 """

@@ -741,3 +741,91 @@ def test_gguf_pipeline_exports_quantized_qwen3vl_mmproj(
         if record.name.startswith("fastforward.export.stages.gguf")
         and record.levelno >= logging.WARNING
     ]
+
+
+_TINY_QWEN35_TEXT_CONFIG = {
+    **_TINY_VL_TEXT_CONFIG,
+    "head_dim": 32,
+    "linear_num_key_heads": 2,
+    "linear_num_value_heads": 2,
+    "linear_key_head_dim": 32,
+    "linear_value_head_dim": 32,
+    "full_attention_interval": 2,
+    "rope_parameters": {
+        "rope_type": "default",
+        "rope_theta": 1e7,
+        "partial_rotary_factor": 0.25,
+        "mrope_section": [2, 1, 1],
+        "mrope_interleaved": True,
+    },
+}
+
+
+@pytest.mark.slow
+def test_gguf_pipeline_exports_quantized_qwen35_mmproj(
+    tmp_path: pathlib.Path, _seed_prngs: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Local end-to-end check against real HF tensor names. transformers is not
+    # part of the CI `test` dependency group, so this skips in CI; the adapter
+    # logic is unit-tested in tests/export/stages/gguf/test_mmproj.py.
+    transformers = pytest.importorskip("transformers")
+
+    # GIVEN: a tiny Qwen3.5 VLM, whose vision tower has no deepstack mergers,
+    # with its vision-tower and merger linears FF-quantized to 4 bits.
+    config = transformers.Qwen3_5Config(
+        text_config=_TINY_QWEN35_TEXT_CONFIG,
+        vision_config=_TINY_VL_VISION_CONFIG,
+        tie_word_embeddings=False,
+    )
+    model = transformers.Qwen3_5ForConditionalGeneration(config)
+    _quantize_linears(model, "**/visual/**/[cls:ff.nn.QuantizedLinear]")
+    model.eval()
+
+    # WHEN: exporting the mmproj file in F16 with the Qwen3-VL mmproj adapter.
+    with caplog.at_level(logging.WARNING, logger="fastforward.export.stages.gguf"):
+        output = _export_mmproj(model, tmp_path, QWEN3VL_MMPROJ_ADAPTER)
+    reader = gguf.GGUFReader(str(output))
+
+    # THEN: exactly the vision tower and merger are written, under clip.cpp's
+    # names, with the linears in Q4_0 and the float types clip.cpp requires.
+    depth = _TINY_VL_VISION_CONFIG["depth"]
+    tensors = {tensor.name: tensor for tensor in reader.tensors}
+    assert set(tensors) == {
+        "v.patch_embd.weight",
+        "v.patch_embd.weight.1",
+        "v.patch_embd.bias",
+        "v.position_embd.weight",
+        "v.post_ln.weight",
+        "v.post_ln.bias",
+        *(f"mm.{i}.{kind}" for i in (0, 2) for kind in ("weight", "bias")),
+        *(f"v.blk.{i}.{name}" for i in range(depth) for name in _QWEN3VL_VISION_BLOCK_TENSORS),
+    }
+    q4_0, f16, f32 = (
+        gguf.GGMLQuantizationType.Q4_0,
+        gguf.GGMLQuantizationType.F16,
+        gguf.GGMLQuantizationType.F32,
+    )
+    for name, tensor in tensors.items():
+        if name.startswith("v.patch_embd.") and len(tensor.shape) > 1:
+            expected_type = f16
+        elif len(tensor.shape) == 1 or name == "v.position_embd.weight":
+            expected_type = f32
+        else:
+            expected_type = q4_0
+        assert tensor.tensor_type == expected_type, name
+
+    # THEN: the header is a Qwen3-VL clip mmproj file with no deepstack layers
+    # and no vocabulary.
+    fields = reader.fields
+    assert fields["general.architecture"].contents() == "clip"
+    assert fields["clip.projector_type"].contents() == "qwen3vl_merger"
+    assert fields["clip.vision.is_deepstack_layers"].contents() == [False] * depth
+    assert not any(key.startswith("tokenizer.") for key in fields)
+
+    # THEN: the dropped text decoder is not reported as unclaimed (transformers
+    # warns about the missing Gated DeltaNet kernels on its own logger).
+    assert not [
+        r
+        for r in caplog.records
+        if r.levelno >= logging.WARNING and r.name.startswith("fastforward.")
+    ]
