@@ -31,7 +31,8 @@ architecture should construct their own :class:`ArchAdapter` from
   DeltaNet linear-attention layers with gated full-attention layers. Its
   RMSNorms scale by ``1 + w`` (folded into the weights), ``A_log`` is exported
   as ``-exp(A_log)``, the depthwise conv kernels stay F32, and it rotates only
-  part of each head with multimodal RoPE sections.
+  part of each head with multimodal RoPE sections. When value heads outnumber
+  key heads, they are reordered from grouped to tiled order.
 """
 
 from __future__ import annotations
@@ -126,6 +127,42 @@ def _apply_row_permute(
     )
 
 
+def _permute_rows(tensor: ExtractedTensor, row_index: torch.Tensor) -> ExtractedTensor:
+    """Reorder the rows (first dim) of a float or quantized tensor by ``row_index``."""
+    if tensor.kind != "quantized":
+        assert tensor.float_data is not None
+        return replace(tensor, float_data=tensor.float_data[row_index])
+    assert tensor.quant_format is not None
+    return _apply_row_permute(tensor, row_index, tensor.quant_format.block_size)
+
+
+def _permute_column_blocks(tensor: ExtractedTensor, col_index: torch.Tensor) -> ExtractedTensor:
+    """Reorder the columns of a 2-D float or quantized tensor by ``col_index``.
+
+    For a quantized tensor, ``col_index`` must move whole quantization blocks
+    to whole blocks (the caller checks this): the codes are reordered along the
+    columns and the per-block scales and offsets along the block axis, so every
+    code keeps its scale.
+    """
+    if tensor.kind != "quantized":
+        assert tensor.float_data is not None
+        return replace(tensor, float_data=tensor.float_data[:, col_index])
+    assert tensor.int_codes is not None and tensor.scales is not None
+    assert tensor.quant_format is not None
+    block_index = col_index[:: tensor.quant_format.block_size] // tensor.quant_format.block_size
+
+    def permute(data: torch.Tensor, index: torch.Tensor) -> torch.Tensor:
+        return data.reshape(tensor.rows, -1)[:, index].reshape(data.shape)
+
+    offsets = permute(tensor.offsets, block_index) if tensor.offsets is not None else None
+    return replace(
+        tensor,
+        int_codes=permute(tensor.int_codes, col_index),
+        scales=permute(tensor.scales, block_index),
+        offsets=offsets,
+    )
+
+
 def llama_rope_permute(tensor: ExtractedTensor, config: GgufSourceConfig) -> ExtractedTensor:
     """RoPE de-interleave transform for llama.cpp's Llama loader.
 
@@ -144,12 +181,7 @@ def llama_rope_permute(tensor: ExtractedTensor, config: GgufSourceConfig) -> Ext
         row_index = _rope_permute_row_index(tensor.rows, n_head_kv)
     else:
         return tensor
-
-    if tensor.kind != "quantized":
-        assert tensor.float_data is not None
-        return replace(tensor, float_data=tensor.float_data[row_index])
-    assert tensor.quant_format is not None
-    return _apply_row_permute(tensor, row_index, tensor.quant_format.block_size)
+    return _permute_rows(tensor, row_index)
 
 
 def _rope_theta(config: GgufSourceConfig) -> float:
@@ -714,6 +746,11 @@ _QWEN35_SHIFTED_NORM_PATTERN = (
 )
 _QWEN35_A_LOG_PATTERN = _QWEN35_LAYERS + r"\.linear_attn\.A_log"
 _QWEN35_CONV_PATTERN = _QWEN35_LAYERS + r"\.linear_attn\.conv1d\.weight"
+# The Gated DeltaNet tensors with a value-head axis.
+_QWEN35_V_HEAD_PATTERN = (
+    _QWEN35_LAYERS
+    + r"\.linear_attn\.(?:(?:in_proj_(?:qkv|z|a|b)|conv1d|out_proj)\.weight|A_log|dt_bias)"
+)
 # transformers' default when a Qwen3.5 config omits ``mrope_section``.
 _QWEN35_DEFAULT_MROPE_SECTION = (11, 11, 10)
 # The text decoder's model_type, for both the VLM (``qwen3_5``) and the text-only model.
@@ -743,6 +780,78 @@ def _qwen35_ssm_a(tensor: ExtractedTensor, config: GgufSourceConfig) -> Extracte
     """
     del config
     return replace(tensor, float_data=-torch.exp(_float_data(tensor).float()))
+
+
+def _qwen35_v_head_index(config: GgufSourceConfig, head_dim: int) -> torch.Tensor:
+    """Return the index that reorders value heads from grouped to tiled order.
+
+    transformers groups the value heads by the key head they share,
+    ``(n_k_heads, v_per_k)``; llama.cpp's ``qwen35`` graph expects them tiled,
+    ``(v_per_k, n_k_heads)``. Each head spans ``head_dim`` consecutive entries.
+    """
+    n_k_heads = _require_config(config, "linear_num_key_heads", "Qwen3.5")
+    n_v_heads = _require_config(config, "linear_num_value_heads", "Qwen3.5")
+    index = torch.arange(n_v_heads * head_dim).reshape(n_k_heads, n_v_heads // n_k_heads, head_dim)
+    return index.transpose(0, 1).reshape(-1)
+
+
+def _check_v_head_axis(hf_name: str, axis: str, size: int, expected: int) -> None:
+    if size != expected:
+        msg = (
+            f"Cannot reorder the value heads of '{hf_name}': it has {size} {axis}, but the "
+            + f"config implies {expected}"
+        )
+        raise ExportError(msg)
+
+
+def _qwen35_reorder_v_heads(tensor: ExtractedTensor, config: GgufSourceConfig) -> ExtractedTensor:
+    """Reorder the value heads of a Gated DeltaNet tensor into llama.cpp's tiled order.
+
+    Mirrors ``_LinearAttentionVReorderBase`` in llama.cpp's converter: the
+    value-head rows of ``in_proj_qkv`` (its query and key rows stay put),
+    ``in_proj_z``, ``in_proj_a``/``in_proj_b``, ``A_log``, ``dt_bias``, and the
+    conv kernel's value channels are reordered, and so are the input columns of
+    ``out_proj``. A no-op when there are as many key heads as value heads.
+
+    Raises:
+        ExportError: If a tensor's size doesn't match the config, or
+            ``linear_value_head_dim`` isn't a multiple of a quantized
+            ``out_proj``'s block size.
+    """
+    n_k_heads = _require_config(config, "linear_num_key_heads", "Qwen3.5")
+    if n_k_heads == _require_config(config, "linear_num_value_heads", "Qwen3.5"):
+        return tensor
+    head_v_dim = _require_config(config, "linear_value_head_dim", "Qwen3.5")
+    name = tensor.hf_name
+    if name.endswith("out_proj.weight"):
+        index = _qwen35_v_head_index(config, head_v_dim)
+        if tensor.kind == "quantized":
+            assert tensor.cols is not None and tensor.quant_format is not None
+            n_cols, block_size = tensor.cols, tensor.quant_format.block_size
+            if head_v_dim % block_size != 0:
+                msg = (
+                    f"Cannot reorder the value heads of '{name}': linear_value_head_dim "
+                    + f"{head_v_dim} is not a multiple of its quantization block size "
+                    + f"{block_size}"
+                )
+                raise ExportError(msg)
+        else:
+            n_cols = _float_data(tensor).shape[-1]
+        _check_v_head_axis(name, "columns", n_cols, len(index))
+        return _permute_column_blocks(tensor, index)
+
+    if name.endswith(("in_proj_qkv.weight", "conv1d.weight")):
+        # Query and key rows (or channels) come first; only the value part moves.
+        n_qk = 2 * n_k_heads * _require_config(config, "linear_key_head_dim", "Qwen3.5")
+        v_index = _qwen35_v_head_index(config, head_v_dim)
+        index = torch.cat([torch.arange(n_qk), n_qk + v_index])
+    elif name.endswith("in_proj_z.weight"):
+        index = _qwen35_v_head_index(config, head_v_dim)
+    else:  # in_proj_a, in_proj_b, A_log, dt_bias: one entry per value head.
+        index = _qwen35_v_head_index(config, 1)
+    n_rows = tensor.rows if tensor.kind == "quantized" else len(_float_data(tensor))
+    _check_v_head_axis(name, "rows", n_rows, len(index))
+    return _permute_rows(tensor, index)
 
 
 def _pin_qwen35_float_type(gguf_name: str, ndim: int, float_type: str) -> str | None:
@@ -795,11 +904,10 @@ def _validate_qwen35_config(config: GgufSourceConfig) -> None:
         ExportError: If the config's ``model_type`` is set and is not
             ``qwen3_5_text``, ``layer_types`` is missing or doesn't repeat with
             a fixed full-attention interval, the linear-attention layers have
-            no key heads or different key and value head dimensions (llama.cpp
-            reads both as ``ssm.state_size``), or they have fewer key than
-            value heads (llama.cpp needs those reordered, which is not
-            supported), or the multimodal RoPE sections don't cover the
-            rotary dimensions (see :func:`_mrope_sections`).
+            no key or value heads or different key and value head dimensions
+            (llama.cpp reads both as ``ssm.state_size``), their value heads
+            aren't a multiple of the key heads, or the multimodal RoPE sections don't
+            cover the rotary dimensions (see :func:`_mrope_sections`).
     """
     model_type = getattr(config, "model_type", None)
     if model_type is not None and model_type != _QWEN35_MODEL_TYPE:
@@ -812,8 +920,11 @@ def _validate_qwen35_config(config: GgufSourceConfig) -> None:
     _qwen35_full_attention_interval(layer_types, config.num_hidden_layers)
     n_k_heads = _require_config(config, "linear_num_key_heads", "Qwen3.5")
     n_v_heads = _require_config(config, "linear_num_value_heads", "Qwen3.5")
-    if n_k_heads < 1:
-        msg = f"Qwen3.5 GGUF export needs linear-attention key heads, got {n_k_heads}"
+    if n_k_heads < 1 or n_v_heads < 1:
+        msg = (
+            "Qwen3.5 GGUF export needs linear-attention key and value heads, got "
+            + f"{n_k_heads} key and {n_v_heads} value heads"
+        )
         raise ExportError(msg)
     head_k_dim = _require_config(config, "linear_key_head_dim", "Qwen3.5")
     head_v_dim = _require_config(config, "linear_value_head_dim", "Qwen3.5")
@@ -824,11 +935,10 @@ def _validate_qwen35_config(config: GgufSourceConfig) -> None:
             + f"and {head_v_dim}"
         )
         raise ExportError(msg)
-    if n_k_heads != n_v_heads:
+    if n_v_heads % n_k_heads != 0:
         msg = (
-            "Qwen3.5 GGUF export needs as many linear-attention key heads as value "
-            + f"heads, got {n_k_heads} key and {n_v_heads} value heads; reordering the "
-            + "value heads for llama.cpp is not supported yet"
+            "Qwen3.5 GGUF export needs the linear-attention value heads to be a "
+            + f"multiple of the key heads, got {n_k_heads} key and {n_v_heads} value heads"
         )
         raise ExportError(msg)
     _mrope_sections(config, _QWEN35_DEFAULT_MROPE_SECTION)
@@ -1032,6 +1142,7 @@ QWEN35_ADAPTER = ArchAdapter(
         Transform(_QWEN35_SHIFTED_NORM_PATTERN, _shift_norm_weight),
         Transform(_QWEN35_A_LOG_PATTERN, _qwen35_ssm_a),
         Transform(_QWEN35_CONV_PATTERN, _squeeze_short_conv),
+        Transform(_QWEN35_V_HEAD_PATTERN, _qwen35_reorder_v_heads),
         Rename(qwen35_name_map),
     ),
     write_metadata=_write_qwen35_metadata,
@@ -1045,7 +1156,10 @@ QWEN35_ADAPTER = ArchAdapter(
 Works with both ``Qwen3_5ForConditionalGeneration`` (pass the top-level
 ``model.config``) and ``Qwen3_5ForCausalLM``; export the vision tower of the
 former with :data:`~fastforward.export.stages.gguf.QWEN3VL_MMPROJ_ADAPTER`.
-Only checkpoints with as many linear-attention key heads as
-value heads are supported (Qwen3.5-0.8B and 2B). Leave the conv kernels
-(``linear_attn.conv1d``) unquantized: llama.cpp loads them as F32.
+Checkpoints with more linear-attention value heads than key heads (Qwen3.5-4B
+and up) have their value heads reordered for llama.cpp; a quantized
+``out_proj`` then needs ``linear_value_head_dim`` to be a multiple of the
+quantization block size. Leave the conv kernels (``linear_attn.conv1d``)
+unquantized: llama.cpp loads them as F32. Checkpoints whose ``out_proj`` has a
+Hadamard rotation folded in are not supported.
 """

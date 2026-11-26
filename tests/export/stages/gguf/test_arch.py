@@ -1437,11 +1437,12 @@ def test_qwen35_metadata_reads_top_level_partial_rotary_factor() -> None:
         ({"model_type": "qwen3_5_moe_text"}, False, "got 'qwen3_5_moe_text'"),
         ({"model_type": "qwen3_5_moe_text"}, True, "got 'qwen3_5_moe_text'"),
         (
-            {"linear_num_key_heads": 16, "linear_num_value_heads": 32},
+            {"linear_num_key_heads": 16, "linear_num_value_heads": 24},
             False,
-            "16 key and 32 value heads",
+            "16 key and 24 value heads",
         ),
-        ({"linear_num_key_heads": 0, "linear_num_value_heads": 0}, False, "key heads, got 0"),
+        ({"linear_num_key_heads": 0, "linear_num_value_heads": 0}, False, "got 0 key and 0"),
+        ({"linear_num_value_heads": 0}, False, "got 16 key and 0 value heads"),
         ({"linear_value_head_dim": 64}, False, "got 128 and 64"),
         (
             {"layer_types": ["linear_attention", "full_attention", "full_attention"] * 8},
@@ -1483,8 +1484,9 @@ def test_qwen35_metadata_reads_top_level_partial_rotary_factor() -> None:
     ids=[
         "moe",
         "vlm-moe",
-        "fewer-key-heads",
+        "value-heads-not-multiple",
         "no-key-heads",
+        "no-value-heads",
         "unequal-head-dims",
         "non-periodic-layers",
         "no-full-attention",
@@ -1563,3 +1565,205 @@ def test_qwen35_metadata_reads_transformers_config() -> None:
     assert metadata["qwen35.rope.dimension_count"] == 64
     assert metadata["qwen35.rope.dimension_sections"] == [11, 11, 10, 0]
     assert metadata["qwen35.ssm.group_count"] == 2
+
+
+def _upstream_reorder_v_heads(
+    tensor: torch.Tensor, dim: int, n_k_heads: int, v_per_k: int, head_dim: int
+) -> torch.Tensor:
+    """llama.cpp converter's ``_LinearAttentionVReorderBase._reorder_v_heads``."""
+    shape = list(tensor.shape)
+    dim %= len(shape)
+    tensor = tensor.reshape(*shape[:dim], n_k_heads, v_per_k, head_dim, *shape[dim + 1 :])
+    perm = list(range(tensor.ndim))
+    perm[dim], perm[dim + 1] = perm[dim + 1], perm[dim]
+    return tensor.permute(*perm).contiguous().reshape(*shape)
+
+
+# A Qwen3.5-4B-shaped linear-attention block, scaled down: 3 value heads per key head.
+_K_HEADS, _V_HEADS, _K_DIM, _V_DIM, _CONV_K, _HIDDEN = 2, 6, 3, 4, 4, 8
+
+
+def _qwen35_k_lt_v_config(**overrides: Any) -> GgufSourceConfig:
+    # Not validated: export rejects unequal key and value head dims, but the
+    # tensor rules are tested with them so a mixed-up dim shows.
+    fields = {
+        "linear_num_key_heads": _K_HEADS,
+        "linear_num_value_heads": _V_HEADS,
+        "linear_key_head_dim": _K_DIM,
+        "linear_value_head_dim": _V_DIM,
+        **overrides,
+    }
+    return _qwen35_2b_text_config(**fields)
+
+
+def _reorder_upstream(
+    hf_suffix: str,
+    data: torch.Tensor,
+    n_k: int = _K_HEADS,
+    n_v: int = _V_HEADS,
+    k_dim: int = _K_DIM,
+    v_dim: int = _V_DIM,
+) -> torch.Tensor:
+    """What llama.cpp's converter writes for ``data`` (already in GGUF float form)."""
+    v_per_k = n_v // n_k
+    n_qk = 2 * n_k * k_dim
+    if hf_suffix in ("in_proj_qkv.weight", "conv1d.weight"):
+        v = _upstream_reorder_v_heads(data[n_qk:], 0, n_k, v_per_k, v_dim)
+        return torch.cat([data[:n_qk], v])
+    if hf_suffix == "in_proj_z.weight":
+        return _upstream_reorder_v_heads(data, 0, n_k, v_per_k, v_dim)
+    if hf_suffix == "out_proj.weight":
+        return _upstream_reorder_v_heads(data, 1, n_k, v_per_k, v_dim)
+    # in_proj_a/b, A_log, dt_bias: one entry per value head.
+    return _upstream_reorder_v_heads(data.unsqueeze(-1), 0, n_k, v_per_k, 1).squeeze(-1)
+
+
+@pytest.mark.parametrize(
+    ("hf_suffix", "shape"),
+    [
+        ("in_proj_qkv.weight", (2 * _K_HEADS * _K_DIM + _V_HEADS * _V_DIM, _HIDDEN)),
+        ("in_proj_z.weight", (_V_HEADS * _V_DIM, _HIDDEN)),
+        ("in_proj_a.weight", (_V_HEADS, _HIDDEN)),
+        ("in_proj_b.weight", (_V_HEADS, _HIDDEN)),
+        ("out_proj.weight", (_HIDDEN, _V_HEADS * _V_DIM)),
+        ("dt_bias", (_V_HEADS,)),
+        ("A_log", (_V_HEADS,)),
+        ("conv1d.weight", (2 * _K_HEADS * _K_DIM + _V_HEADS * _V_DIM, 1, _CONV_K)),
+    ],
+)
+def test_qwen35_adapter_reorders_v_heads_like_llama_cpp_converter(
+    hf_suffix: str, shape: tuple[int, ...]
+) -> None:
+    # GIVEN: a float Gated DeltaNet tensor of a config with 3 value heads per key head.
+    data = torch.randn(shape)
+    hf_name = f"model.language_model.layers.0.linear_attn.{hf_suffix}"
+
+    # WHEN: running the qwen35 tensor rules.
+    tensor = ExtractedTensor(hf_name=hf_name, kind="float", rows=shape[0], float_data=data)
+    (result,) = apply_tensor_rules([tensor], QWEN35_ADAPTER.tensor_rules, _qwen35_k_lt_v_config())
+
+    # THEN: it matches llama.cpp's converter, which reorders the value heads
+    # after its own A_log and conv-kernel conversions.
+    if hf_suffix == "A_log":
+        data = -torch.exp(data)
+    elif hf_suffix == "conv1d.weight":
+        data = data.squeeze(1)
+    assert result.float_data is not None
+    torch.testing.assert_close(result.float_data, _reorder_upstream(hf_suffix, data))
+
+
+def test_qwen35_adapter_keeps_v_heads_of_equal_k_and_v_heads() -> None:
+    # GIVEN: a z-gate weight of a config with as many key as value heads.
+    data = torch.randn(_K_HEADS * _V_DIM, _HIDDEN)
+    tensor = ExtractedTensor(
+        hf_name="model.layers.0.linear_attn.in_proj_z.weight",
+        kind="float",
+        rows=data.shape[0],
+        float_data=data,
+    )
+    config = _qwen35_k_lt_v_config(linear_num_value_heads=_K_HEADS)
+
+    # WHEN: running the qwen35 tensor rules.
+    (result,) = apply_tensor_rules([tensor], QWEN35_ADAPTER.tensor_rules, config)
+
+    # THEN: nothing is reordered.
+    assert result.float_data is not None
+    torch.testing.assert_close(result.float_data, data)
+
+
+def _dequantize(tensor: ExtractedTensor) -> torch.Tensor:
+    """Dequantize a quantized tensor as ``(codes - offset) * scale`` per block."""
+    assert tensor.int_codes is not None and tensor.scales is not None
+    assert tensor.cols is not None and tensor.quant_format is not None
+    block_size = tensor.quant_format.block_size
+    codes = tensor.int_codes.reshape(tensor.rows, -1, block_size).float()
+    scales = tensor.scales.reshape(tensor.rows, -1, 1)
+    offsets = 0 if tensor.offsets is None else tensor.offsets.reshape(tensor.rows, -1, 1)
+    return ((codes - offsets) * scales).reshape(tensor.rows, tensor.cols)
+
+
+@pytest.mark.parametrize("with_offsets", [False, True], ids=["symmetric", "asymmetric"])
+@pytest.mark.parametrize(
+    ("hf_suffix", "rows", "cols"),
+    [
+        ("in_proj_qkv.weight", 2 * 2 * 32 + 4 * 32, 64),
+        ("in_proj_a.weight", 4, 64),
+        ("out_proj.weight", 8, 4 * 32),
+    ],
+)
+def test_qwen35_adapter_reorders_quantized_v_heads_without_requantizing(
+    hf_suffix: str, rows: int, cols: int, with_offsets: bool
+) -> None:
+    # GIVEN: a quantized Gated DeltaNet weight (block size 32) of a config with
+    # 2 key and 4 value heads of dim 32.
+    hf_name = f"model.language_model.layers.0.linear_attn.{hf_suffix}"
+    tensor = make_quantized_tensor(hf_name, rows, cols)
+    if with_offsets:
+        assert tensor.scales is not None
+        offsets = torch.randint(-8, 8, tensor.scales.shape).float()
+        tensor = replace(tensor, offsets=offsets, quant_format=GGUF_Q4_1)
+    config = _qwen35_k_lt_v_config(
+        linear_num_value_heads=4, linear_key_head_dim=32, linear_value_head_dim=32
+    )
+
+    # WHEN: running the qwen35 tensor rules.
+    (result,) = apply_tensor_rules([tensor], QWEN35_ADAPTER.tensor_rules, config)
+
+    # THEN: it dequantizes to the reordered dequantized weight, exactly: codes
+    # move with their scales and offsets.
+    expected = _reorder_upstream(hf_suffix, _dequantize(tensor), 2, 4, 32, 32)
+    assert torch.equal(_dequantize(result), expected)
+    assert result.int_codes is not None and tensor.int_codes is not None
+    assert result.int_codes.shape == tensor.int_codes.shape
+
+
+def test_qwen35_adapter_rejects_quantized_out_proj_splitting_blocks() -> None:
+    # GIVEN: a quantized out_proj (block size 32) whose value heads span 16 columns.
+    tensor = make_quantized_tensor("model.layers.0.linear_attn.out_proj.weight", 8, 4 * 16)
+    config = _qwen35_k_lt_v_config(linear_num_value_heads=4, linear_value_head_dim=16)
+
+    # WHEN/THEN: reordering its value-head columns raises.
+    with pytest.raises(ExportError, match="16 is not a multiple of its quantization block size 32"):
+        apply_tensor_rules([tensor], QWEN35_ADAPTER.tensor_rules, config)
+
+
+@pytest.mark.parametrize(
+    ("hf_suffix", "shape", "match"),
+    [
+        (
+            "in_proj_z.weight",
+            (_V_HEADS * _V_DIM + 1, _HIDDEN),
+            "25 rows, but the config implies 24",
+        ),
+        ("out_proj.weight", (_HIDDEN, _V_HEADS), "6 columns, but the config implies 24"),
+    ],
+)
+def test_qwen35_adapter_rejects_v_head_tensor_not_matching_config(
+    hf_suffix: str, shape: tuple[int, ...], match: str
+) -> None:
+    # GIVEN: a Gated DeltaNet weight whose size doesn't match the config's value heads.
+    data = torch.zeros(shape)
+    tensor = ExtractedTensor(
+        hf_name=f"model.layers.0.linear_attn.{hf_suffix}",
+        kind="float",
+        rows=shape[0],
+        float_data=data,
+    )
+
+    # WHEN/THEN: reordering its value heads raises.
+    with pytest.raises(ExportError, match=match):
+        apply_tensor_rules([tensor], QWEN35_ADAPTER.tensor_rules, _qwen35_k_lt_v_config())
+
+
+def test_qwen35_metadata_accepts_more_value_than_key_heads() -> None:
+    # GIVEN: a Qwen3.5-4B-like config with 16 key and 32 value heads.
+    config = _qwen35_2b_config(linear_num_key_heads=16, linear_num_value_heads=32)
+
+    # WHEN: writing its metadata.
+    metadata = _qwen35_metadata(config)
+
+    # THEN: llama.cpp reads the key heads as the group count and the value heads
+    # as the time-step rank.
+    assert metadata["qwen35.ssm.group_count"] == 16
+    assert metadata["qwen35.ssm.time_step_rank"] == 32
+    assert metadata["qwen35.ssm.inner_size"] == 32 * 128

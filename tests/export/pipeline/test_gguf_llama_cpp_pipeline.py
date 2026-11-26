@@ -435,7 +435,8 @@ def test_gguf_pipeline_exports_quantized_qwen35_hybrid_model(
     # logic is unit-tested in tests/export/stages/gguf/test_arch.py.
     transformers = pytest.importorskip("transformers")
 
-    # GIVEN: a tiny Qwen3.5 VLM with two linear-attention layers and one
+    # GIVEN: a tiny Qwen3.5 VLM with two linear-attention layers (with more
+    # value than key heads, so the value heads get reordered) and one
     # full-attention layer, whose decoder linears are FF-quantized to 4 bits.
     config = transformers.Qwen3_5Config(
         text_config={
@@ -447,7 +448,7 @@ def test_gguf_pipeline_exports_quantized_qwen35_hybrid_model(
             "num_key_value_heads": 2,
             "head_dim": 32,
             "linear_num_key_heads": 2,
-            "linear_num_value_heads": 2,
+            "linear_num_value_heads": 4,
             "linear_key_head_dim": 32,
             "linear_value_head_dim": 32,
             "linear_conv_kernel_dim": 4,
@@ -518,6 +519,28 @@ def test_gguf_pipeline_exports_quantized_qwen35_hybrid_model(
         else:
             expected_type = gguf.GGMLQuantizationType.Q4_0
         assert tensor.tensor_type == expected_type, name
+
+    # THEN: the value heads are reordered from transformers' grouped order
+    # (key head, value head per key) into llama.cpp's tiled order, both in the
+    # float ssm_a and in the input columns of the quantized ssm_out.
+    def tiled(data: torch.Tensor, dim: int, head_dim: int) -> torch.Tensor:
+        grouped: torch.Tensor = data.unflatten(dim, (2, 2, head_dim))
+        return grouped.transpose(dim, dim + 1).flatten(dim, dim + 2)
+
+    deltanet = model.model.language_model.layers[0].linear_attn
+    with torch.no_grad():
+        ssm_a = -torch.exp(deltanet.A_log.float())
+        out_proj = deltanet.out_proj.weight_quantizer(deltanet.out_proj.weight.float())
+    torch.testing.assert_close(
+        torch.from_numpy(tensors["blk.0.ssm_a"].data.copy()), tiled(ssm_a, 0, 1)
+    )
+    ssm_out = tensors["blk.0.ssm_out.weight"]
+    torch.testing.assert_close(
+        torch.from_numpy(gguf.quants.dequantize(ssm_out.data, ssm_out.tensor_type)),
+        tiled(out_proj.dequantize(), 1, 32),
+        rtol=1e-3,  # GGUF stores the Q4_0 scales as F16.
+        atol=1e-6,
+    )
 
     # THEN: the header is a qwen35 file with the config's layer pattern.
     fields = reader.fields
