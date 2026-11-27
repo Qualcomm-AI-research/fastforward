@@ -3884,6 +3884,30 @@ the adapter's <code>pin_float_type</code>, and <code>context["float_type_overrid
 adapter must then name a <code>tokenizer_model</code>.</p>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;code&gt;fastforward.exceptions.ExportError&lt;/code&gt;" href="../../../../exceptions/#fastforward.exceptions.ExportError">ExportError</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a quantized tensor is one the adapter pins to a float
+type, since the target runtime cannot load it quantized.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
             <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/gguf_export_stages.py#L165" target="_blank" rel="noopener">[source]</a></p>
     </div>
 

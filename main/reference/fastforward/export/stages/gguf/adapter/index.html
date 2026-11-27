@@ -3910,6 +3910,8 @@ tensor, with its GGUF name, its number of dimensions, and the export's default
 <code>float_type</code>. Returns the GGML float type the target runtime requires for
 that tensor (e.g. <code>"F32"</code> for a tensor llama.cpp only loads as F32), or
 <code>None</code> to write it as <code>float_type</code>.</p>
+<p>The write stage also calls it for every quantized tensor, with <code>ndim</code> 2,
+and rejects the export if it pins one: a pinned tensor must stay float.</p>
 
     </div>
 
@@ -4149,7 +4151,7 @@ adapters that take the top-level config of a multimodal checkpoint.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L176" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L179" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4368,7 +4370,7 @@ registry.register(my_k_quant_format)
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L250" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L253" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4397,7 +4399,7 @@ registry.register(my_k_quant_format)
         <p>Return the first registered format (for fallback/default contexts).</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L262" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L265" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4416,7 +4418,7 @@ registry.register(my_k_quant_format)
         <p>Register a format, keyed by <code>(num_bits, symmetric, block_size)</code>.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L253" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L256" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4435,7 +4437,7 @@ registry.register(my_k_quant_format)
         <p>Look up the format matching the given quantizer properties.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L258" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L261" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4612,7 +4614,7 @@ to select a default compute type).</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L129" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L132" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4837,7 +4839,7 @@ the packed block bytes.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L85" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L88" target="_blank" rel="noopener">[source]</a></p>
 
 
 
