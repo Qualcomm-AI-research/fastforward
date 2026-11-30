@@ -8,7 +8,7 @@ with the following exceptions, modifications and additions:
 - Follow the formatter using the provided settings instead of Google's styleguide.
 - Use `@override` to mark overridden methods.
 - Any comment that refers to future work cross-references an issue.
-- Don't use implicit sting concatenation.
+- Don't use implicit string concatenation.
 - Never use `print(...)` in library code. It is allowed in tests.
 - Prefer to define an error message outside of the raise statement:
 
