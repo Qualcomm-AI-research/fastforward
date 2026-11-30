@@ -38,8 +38,6 @@ import base64
 import datetime
 import json
 import os
-import re
-import sys
 import typing
 import urllib.error
 import urllib.request
@@ -276,13 +274,8 @@ class DockerImageQuery:
 
 
 def _from_isoformat(ts: str) -> datetime.datetime:
-    """Parse 8601 timestamp with nanosecond precision (Python 3.10 compatibility helper)."""
-    if sys.version_info < (3, 11):
-        # Truncate fractional seconds to 6 digits and make TZ format compatible.
-        modified = re.sub(r"\.(\d{6})\d+", r".\1", ts).replace("Z", "+00:00")
-    else:
-        modified = ts
-    return datetime.datetime.fromisoformat(modified)
+    """Parse 8601 timestamp with nanosecond precision."""
+    return datetime.datetime.fromisoformat(ts)
 
 
 def _is_list_str(val: typing.Any) -> typing.TypeGuard[list[str]]:

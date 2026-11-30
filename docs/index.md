@@ -125,7 +125,7 @@ with ff.strict_quantization(False):
 
 ## Install
 
-Requires a working PyTorch install (≥ 2.4).
+Requires Python ≥ 3.12 and a working PyTorch install (≥ 2.8).
 
 ```bash
 pip install git+https://github.com/Qualcomm-AI-research/fastforward@main

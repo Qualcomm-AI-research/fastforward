@@ -5,11 +5,10 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "fastforward"
 dynamic = ["version"]
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.12,<3.14"
 dependencies = [
-  "torch>=2.4",
+  "torch>=2.8",
   "gguf",
-  "importlib-metadata",
   "libcst",
   "mypy",
   "onnx",
@@ -141,7 +140,7 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 fix = false
 preview = true
 extend-exclude = ["tests/autoquant/test_data"]

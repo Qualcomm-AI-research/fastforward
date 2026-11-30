@@ -8,8 +8,8 @@
 
   <p>
     <a href="https://qualcomm-ai-research.github.io/fastforward"><img src="https://img.shields.io/badge/docs-latest-6a4cbf" alt="docs"></a>
-    <img src="https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12-blue" alt="python">
-    <img src="https://img.shields.io/badge/PyTorch-%E2%89%A5%202.4-ee4c2c" alt="pytorch">
+    <img src="https://img.shields.io/badge/python-3.12-blue" alt="python">
+    <img src="https://img.shields.io/badge/PyTorch-%E2%89%A5%202.8-ee4c2c" alt="pytorch">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause--Clear-green" alt="license"></a>
   </p>
 </div>
@@ -91,7 +91,7 @@ for the full walkthrough.
 
 ## Install
 
-Requires a working PyTorch install (≥ 2.4).
+Requires Python ≥ 3.12 and a working PyTorch install (≥ 2.8).
 
 ```bash
 pip install git+https://github.com/Qualcomm-AI-research/fastforward@main

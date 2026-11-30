@@ -23,8 +23,6 @@ VERSIONS = [
     {"VER_TORCH": "2.10.0", "VER_CUDA": "12.6", "VER_PYTHON": "3.12"},
     # {"VER_TORCH": "2.9.0", "VER_CUDA": "12.6", "VER_PYTHON": "3.14"},  # currently broken, cf. #451
     {"VER_TORCH": "2.8.0", "VER_CUDA": "12.6", "VER_PYTHON": "3.12"},
-    {"VER_TORCH": "2.6.0", "VER_CUDA": "12.4", "VER_PYTHON": "3.10"},
-    {"VER_TORCH": "2.4.1", "VER_CUDA": "12.1", "VER_PYTHON": "3.10"},
 ]
 
 _FIELD_ALIASES = {
