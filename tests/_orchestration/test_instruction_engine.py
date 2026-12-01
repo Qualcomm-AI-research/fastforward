@@ -1970,15 +1970,14 @@ class _CopyingLocation(Location):
     ],
     ids=["identity", "view", "new", "in-place"],
 )
-@pytest.mark.parametrize("inference", [False, True], ids=["grad", "inference"])
+@pytest.mark.parametrize("grad_enabled", [True, False], ids=["grad", "no_grad"])
 def test_call_keeps_the_stored_input_only_for_an_unchanged_output_that_is_the_input(
-    caller: Callable[[torch.Tensor], torch.Tensor], kept: bool, inference: bool
+    caller: Callable[[torch.Tensor], torch.Tensor], kept: bool, grad_enabled: bool
 ) -> None:
     # GIVEN a stored input, and a call that runs on a copy of it
     input_ref, target = InputRef(uuid.uuid4(), "x"), NodeRef(uuid.uuid4(), "y")
     stored = torch.arange(12.0).reshape(3, 4)
     expected = caller(stored.clone())
-    kept = kept and not inference
     register = ActivationRegister()
     register.store(input_ref, _noop_context, ActivationDataset([stored]))
     output_location = _CopyingLocation()
@@ -1993,7 +1992,7 @@ def test_call_keeps_the_stored_input_only_for_an_unchanged_output_that_is_the_in
     )
 
     # WHEN the call runs
-    with torch.inference_mode(inference):
+    with torch.set_grad_enabled(grad_enabled):
         instruction.execute(register)
 
     # THEN only an unchanged output that is the input keeps the stored input, and is not stored again
@@ -2001,3 +2000,13 @@ def test_call_keeps_the_stored_input_only_for_an_unchanged_output_that_is_the_in
     assert (output is stored) is kept
     assert len(output_location.received) == (0 if kept else 1)
     torch.testing.assert_close(output, expected)
+
+
+def test_run_instructions_rejects_inference_mode() -> None:
+    # GIVEN no instructions and an empty register
+    register = ActivationRegister()
+
+    # WHEN the instructions run under `torch.inference_mode`
+    # THEN the engine raises an error
+    with torch.inference_mode(), pytest.raises(RuntimeError, match="inference_mode"):
+        InstructionEngine.run_instructions([], register)

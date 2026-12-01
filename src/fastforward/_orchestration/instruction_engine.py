@@ -416,14 +416,11 @@ class LoadAttribute(Instruction):
 
 
 def _originals(stored: Any, placed: Any) -> dict[int, tuple[torch.Tensor, int]]:
-    """Map each placed input to its stored input and to its version before the call.
-
-    A placed input without a version counter, as under `torch.inference_mode`, is left out.
-    """
+    """Map each placed input to its stored input and to its version before the call."""
     return {
         id(copy): (source, copy._version)
         for source, copy in zip(pytree.tree_leaves(stored), pytree.tree_leaves(placed))
-        if isinstance(copy, torch.Tensor) and not copy.is_inference()
+        if isinstance(copy, torch.Tensor)
     }
 
 
@@ -1333,7 +1330,16 @@ class InstructionEngine:
 
         Returns:
             Result from RETURN instruction, or None if no RETURN is executed.
+
+        Raises:
+            RuntimeError: If the caller uses `torch.inference_mode`.
         """
+        if torch.is_inference_mode_enabled():
+            msg = (
+                "Orchestration cannot run under `torch.inference_mode`, because it tracks "
+                + "in-place changes of its inputs. Use `torch.no_grad` instead."
+            )
+            raise RuntimeError(msg)
         for instruction in instructions:
             if (result := instruction.execute(register)) is not None:
                 return result

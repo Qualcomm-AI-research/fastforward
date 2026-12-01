@@ -195,7 +195,7 @@ def test_gptq_layerwise_optimize_perplexity() -> None:
     gptq_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    with torch.inference_mode(), ff.strict_quantization(False):
+    with torch.no_grad(), ff.strict_quantization(False):
         gptq_fn = functools.partial(
             ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
         )
@@ -224,7 +224,7 @@ def test_gptq_layerwise_optimize_perplexity() -> None:
     gptq_q_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    with torch.inference_mode(), ff.strict_quantization(False):
+    with torch.no_grad(), ff.strict_quantization(False):
         gptq_fn = functools.partial(
             ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
         )
@@ -333,7 +333,7 @@ def test_qwen3_w4_gptq_autoquant_gs32_perplexity() -> None:
     gptq_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    with torch.inference_mode(), ff.strict_quantization(False):
+    with torch.no_grad(), ff.strict_quantization(False):
         gptq_fn = functools.partial(
             ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
         )
@@ -362,7 +362,7 @@ def test_qwen3_w4_gptq_autoquant_gs32_perplexity() -> None:
     gptq_q_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    with torch.inference_mode(), ff.strict_quantization(False):
+    with torch.no_grad(), ff.strict_quantization(False):
         gptq_fn = functools.partial(
             ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
         )
