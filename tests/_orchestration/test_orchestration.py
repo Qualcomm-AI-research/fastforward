@@ -37,6 +37,7 @@ from typing_extensions import override
 
 from ._models import (
     KwargForward,
+    LogitsOutputModel,
     QuantizedResidualTwoLinear,
     ResidualStack,
     ResidualTwoLinear,
@@ -934,3 +935,26 @@ def test_trace_keeps_quantizers_of_leaves_inside_the_leaves() -> None:
 
 def _dequantize(tensor: torch.Tensor) -> torch.Tensor:
     return tensor.dequantize() if isinstance(tensor, QuantizedTensor) else tensor
+
+
+def test_layerwise_optimize_runs_yaqa_on_a_model_that_returns_its_logits_in_an_object() -> None:
+    # GIVEN a model with quantized linear layers that returns its logits in an object, like a
+    # Hugging Face causal language model
+    torch.manual_seed(0)
+    model = LogitsOutputModel()
+    for name in ("fc1", "fc2"):
+        setattr(model, name, ff.quantize_model(getattr(model, name)))
+    ff.find_quantizers(model, ff.mpath.query("**/[quantizer:parameter/weight]")).initialize(
+        ff.nn.LinearQuantizer, num_bits=3
+    )
+    model.eval()
+    calibration = [torch.randn(2, 3, 4) for _ in range(2)]
+    before = [model.fc1.weight.detach().clone(), model.fc2.weight.detach().clone()]
+
+    # WHEN we optimize with the default flow of YAQA
+    with ff.strict_quantization(False):
+        ff.layerwise_optimize(model, calibration, ff.algorithms.yaqa, sample_args=(calibration[0],))
+
+    # THEN YAQA read the logits from the object and rounded the weight of each layer
+    after = [model.fc1.weight, model.fc2.weight]
+    assert all(not torch.equal(new, old) for new, old in zip(after, before))

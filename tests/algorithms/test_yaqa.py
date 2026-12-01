@@ -1,6 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+import dataclasses
 import importlib
 
 from typing import Any
@@ -17,6 +18,7 @@ from fastforward.algorithms.yaqa import (
     calculate_kronecker_factors,
     combine_kronecker_factors,
     finalize_kronecker_factors,
+    model_logits,
     sampled_nll,
     unit_upper_ldl,
     yaqa,
@@ -555,3 +557,41 @@ def test_sampled_nll_computes_the_loss_in_the_given_dtype(
 
     # THEN the loss has that dtype, or the dtype of the logits
     assert loss.dtype == expected
+
+
+@dataclasses.dataclass
+class _CausalLMOutput:
+    """Holds the logits in `logits`, like the output of a Hugging Face causal language model."""
+
+    logits: torch.Tensor
+
+
+def test_model_logits_returns_a_tensor_output_as_the_logits() -> None:
+    # GIVEN a model output that is a tensor
+    output = torch.randn(2, 3, 5)
+
+    # WHEN we read the logits
+    logits = model_logits(output)
+
+    # THEN the logits are the output
+    assert logits is output
+
+
+def test_model_logits_reads_the_logits_attribute_of_an_output_object() -> None:
+    # GIVEN a model output that holds the logits in an object
+    output = _CausalLMOutput(torch.randn(2, 3, 5))
+
+    # WHEN we read the logits
+    logits = model_logits(output)
+
+    # THEN the logits are the tensor in the object
+    assert logits is output.logits
+
+
+def test_model_logits_rejects_an_output_without_logits() -> None:
+    # GIVEN a model output that is not a tensor and has no logits
+    output = (torch.randn(2, 3, 5),)
+
+    # WHEN/THEN reading the logits raises
+    with pytest.raises(TypeError, match="Cannot read logits from a model output of type 'tuple'"):
+        model_logits(output)

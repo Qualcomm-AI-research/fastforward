@@ -582,6 +582,30 @@ class HiddenStateModel(torch.nn.Module):
         return result
 
 
+@dataclasses.dataclass
+class LogitsOutput:
+    """Typed output that holds the logits, like the output of `LlamaForCausalLM`."""
+
+    logits: torch.Tensor
+
+
+torch.export.register_dataclass(LogitsOutput, serialized_type_name="tests.LogitsOutput")
+
+
+class LogitsOutputModel(torch.nn.Module):
+    """Return the logits of two linear layers in a `LogitsOutput`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fc1 = torch.nn.Linear(4, 8)
+        self.fc2 = torch.nn.Linear(8, 4)
+
+    @override
+    def forward(self, x: torch.Tensor) -> LogitsOutput:
+        """Forward pass: LogitsOutput(fc2(relu(fc1(x))))."""
+        return LogitsOutput(self.fc2(torch.relu(self.fc1(x))))
+
+
 class KeylessState:
     """Typed output registered with `pytree` but without key paths, like `ModelOutput`."""
 
