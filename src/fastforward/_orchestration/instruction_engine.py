@@ -415,6 +415,36 @@ class LoadAttribute(Instruction):
         return iter([self.target])
 
 
+def _originals(stored: Any, placed: Any) -> dict[int, tuple[torch.Tensor, int]]:
+    """Map each placed input to its stored input and to its version before the call.
+
+    A placed input without a version counter, as under `torch.inference_mode`, is left out.
+    """
+    return {
+        id(copy): (source, copy._version)
+        for source, copy in zip(pytree.tree_leaves(stored), pytree.tree_leaves(placed))
+        if isinstance(copy, torch.Tensor) and not copy.is_inference()
+    }
+
+
+def _place_output(
+    output: Any, originals: dict[int, tuple[torch.Tensor, int]], location: Location
+) -> Any:
+    """Place `output` at `location`, but keep the stored input for each unchanged placed input in it.
+
+    A node that returns its input, such as an empty quantizer stub, then does not store that
+    input a second time. A placed input that the node changed in place is stored again.
+    """
+
+    def place(tensor: torch.Tensor) -> Any:
+        match = originals.get(id(tensor))
+        if match is not None and tensor._version == match[1]:
+            return match[0]
+        return location.receive(tensor)
+
+    return pytree.tree_map_only(torch.Tensor, place, output)
+
+
 @dataclasses.dataclass(frozen=True)
 class Call(Instruction):
     """Execute one graph node on batched data from the register.
@@ -455,23 +485,23 @@ class Call(Instruction):
         batches: Iterable[tuple[tuple[Any, ...], dict[str, Any]]] = bundle
         if not bundle:
             batches = [((), {})]
-        for args, kwargs in batches:
-            if self.input_location is not None:
-                args, kwargs = self.input_location.place((args, kwargs))
-            yield args, kwargs
-            del args, kwargs
+        yield from batches
 
     def execute(self, register: ActivationRegister) -> None:  # noqa: D102
         bundle = ActivationBundle.gather(register, self.context, self.args, self.kwargs)
         outputs = []
         module = self.caller if isinstance(self.caller, torch.nn.Module) else None
         with self.context(module):
-            for args, kwargs in self._batches(bundle):
-                output = self._single_batch(args, kwargs)
+            for stored in self._batches(bundle):
+                placed = stored
+                if self.input_location is not None:
+                    placed = self.input_location.place(stored)
+                originals = _originals(stored, placed)
+                output = self._single_batch(*placed)
                 if self.output_location is not None:
-                    output = self.output_location.place(output)
+                    output = _place_output(output, originals, self.output_location)
                 outputs.append(output)
-                del args, kwargs, output
+                del stored, placed, originals, output
         self._store(register, outputs)
 
     def _single_batch(self, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:

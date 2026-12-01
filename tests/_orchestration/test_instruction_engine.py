@@ -1946,3 +1946,58 @@ def test_run_incrementally_repeats_what_precedes_the_marker_and_runs_the_rest_on
 
     # THEN the algorithm ran once, on the total of all the chunks
     assert algorithm_reads == [[21]]
+
+
+@dataclasses.dataclass(frozen=True)
+class _CopyingLocation(Location):
+    """A location that copies each tensor it receives, as a move to another device does."""
+
+    received: list[torch.Tensor] = dataclasses.field(default_factory=list)
+
+    @override
+    def receive(self, tensor: torch.Tensor) -> torch.Tensor:
+        self.received.append(tensor)
+        return tensor.clone()
+
+
+@pytest.mark.parametrize(
+    ("caller", "kept"),
+    [
+        (lambda x: x, True),
+        (lambda x: x[1:], False),
+        (lambda x: x + 1.0, False),
+        (lambda x: x.add_(1.0), False),
+    ],
+    ids=["identity", "view", "new", "in-place"],
+)
+@pytest.mark.parametrize("inference", [False, True], ids=["grad", "inference"])
+def test_call_keeps_the_stored_input_only_for_an_unchanged_output_that_is_the_input(
+    caller: Callable[[torch.Tensor], torch.Tensor], kept: bool, inference: bool
+) -> None:
+    # GIVEN a stored input, and a call that runs on a copy of it
+    input_ref, target = InputRef(uuid.uuid4(), "x"), NodeRef(uuid.uuid4(), "y")
+    stored = torch.arange(12.0).reshape(3, 4)
+    expected = caller(stored.clone())
+    kept = kept and not inference
+    register = ActivationRegister()
+    register.store(input_ref, _noop_context, ActivationDataset([stored]))
+    output_location = _CopyingLocation()
+    instruction = CallFunction(
+        caller=caller,
+        args=[input_ref],
+        kwargs={},
+        target=target,
+        context=_noop_context,
+        input_location=_CopyingLocation(),
+        output_location=output_location,
+    )
+
+    # WHEN the call runs
+    with torch.inference_mode(inference):
+        instruction.execute(register)
+
+    # THEN only an unchanged output that is the input keeps the stored input, and is not stored again
+    (output,) = register.load(target, _noop_context)
+    assert (output is stored) is kept
+    assert len(output_location.received) == (0 if kept else 1)
+    torch.testing.assert_close(output, expected)
