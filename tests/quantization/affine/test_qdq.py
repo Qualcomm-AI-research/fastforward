@@ -356,8 +356,6 @@ def _capturing_backend(graphs: list[str]) -> Callable[..., Any]:
 # Torch 2.8 - 2.13 instantiate autograd.Function classes while dynamo traces them,
 # emitting a DeprecationWarning.
 @pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning")
-# Importing torch._inductor on torch 2.11+ emits the torch.jit.script_method DeprecationWarning.
-@pytest.mark.filterwarnings("ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning")
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize(("data_shape", "tile_size"), SHAPES_AND_TILES)
 @pytest.mark.parametrize("num_bits", [4, 8])
@@ -395,7 +393,6 @@ def test_qdq_compiled_matches_eager_custom_op(
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning")
-@pytest.mark.filterwarnings("ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning")
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize(
     "quantized_dtype",

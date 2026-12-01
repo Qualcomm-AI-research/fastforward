@@ -448,11 +448,6 @@ def test_partially_quantized_attn(
 # ------------------------------------------------------------------------------
 # TORCH.COMPILE TESTS
 
-# Importing torch._inductor on torch 2.11+ emits the torch.jit.script_method DeprecationWarning.
-_IGNORE_SCRIPT_METHOD_DEPRECATION = pytest.mark.filterwarnings(
-    "ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning"
-)
-
 
 def _attention_results(
     attention: Callable[..., torch.Tensor],
@@ -489,7 +484,6 @@ def _attention(
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 @pytest.mark.parametrize("train", [False, True], ids=lambda t: "train" if t else "inference")
 @pytest.mark.parametrize("use_attn_mask", _ATTN_MASK_OPTS, ids=lambda mask: f"attn_mask={mask}")
 @pytest.mark.parametrize("groups", GROUP_ATTN_VALUES, ids=lambda g: f"gqa={g}" if g > 1 else "")
@@ -509,7 +503,6 @@ def test_compiled_attn_matches_eager(groups: int, use_attn_mask: bool | str, tra
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 # Torch 2.8 - 2.13 instantiate autograd.Function classes while dynamo traces them,
 # emitting a DeprecationWarning.
 @pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning")
@@ -552,7 +545,6 @@ def test_compiled_quantized_attn_matches_eager_in_qdq_mode(
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 @pytest.mark.parametrize("train", [False, True], ids=lambda t: "train" if t else "inference")
 @pytest.mark.parametrize("in_compiled_region", [False, True], ids=["outside", "inside"])
 @pytest.mark.parametrize("upcast", [True, None], ids=lambda u: f"upcast={u}")

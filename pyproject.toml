@@ -107,6 +107,7 @@ filterwarnings = [
   "error",
   "ignore:ComplexHalf support is experimental:UserWarning",
   'ignore:.*isinstance.*treespec, LeafSpec.*is deprecated, use .*treespec.*is_leaf.*instead.*:FutureWarning',
+  'ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning',
 ]
 
 [tool.mypy]

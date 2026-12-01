@@ -156,8 +156,6 @@ def test_init_subclass_multiple_inheritance() -> None:
 # Torch 2.8 - 2.13 instantiate autograd.Function classes while dynamo traces them,
 # emitting a DeprecationWarning.
 @pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning")
-# Importing torch._inductor on torch 2.11+ emits the torch.jit.script_method DeprecationWarning.
-@pytest.mark.filterwarnings("ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning")
 def test_yamlable_object_created_in_compiled_region_is_serializable() -> None:
     """Test that objects created in `torch.compile` serialize like eagerly created ones."""
 

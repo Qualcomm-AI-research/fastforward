@@ -24,10 +24,6 @@ def _reset_dynamo() -> Iterator[None]:
 pytestmark = [
     # Torch<=2.13 instantiate autograd.Function classes while dynamo traces them, emitting a DeprecationWarning.
     pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning"),
-    # Importing torch._inductor on torch 2.11+ emits the torch.jit.script_method DeprecationWarning.
-    pytest.mark.filterwarnings(
-        "ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning"
-    ),
 ]
 
 

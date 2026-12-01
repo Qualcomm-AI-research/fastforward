@@ -974,11 +974,6 @@ def _linear_quantizer(granularity: str = "per_tensor") -> fastforward.nn.LinearQ
 # TORCH.COMPILE TESTS
 # ------------------------------------------------------------------------------
 
-# Importing torch._inductor on torch 2.11+ emits the torch.jit.script_method DeprecationWarning.
-_IGNORE_SCRIPT_METHOD_DEPRECATION = pytest.mark.filterwarnings(
-    "ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning"
-)
-
 # Dynamo reads `.grad` of the non-leaf chunk tensors it receives when `compile_chunks` compiles
 # the chunk function in a training forward pass, which warns. Raised as an error, the warning
 # aborts dynamo with its frame hook still installed, breaking the tests that run after.
@@ -1031,7 +1026,6 @@ def _causal_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torc
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 @pytest.mark.parametrize("settings", _COMPILE_SETTINGS)
 @pytest.mark.parametrize("train", [False, True], ids=lambda t: "train" if t else "inference")
 def test_compiled_kernel_matches_eager(settings: dict[str, Any], train: bool) -> None:
@@ -1050,7 +1044,6 @@ def test_compiled_kernel_matches_eager(settings: dict[str, Any], train: bool) ->
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 # Torch 2.8 - 2.13 instantiate autograd.Function classes while dynamo traces them,
 # emitting a DeprecationWarning.
 @pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning")
@@ -1084,7 +1077,6 @@ def test_compiled_quantized_kernel_matches_eager_in_qdq_mode(
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 def test_compiled_kernel_recompiles_when_settings_change() -> None:
     # GIVEN an attention compiled into a single graph, and its eager results for
     #       several kernel settings
@@ -1117,7 +1109,6 @@ def test_compiled_kernel_recompiles_when_settings_change() -> None:
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 def test_context_manager_can_be_entered_in_compiled_region() -> None:
     # GIVEN an attention that selects the memory-efficient kernel itself
     torch._dynamo.reset()
@@ -1139,7 +1130,6 @@ def test_context_manager_can_be_entered_in_compiled_region() -> None:
 
 
 @pytest.mark.slow
-@_IGNORE_SCRIPT_METHOD_DEPRECATION
 # Torch 2.8 - 2.13 instantiate autograd.Function classes while dynamo traces them,
 # emitting a DeprecationWarning.
 @pytest.mark.filterwarnings("ignore:.*should not be instantiated:DeprecationWarning")
