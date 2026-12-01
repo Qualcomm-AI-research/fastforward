@@ -414,10 +414,10 @@ def _write_qwen3vl_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> Non
     writer.add_num_deepstack_layers(n_deepstack_layers)
 
 
-def _require_config(config: GgufSourceConfig, name: str) -> Any:
+def _require_config(config: GgufSourceConfig, name: str, arch: str) -> Any:
     value = getattr(config, name, None)
     if value is None:
-        msg = f"Gemma4 GGUF export requires '{name}' on the model config"
+        msg = f"{arch} GGUF export requires '{name}' on the model config"
         raise ExportError(msg)
     return value
 
@@ -438,11 +438,11 @@ def _write_gemma4_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None
     if getattr(config, "enable_moe_block", False):
         msg = "Gemma4 GGUF export does not support MoE variants (enable_moe_block=True)"
         raise ExportError(msg)
-    layer_types = _require_config(config, "layer_types")
-    rope_parameters = _require_config(config, "rope_parameters")
-    num_kv_shared_layers = _require_config(config, "num_kv_shared_layers")
-    head_dim_full = _require_config(config, "global_head_dim")
-    head_dim_swa = _require_config(config, "head_dim")
+    layer_types = _require_config(config, "layer_types", "Gemma4")
+    rope_parameters = _require_config(config, "rope_parameters", "Gemma4")
+    num_kv_shared_layers = _require_config(config, "num_kv_shared_layers", "Gemma4")
+    head_dim_full = _require_config(config, "global_head_dim", "Gemma4")
+    head_dim_swa = _require_config(config, "head_dim", "Gemma4")
     n_layers = config.num_hidden_layers
     swa_layers = [layer_type == "sliding_attention" for layer_type in layer_types]
 
@@ -486,7 +486,7 @@ def _write_gemma4_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None
     writer.add_value_length(head_dim_full)
     writer.add_key_length_swa(head_dim_swa)
     writer.add_value_length_swa(head_dim_swa)
-    writer.add_sliding_window(_require_config(config, "sliding_window"))
+    writer.add_sliding_window(_require_config(config, "sliding_window", "Gemma4"))
     writer.add_sliding_window_pattern(swa_layers)
     writer.add_shared_kv_layers(num_kv_shared_layers)
     writer.add_embedding_length_per_layer_input(
@@ -509,6 +509,44 @@ def _write_gemma4_metadata(writer: GGUFWriter, config: GgufSourceConfig) -> None
     writer.add_rope_dimension_count_swa(
         int(head_dim_swa * rope_swa.get("partial_rotary_factor", 1.0))
     )
+
+
+def _squeeze_short_conv(tensor: ExtractedTensor, config: GgufSourceConfig) -> ExtractedTensor:
+    """Squeeze a depthwise short-conv kernel ``[C, 1, L]`` to llama.cpp's ``[C, L]``.
+
+    Raises:
+        ExportError: If the kernel is quantized (its length-``L`` rows can't
+            hold a quantization block, and llama.cpp only loads it as F32) or
+            is not a depthwise kernel.
+    """
+    del config
+    # The pipeline's extraction already rejects quantized 3-D weights; this
+    # guards tensors passed to the rule directly.
+    if tensor.kind == "quantized" or tensor.float_data is None:
+        msg = (
+            f"GGUF export needs the short-conv kernel '{tensor.hf_name}' in float; "
+            + "exclude it from quantization"
+        )
+        raise ExportError(msg)
+    data = tensor.float_data
+    if data.ndim != 3 or data.shape[1] != 1:
+        msg = (
+            f"Expected a depthwise short-conv kernel [C, 1, L] for '{tensor.hf_name}', "
+            + f"got shape {list(data.shape)}"
+        )
+        raise ExportError(msg)
+    return replace(tensor, float_data=data.squeeze(1))
+
+
+def _pin_short_conv_float_type(gguf_name: str, ndim: int, float_type: str) -> str | None:
+    """Pin the tensors llama.cpp's short-conv loaders only read as F32.
+
+    Mirrors llama.cpp's converter: 1-D tensors (norms) and the short-conv kernels.
+    """
+    del float_type
+    if ndim <= 1 or gguf_name.endswith(".shortconv.conv.weight"):
+        return "F32"
+    return None
 
 
 # Chat-template markers llama.cpp's chat parser must see in the output, so they

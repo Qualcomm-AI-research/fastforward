@@ -39,6 +39,7 @@ from fastforward.export.stages.gguf import (
     llama_rope_permute,
     text_config_view,
 )
+from fastforward.export.stages.gguf._arch import _pin_short_conv_float_type, _squeeze_short_conv
 from fastforward.export.stages.gguf.rules import apply_tensor_rules
 from gguf import GGUFWriter, RopeScalingType
 from tests.export.stages.gguf.conftest import make_quantized_tensor
@@ -901,3 +902,61 @@ def test_qwen3vl_metadata_rejects_deepstack_layers_not_below_decoder_layers(
     # WHEN / THEN: writing the metadata raises.
     with pytest.raises(ExportError, match="needs more decoder layers than deepstack layers"):
         QWEN3VL_ADAPTER.write_metadata(writer, QWEN3VL_ADAPTER.resolve_config(config))
+
+
+def _depthwise_kernel(hf_name: str = "layers.0.conv.weight") -> ExtractedTensor:
+    kernel = torch.arange(4 * 3, dtype=torch.float32).reshape(4, 1, 3)
+    return ExtractedTensor(hf_name=hf_name, kind="float", rows=4, float_data=kernel)
+
+
+def test_squeeze_short_conv_squeezes_depthwise_kernel() -> None:
+    # GIVEN: a float depthwise Conv1d kernel [C, 1, L].
+    tensor = _depthwise_kernel()
+
+    # WHEN: squeezing it.
+    result = _squeeze_short_conv(tensor, cast(GgufSourceConfig, SimpleNamespace()))
+
+    # THEN: it has llama.cpp's [C, L] layout.
+    assert tensor.float_data is not None and result.float_data is not None
+    torch.testing.assert_close(result.float_data, tensor.float_data.squeeze(1))
+
+
+@pytest.mark.parametrize(
+    ("tensor", "match"),
+    [
+        (make_quantized_tensor("layers.0.conv.weight", 32, 32), "in float"),
+        (
+            ExtractedTensor(
+                hf_name="layers.0.conv.weight",
+                kind="float",
+                rows=4,
+                float_data=torch.zeros(4, 2, 3),
+            ),
+            r"\[C, 1, L\]",
+        ),
+    ],
+    ids=["quantized", "not-depthwise"],
+)
+def test_squeeze_short_conv_rejects_unsupported_kernel(tensor: ExtractedTensor, match: str) -> None:
+    # GIVEN: a conv kernel llama.cpp cannot load.
+    # WHEN/THEN: squeezing it raises.
+    with pytest.raises(ExportError, match=match):
+        _squeeze_short_conv(tensor, cast(GgufSourceConfig, SimpleNamespace()))
+
+
+@pytest.mark.parametrize(
+    ("gguf_name", "ndim", "expected"),
+    [
+        ("blk.0.shortconv.conv.weight", 2, "F32"),
+        ("blk.0.attn_norm.weight", 1, "F32"),
+        ("token_embd_norm.weight", 1, "F32"),
+        ("token_embd.weight", 2, None),
+        ("blk.0.shortconv.in_proj.weight", 2, None),
+    ],
+)
+def test_pin_short_conv_float_type_pins_norms_and_conv_kernels(
+    gguf_name: str, ndim: int, expected: str | None
+) -> None:
+    # GIVEN/WHEN/THEN: norms and short-conv kernels are pinned to F32; the rest
+    # follow the export's float type.
+    assert _pin_short_conv_float_type(gguf_name, ndim, "F16") == expected
