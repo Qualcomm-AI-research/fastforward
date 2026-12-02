@@ -415,28 +415,33 @@ class LoadAttribute(Instruction):
         return iter([self.target])
 
 
-def _originals(stored: Any, placed: Any) -> dict[int, tuple[torch.Tensor, int]]:
-    """Map each placed input to its stored input and to its version before the call."""
+def _originals(stored: Any, placed: Any) -> dict[int, tuple[torch.Tensor, torch.Tensor, int]]:
+    """Map the `id` of each placed input to that input, its stored input, and its version."""
     return {
-        id(copy): (source, copy._version)
+        id(copy): (copy, source, copy._version)
         for source, copy in zip(pytree.tree_leaves(stored), pytree.tree_leaves(placed))
         if isinstance(copy, torch.Tensor)
     }
 
 
 def _place_output(
-    output: Any, originals: dict[int, tuple[torch.Tensor, int]], location: Location
+    output: Any, originals: dict[int, tuple[torch.Tensor, torch.Tensor, int]], location: Location
 ) -> Any:
     """Place `output` at `location`, but keep the stored input for each unchanged placed input in it.
 
     A node that returns its input, such as an empty quantizer stub, then does not store that
     input a second time. A placed input that the node changed in place is stored again.
+
+    Note: like autograd, this does not find a write that skips the version counter, such as a
+    write through `x.numpy()`.
     """
 
     def place(tensor: torch.Tensor) -> Any:
         match = originals.get(id(tensor))
-        if match is not None and tensor._version == match[1]:
-            return match[0]
+        if match is not None:
+            copy, source, version = match
+            if tensor is copy and tensor._version == version:
+                return source
         return location.receive(tensor)
 
     return pytree.tree_map_only(torch.Tensor, place, output)
