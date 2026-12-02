@@ -430,7 +430,8 @@ def _place_output(
     """Place `output` at `location`, but keep the stored input for each unchanged placed input in it.
 
     A node that returns its input, such as an empty quantizer stub, then does not store that
-    input a second time. A placed input that the node changed in place is stored again.
+    input a second time. A placed input that the node changed in place, or whose stored input
+    is not at `location`, is stored again.
 
     Note: like autograd, this does not find a write that skips the version counter, such as a
     write through `x.numpy()`.
@@ -440,7 +441,7 @@ def _place_output(
         match = originals.get(id(tensor))
         if match is not None:
             copy, source, version = match
-            if tensor is copy and tensor._version == version:
+            if tensor is copy and tensor._version == version and location.holds(source):
                 return source
         return location.receive(tensor)
 

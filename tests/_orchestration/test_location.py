@@ -18,6 +18,7 @@ from fastforward._orchestration.location import (
 )
 from fastforward.quantization.random import random_quantized
 from fastforward.quantized_tensor import QuantizedTensor
+from typing_extensions import override
 
 
 class _Tagging(Location):
@@ -25,6 +26,10 @@ class _Tagging(Location):
 
     def receive(self, tensor: torch.Tensor) -> torch.Tensor:  # noqa: D102
         return tensor + 1
+
+    @override
+    def holds(self, tensor: torch.Tensor) -> bool:
+        return False
 
 
 def test_a_device_name_reads_as_that_device() -> None:
@@ -637,3 +642,17 @@ def test_budget_location_keeps_data_on_the_device_and_spills_the_rest_to_pinned_
     # AND the room returns when the data on the accelerator is freed
     del first, second
     assert location.held_bytes == 0
+
+
+def test_a_location_holds_only_a_tensor_that_already_is_there(tmp_path: Path) -> None:
+    # GIVEN a tensor in memory, a tensor on disk, and a budget that spills to memory
+    cpu, disk = DeviceLocation(torch.device("cpu")), DiskLocation(tmp_path)
+    in_memory, on_disk = torch.zeros(4), disk.receive(torch.zeros(4))
+    budget = BudgetLocation(torch.device("cpu"), budget=0, spill=cpu)
+
+    # WHEN we ask each location if it holds them
+    # THEN a location holds a tensor only if the tensor needs no copy to get there
+    assert cpu.holds(in_memory) and not cpu.holds(on_disk)
+    assert disk.holds(on_disk) and not disk.holds(in_memory)
+    assert not DiskLocation(tmp_path / "other").holds(on_disk)
+    assert budget.holds(in_memory) and not budget.holds(on_disk)

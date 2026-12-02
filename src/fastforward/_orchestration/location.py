@@ -20,6 +20,8 @@ from typing import Any, TypeAlias
 import torch
 import torch.utils._pytree as pytree
 
+from typing_extensions import override
+
 from fastforward.quantized_tensor import QuantizedTensor
 
 # A lazy parameter or buffer, such as the scale of a quantizer that is not calibrated yet, has no
@@ -41,6 +43,10 @@ class Location(abc.ABC):
             The value that stands for `tensor` at this location. For a location
             backed by a device this is a tensor on that device.
         """
+
+    @abc.abstractmethod
+    def holds(self, tensor: torch.Tensor) -> bool:
+        """Return whether `tensor` already is at this location, so it needs no copy to get here."""
 
     def place(self, value: Any) -> Any:
         """Bring every tensor in `value` to this location.
@@ -110,6 +116,11 @@ class DeviceLocation(Location):
                 received = received.clone()
         return received
 
+    @override
+    def holds(self, tensor: torch.Tensor) -> bool:
+        data = _data(tensor)
+        return data.device == self.device and data.untyped_storage().filename is None
+
     def _pin(self, tensor: torch.Tensor) -> torch.Tensor:
         return torch.empty_like(tensor, device=self.device, pin_memory=True).copy_(tensor)
 
@@ -144,6 +155,11 @@ class DiskLocation(Location):
             context = tensor.quantization_context.detach_parameters().to("cpu")
             return context.attach(self._store(tensor.raw_data))
         return self._store(tensor)
+
+    @override
+    def holds(self, tensor: torch.Tensor) -> bool:
+        filename = _data(tensor).untyped_storage().filename
+        return filename is not None and pathlib.Path(filename).parent == self.directory
 
     def _store(self, tensor: torch.Tensor) -> torch.Tensor:
         """Copy `tensor` into a file in `directory`, and return a tensor that reads that file.
@@ -215,6 +231,10 @@ class BudgetLocation(Location):
         received = self._resident.receive(tensor)
         self._hold(_data(received).untyped_storage())
         return received
+
+    @override
+    def holds(self, tensor: torch.Tensor) -> bool:
+        return _data(tensor).untyped_storage() in self._held or self.spill.holds(tensor)
 
     def _hold(self, storage: torch.UntypedStorage) -> None:
         """Count `storage` against the budget until the storage is freed."""

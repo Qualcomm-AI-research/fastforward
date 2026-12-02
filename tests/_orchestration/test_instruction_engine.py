@@ -84,6 +84,10 @@ class _RecordingLocation(Location):
         self.events.append(self.name)
         return tensor.clone()
 
+    @override
+    def holds(self, tensor: torch.Tensor) -> bool:
+        return False
+
 
 def test_merge_zips_datasets_together() -> None:
     """Test that merge correctly zips multiple datasets element-wise."""
@@ -1953,11 +1957,16 @@ class _CopyingLocation(Location):
     """A location that copies each tensor it receives, as a move to another device does."""
 
     received: list[torch.Tensor] = dataclasses.field(default_factory=list)
+    holding: bool = True
 
     @override
     def receive(self, tensor: torch.Tensor) -> torch.Tensor:
         self.received.append(tensor)
         return tensor.clone()
+
+    @override
+    def holds(self, tensor: torch.Tensor) -> bool:
+        return self.holding
 
 
 @pytest.mark.parametrize(
@@ -2010,3 +2019,31 @@ def test_run_instructions_rejects_inference_mode() -> None:
     # THEN the engine raises an error
     with torch.inference_mode(), pytest.raises(RuntimeError, match="inference_mode"):
         InstructionEngine.run_instructions([], register)
+
+
+def test_call_stores_an_unchanged_output_again_if_its_stored_input_is_elsewhere() -> None:
+    # GIVEN a call that returns its input, and an output location that does not hold the stored input
+    input_ref, target = InputRef(uuid.uuid4(), "x"), NodeRef(uuid.uuid4(), "y")
+    stored = torch.arange(12.0).reshape(3, 4)
+    register = ActivationRegister()
+    register.store(input_ref, _noop_context, ActivationDataset([stored]))
+    output_location = _CopyingLocation(holding=False)
+    instruction = CallFunction(
+        caller=lambda x: x,
+        args=[input_ref],
+        kwargs={},
+        target=target,
+        context=_noop_context,
+        input_location=_CopyingLocation(),
+        output_location=output_location,
+    )
+
+    # WHEN the call runs
+    instruction.execute(register)
+
+    # THEN the output goes to the output location, from the placed input
+    (output,) = register.load(target, _noop_context)
+    assert output is not stored
+    assert len(output_location.received) == 1
+    assert output_location.received[0] is not stored
+    torch.testing.assert_close(output, stored)
