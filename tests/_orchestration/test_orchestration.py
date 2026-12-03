@@ -23,10 +23,10 @@ from fastforward._orchestration.data_flow import (
     ModelOutputs,
     OutputActivations,
 )
-from fastforward._orchestration.graph_module import Region, Span
+from fastforward._orchestration.graph_module import Span
 from fastforward._orchestration.instruction_engine import ActivationBundle
 from fastforward._orchestration.location import BudgetLocation, DiskLocation, LocationLike
-from fastforward._orchestration.registry import AlgorithmSpec, normalize
+from fastforward._orchestration.registry import AlgorithmSpec
 from fastforward._orchestration.trace import _MIN_TORCH_VERSION, trace
 from fastforward.nn import QuantizerStub
 from fastforward.orchestration import Offload, _batched
@@ -87,7 +87,7 @@ def test_layerwise_optimize_targets_only_selected_module(two_linear: TwoLinear) 
     # GIVEN a spec that targets only fc1
     spec = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.1),
-        selector=normalize([model.fc1]),
+        target=[model.fc1],
         flows=make_flows(),
     )
 
@@ -109,7 +109,7 @@ def test_layerwise_optimize_with_prebuilt_graph_skips_tracing(two_linear: TwoLin
     # GIVEN a spec targeting fc1
     spec = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.1),
-        selector=normalize([model.fc1]),
+        target=[model.fc1],
         flows=make_flows(),
     )
 
@@ -124,7 +124,7 @@ def test_layerwise_optimize_without_sample_or_graph_raises(two_linear: TwoLinear
     # GIVEN a model and calibration data, but no example input and no graph
     model = two_linear.eval()
     calibration = [torch.randn(2, 8) for _ in range(2)]
-    spec = AlgorithmSpec(fn=sgd_step, selector=normalize([model.fc1]), flows=make_flows())
+    spec = AlgorithmSpec(fn=sgd_step, target=[model.fc1], flows=make_flows())
 
     # WHEN we omit both, there is nothing to trace with
     # THEN a TypeError is raised instead of a guess at the example input
@@ -137,7 +137,7 @@ def test_layerwise_optimize_with_graph_and_sample_raises(two_linear: TwoLinear) 
     model = two_linear.eval()
     calibration = [torch.randn(2, 8) for _ in range(2)]
     graph = trace(model, calibration[0])
-    spec = AlgorithmSpec(fn=sgd_step, selector=normalize([model.fc1]), flows=make_flows())
+    spec = AlgorithmSpec(fn=sgd_step, target=[model.fc1], flows=make_flows())
 
     # WHEN we also pass an example input, which the given graph would never use
     # THEN a TypeError is raised
@@ -154,7 +154,7 @@ def test_layerwise_optimize_traces_with_both_sample_args_and_kwargs() -> None:
 
     spec = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.1),
-        selector=normalize([model.fc]),
+        target=[model.fc],
         flows=make_flows(),
     )
 
@@ -182,7 +182,7 @@ def test_layerwise_optimize_with_offloading_runs_execution_context(two_linear: T
     # GIVEN a spec targeting fc1
     spec = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.1),
-        selector=normalize([model.fc1]),
+        target=[model.fc1],
         flows=make_flows(),
     )
 
@@ -223,7 +223,7 @@ def test_file_backed_activations_match_memory_backed_results(
     disk_location = _CountingDiskLocation(tmp_path)
 
     def run(model: TwoLinear, activation_location: LocationLike) -> None:
-        spec = AlgorithmSpec(fn=sgd_step, selector=normalize([model.fc2]), flows=make_flows())
+        spec = AlgorithmSpec(fn=sgd_step, target=[model.fc2], flows=make_flows())
         ff.layerwise_optimize(
             model,
             calibration_data,
@@ -260,7 +260,7 @@ def test_budgeted_activations_match_memory_backed_results(
     budget_location = BudgetLocation(cpu, budget=2 * 2 * 8 * 4, spill=disk_location)
 
     def run(model: TwoLinear, activation_location: LocationLike) -> None:
-        spec = AlgorithmSpec(fn=sgd_step, selector=normalize([model.fc2]), flows=make_flows())
+        spec = AlgorithmSpec(fn=sgd_step, target=[model.fc2], flows=make_flows())
         ff.layerwise_optimize(
             model,
             calibration_data,
@@ -310,7 +310,7 @@ def test_offloading_can_rest_weights_in_files(two_linear: TwoLinear, tmp_path: P
     cpu = torch.device("cpu")
 
     def run(model: TwoLinear, weight_location: LocationLike) -> None:
-        spec = AlgorithmSpec(fn=sgd_step, selector=normalize([model.fc1]), flows=make_flows())
+        spec = AlgorithmSpec(fn=sgd_step, target=[model.fc1], flows=make_flows())
         ff.layerwise_optimize(
             model,
             calibration_data,
@@ -342,7 +342,7 @@ def test_layerwise_optimize_calls_algorithm_once_per_target(two_linear: TwoLinea
         seen.append(module)
 
     # GIVEN a spec targeting both Linear layers
-    spec = AlgorithmSpec(fn=spy, selector=normalize([model.fc1, model.fc2]), flows=make_flows())
+    spec = AlgorithmSpec(fn=spy, target=[model.fc1, model.fc2], flows=make_flows())
 
     # WHEN we optimize
     ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
@@ -382,7 +382,7 @@ def test_layerwise_optimize_with_explicit_spec(two_linear: TwoLinear) -> None:
 
     spec = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.1),
-        selector=normalize([model.fc1]),
+        target=[model.fc1],
         flows=make_flows(),
     )
 
@@ -403,12 +403,12 @@ def test_layerwise_optimize_with_multiple_specs(two_linear: TwoLinear) -> None:
 
     spec_fc1 = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.1),
-        selector=normalize([model.fc1]),
+        target=[model.fc1],
         flows=make_flows(),
     )
     spec_fc2 = AlgorithmSpec(
         fn=functools.partial(sgd_step, lr=0.05),
-        selector=normalize([model.fc2]),
+        target=[model.fc2],
         flows=make_flows(),
     )
 
@@ -435,10 +435,8 @@ def test_layerwise_optimize_runs_the_specs_on_one_layer_in_list_order(
     model = two_linear.eval()
     reference = copy.deepcopy(model)
     calibration = [torch.randn(2, 8) for _ in range(3)]
-    double = AlgorithmSpec(fn=_double_weight, selector=normalize([model.fc1]), flows=[])
-    step = AlgorithmSpec(
-        fn=sgd_step, selector=normalize([model.fc1]), flows=[InputActivations("original")]
-    )
+    double = AlgorithmSpec(fn=_double_weight, target=[model.fc1], flows=[])
+    step = AlgorithmSpec(fn=sgd_step, target=[model.fc1], flows=[InputActivations("original")])
     specs = [double, step] if data_free_first else [step, double]
 
     # WHEN we optimize
@@ -461,7 +459,7 @@ def test_layerwise_optimize_runs_specs_that_read_no_data_on_one_layer(
     model = two_linear.eval()
     initial = model.fc1.weight.detach().clone()
     calibration = [torch.randn(2, 8) for _ in range(2)]
-    spec = AlgorithmSpec(fn=_double_weight, selector=normalize([model.fc1]), flows=[])
+    spec = AlgorithmSpec(fn=_double_weight, target=[model.fc1], flows=[])
 
     # WHEN we optimize
     ff.layerwise_optimize(model, calibration, [spec, spec], sample_args=(calibration[0],))
@@ -492,8 +490,7 @@ def test_layerwise_optimize_gives_each_spec_on_one_layer_the_result_of_its_flowo
 
     op = FlowOp(_total, combine=operator.add, activations=OutputActivations("original"))
     specs = [
-        AlgorithmSpec(fn=fn, selector=normalize([model.fc1]), flows=[op])
-        for fn in (record_then_double, record)
+        AlgorithmSpec(fn=fn, target=[model.fc1], flows=[op]) for fn in (record_then_double, record)
     ]
 
     # WHEN the model is optimized
@@ -539,7 +536,7 @@ def test_layerwise_optimize_gives_each_spec_on_one_layer_the_original_gradient(
         _double_weight(module)
 
     gradient = Gradient(_squared_outputs, outputs=ModelOutputs("original"))
-    spec = AlgorithmSpec(fn=record_then_double, selector=normalize([model.fc1]), flows=[gradient])
+    spec = AlgorithmSpec(fn=record_then_double, target=[model.fc1], flows=[gradient])
 
     # WHEN we optimize
     ff.layerwise_optimize(model, calibration, [spec, spec], sample_args=(calibration[0],))
@@ -558,18 +555,14 @@ def test_layerwise_optimize_runs_specs_on_an_equal_span_on_one_subgraph(
     calibration = [torch.randn(2, 8) for _ in range(2)]
     seen: list[tuple[str, nn.Module]] = []
 
-    class _SpanSelector(registry.Selector):
-        def resolve(self, model: nn.Module) -> list[Region]:
-            return [Span(start=model.fc1, end=model.act)]  # type: ignore[arg-type]
+    span = Span(start=model.fc1, end=model.act)
 
     def record(name: str, module: nn.Module, bundle: ActivationBundle) -> None:
         del bundle
         seen.append((name, module))
 
     specs = [
-        AlgorithmSpec(
-            fn=functools.partial(record, name), selector=_SpanSelector(), flows=make_flows()
-        )
+        AlgorithmSpec(fn=functools.partial(record, name), target=span, flows=make_flows())
         for name in ("first", "second")
     ]
 
@@ -588,12 +581,9 @@ def test_layerwise_optimize_rejects_specs_that_share_part_of_a_region(
     model = two_linear.eval()
     calibration = [torch.randn(2, 8) for _ in range(2)]
 
-    class _SpanSelector(registry.Selector):
-        def resolve(self, model: nn.Module) -> list[Region]:
-            return [Span(start=model.fc1, end=model.act)]  # type: ignore[arg-type]
-
-    span = AlgorithmSpec(fn=sgd_step, selector=_SpanSelector(), flows=make_flows())
-    fc1 = AlgorithmSpec(fn=sgd_step, selector=normalize([model.fc1]), flows=make_flows())
+    region = Span(start=model.fc1, end=model.act)
+    span = AlgorithmSpec(fn=sgd_step, target=region, flows=make_flows())
+    fc1 = AlgorithmSpec(fn=sgd_step, target=[model.fc1], flows=make_flows())
 
     # WHEN we optimize
     # THEN it is refused, because the order of the two specs on fc1 is not clear
@@ -608,13 +598,9 @@ def test_layerwise_optimize_with_span_region(two_linear: TwoLinear) -> None:
     initial_w1 = model.fc1.weight.data.clone()
     initial_w2 = model.fc2.weight.data.clone()
 
-    class _SpanSelector(registry.Selector):
-        def resolve(self, model: nn.Module) -> list[Region]:
-            return [Span(start=model.fc1, end=model.act)]  # type: ignore[arg-type]
+    span = Span(start=model.fc1, end=model.act)
 
-    spec = AlgorithmSpec(
-        fn=functools.partial(sgd_step, lr=0.1), selector=_SpanSelector(), flows=make_flows()
-    )
+    spec = AlgorithmSpec(fn=functools.partial(sgd_step, lr=0.1), target=span, flows=make_flows())
 
     # WHEN we optimize with a Span region
     ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
@@ -631,13 +617,9 @@ def test_layerwise_optimize_entire_graph_span(two_linear: TwoLinear) -> None:
     initial_w1 = model.fc1.weight.data.clone()
     initial_w2 = model.fc2.weight.data.clone()
 
-    class _FullSpanSelector(registry.Selector):
-        def resolve(self, model: nn.Module) -> list[Region]:
-            return [Span(start=model.fc1, end=model.fc2)]  # type: ignore[arg-type]
+    span = Span(start=model.fc1, end=model.fc2)
 
-    spec = AlgorithmSpec(
-        fn=functools.partial(sgd_step, lr=0.1), selector=_FullSpanSelector(), flows=make_flows()
-    )
+    spec = AlgorithmSpec(fn=functools.partial(sgd_step, lr=0.1), target=span, flows=make_flows())
 
     # WHEN we optimize spanning the whole graph
     ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
@@ -657,7 +639,7 @@ def test_layerwise_optimize_fn_receives_correct_params_and_batches(two_linear: T
         received["param_ids"] = {id(p) for p in module.parameters()}
         received["batches"] = list(bundle)
 
-    spec = AlgorithmSpec(fn=spy, selector=normalize([model.fc1]), flows=make_flows())
+    spec = AlgorithmSpec(fn=spy, target=[model.fc1], flows=make_flows())
 
     # WHEN we optimize
     ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
@@ -689,7 +671,7 @@ def test_layerwise_optimize_gives_the_algorithm_the_result_of_a_flowop(
 
     spec = AlgorithmSpec(
         fn=record,
-        selector=normalize([model.fc1, model.fc2]),
+        target=[model.fc1, model.fc2],
         flows=[FlowOp(_total, combine=operator.add, activations=InputActivations("original"))],
     )
     cpu = torch.device("cpu")
@@ -724,7 +706,7 @@ def test_layerwise_optimize_binds_dict_items_to_the_inputs(chunk_size: int | Non
 
     spec = AlgorithmSpec(
         fn=record,
-        selector=normalize([model.fc]),
+        target=[model.fc],
         flows=[FlowOp(_total, combine=operator.add, activations=InputActivations("original"))],
     )
 
@@ -757,7 +739,7 @@ def test_layerwise_optimize_rejects_chunking_one_tensor(two_linear: TwoLinear) -
     data = torch.randn(4, 8)
     spec = AlgorithmSpec(
         fn=lambda module, total: None,
-        selector=normalize([model.fc1]),
+        target=[model.fc1],
         flows=[FlowOp(_total, combine=operator.add, activations=InputActivations("original"))],
     )
 
@@ -786,7 +768,7 @@ def test_layerwise_optimize_with_checkpointed_layers_reads_the_same_gradients() 
             reads[module] = [args[0] for args, _ in gradients]
 
         objective = Gradient(_sum_of_squares, outputs=ModelOutputs("original"))
-        spec = AlgorithmSpec(fn=record, selector=normalize(regions), flows=[objective])
+        spec = AlgorithmSpec(fn=record, target=regions, flows=[objective])
         ff.layerwise_optimize(
             model, calibration, spec, sample_args=(calibration[0],), config=config
         )
@@ -814,7 +796,7 @@ def test_layerwise_optimize_ignores_checkpointed_layers_that_enclose_no_target()
 
     objective = Gradient(_sum_of_squares, outputs=ModelOutputs("original"))
     target = model.get_submodule("layers.0.mlp.up")
-    spec = AlgorithmSpec(fn=record, selector=normalize([target]), flows=[objective])
+    spec = AlgorithmSpec(fn=record, target=[target], flows=[objective])
 
     # WHEN we checkpoint every layer
     ff.layerwise_optimize(
@@ -857,7 +839,7 @@ def _fc2_inputs(
     def record(_module: nn.Module, bundle: ActivationBundle) -> None:
         seen.extend(args[0] for args, _ in bundle)
 
-    spec = AlgorithmSpec(record, normalize([model.fc2]), [InputActivations(flow)])
+    spec = AlgorithmSpec(record, [model.fc2], [InputActivations(flow)])
     with torch.no_grad(), ff.strict_quantization(False):
         ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
     return seen

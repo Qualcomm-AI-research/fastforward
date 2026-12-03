@@ -20,7 +20,7 @@ import torch
 
 from fastforward._orchestration.data_flow import FlowOp, InputActivations
 from fastforward._orchestration.instruction_engine import Offload
-from fastforward._orchestration.registry import AlgorithmSpec, MPathSelector
+from fastforward._orchestration.registry import AlgorithmSpec
 from fastforward.algorithms.hessian_calculation import calculate_hessian
 
 logging.basicConfig(
@@ -230,7 +230,7 @@ def test_gptq_layerwise_optimize_perplexity() -> None:
         )
         spec = AlgorithmSpec(
             fn=gptq_fn,
-            selector=MPathSelector(query=gptq_q_targets),
+            target=gptq_q_targets,
             flows=[FlowOp(calculate_hessian, activations=InputActivations("quantized"))],
         )
         ff.layerwise_optimize(
@@ -368,7 +368,7 @@ def test_qwen3_w4_gptq_autoquant_gs32_perplexity() -> None:
         )
         spec = AlgorithmSpec(
             fn=gptq_fn,
-            selector=MPathSelector(query=gptq_q_targets),
+            target=gptq_q_targets,
             flows=[FlowOp(calculate_hessian, activations=InputActivations("quantized"))],
         )
         ff.layerwise_optimize(

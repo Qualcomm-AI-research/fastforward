@@ -28,7 +28,7 @@ import torch
 
 from fastforward._orchestration.data_flow import InputActivations
 from fastforward._orchestration.instruction_engine import Offload
-from fastforward._orchestration.registry import AlgorithmSpec, MPathSelector
+from fastforward._orchestration.registry import AlgorithmSpec
 from fastforward._orchestration.trace import _MIN_TORCH_VERSION, trace
 from packaging.version import Version
 
@@ -348,7 +348,7 @@ def test_adaround_layerwise_optimize_perplexity() -> None:
     with torch.no_grad(), ff.strict_quantization(False):
         spec = AlgorithmSpec(
             fn=adaround_fn,
-            selector=MPathSelector(query=ff.mpath.query(_TARGETS)),
+            target=ff.mpath.query(_TARGETS),
             flows=[InputActivations("original"), InputActivations("original")],
         )
         ff.layerwise_optimize(
@@ -367,7 +367,7 @@ def test_adaround_layerwise_optimize_perplexity() -> None:
     with torch.no_grad(), ff.strict_quantization(False):
         spec = AlgorithmSpec(
             fn=adaround_fn,
-            selector=MPathSelector(query=ff.mpath.query(_TARGETS)),
+            target=ff.mpath.query(_TARGETS),
             flows=[InputActivations("quantized"), InputActivations("quantized")],
         )
         ff.layerwise_optimize(

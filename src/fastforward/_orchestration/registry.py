@@ -7,13 +7,12 @@ We provide some default mappings at the end of this file.
 
 from __future__ import annotations
 
-import abc
 import contextlib
 import dataclasses
 import functools
 
 from collections.abc import Callable, Generator, Sequence
-from typing import Any, Iterable, Iterator, Mapping, TypeAlias, cast
+from typing import Any, Iterator, Mapping, TypeAlias
 
 import torch
 
@@ -27,7 +26,8 @@ from fastforward._orchestration.data_flow import (
     InputActivations,
     ModelOutputs,
 )
-from fastforward._orchestration.graph_module import Region, SubgraphSpec
+from fastforward._orchestration.graph_module import SubgraphSpec
+from fastforward._orchestration.targets import NoTargetsFound, TargetType, normalize
 from fastforward.algorithms.adaround import adaround
 from fastforward.algorithms.adascale import adascale, adascale_hessian
 from fastforward.algorithms.gptq import gptq
@@ -61,143 +61,25 @@ def _algorithm_name(algorithm: Algorithm) -> str:
     return getattr(_algorithm_key(algorithm), "__name__", repr(algorithm))
 
 
-TargetType: TypeAlias = (
-    type[torch.nn.Module]
-    | torch.nn.Module
-    | mpath.selector.BaseSelector
-    | Iterable["type[torch.nn.Module] | torch.nn.Module | mpath.selector.BaseSelector | Selector"]
-)
-
-
-class Selector(abc.ABC):
-    """Abstract base class for target selectors.
-
-    Subclass this and implement :meth:`resolve` to create a custom selector.
-    """
-
-    @abc.abstractmethod
-    def resolve(self, model: torch.nn.Module) -> list[Region]:
-        """Return the regions in *model* that this selector targets."""
-        ...
-
-
-@dataclasses.dataclass(frozen=True)
-class ModuleTypeSelector(Selector):
-    """Selects all modules in a model that are instances of the given types."""
-
-    types: tuple[type[torch.nn.Module], ...]
-
-    def resolve(self, model: torch.nn.Module) -> list[Region]:  # noqa: D102
-        return [m for m in model.modules() if isinstance(m, self.types)]
-
-
-@dataclasses.dataclass(frozen=True)
-class ModuleInstanceSelector(Selector):
-    """Selects an explicit set of module instances, bypassing any search.
-
-    This selector requries **all** modules to be present on the model.
-    """
-
-    modules: frozenset[torch.nn.Module]
-
-    def resolve(self, model: torch.nn.Module) -> list[Region]:  # noqa: D102
-        if not self.modules <= (model_modules := set(model.modules())):
-            missing = self.modules - model_modules
-            msg = f"Modules {[type(m).__name__ for m in missing]} not found on model {type(model).__name__}."
-            raise ValueError(msg)
-
-        return list(self.modules)
-
-
-@dataclasses.dataclass(frozen=True)
-class MPathSelector(Selector):
-    """Selects modules in a model by a (pre-parsed) mpath query."""
-
-    query: mpath.selector.BaseSelector
-
-    def resolve(self, model: torch.nn.Module) -> list[Region]:  # noqa: D102
-        return list(mpath.search(self.query, model).modules())
-
-
-@dataclasses.dataclass(frozen=True)
-class CompositeSelector(Selector):
-    """Unions the results of multiple selectors, preserving order and deduplicating."""
-
-    selectors: tuple[Selector, ...]
-
-    def resolve(self, model: torch.nn.Module) -> list[Region]:  # noqa: D102
-        seen: set[int] = set()
-        result: list[Region] = []
-        for selector in self.selectors:
-            for m in selector.resolve(model):
-                if id(m) not in seen:
-                    seen.add(id(m))
-                    result.append(m)
-        return result
-
-
-def normalize(target: TargetType | Selector) -> Selector:
-    """Normalize / check possible target types to a standard object.
-
-    Targets as provided by users can be a variety of inputs. We expect:
-    - (sequence of) Module types : I want to target all torch.nn.Linear layers.
-    - (sequence of) instantiated modules : I want to target these specific layers.
-    - A parsed mpath query : I want to target the modules this query matches.
-
-    Args:
-        target: A user provided target that should be normalized.
-
-    Returns:
-         A selector that can resolve the target against a model.
-    """
-    match target:
-        case Selector():
-            return target
-        case type() if issubclass(target, torch.nn.Module):
-            return ModuleTypeSelector(types=(target,))
-        case mpath.selector.BaseSelector():
-            return MPathSelector(query=target)
-        case torch.nn.Module():
-            return ModuleInstanceSelector(modules=frozenset([target]))
-        case target if isinstance(target, Iterable) and not isinstance(target, str):  # type: ignore[redundant-expr, unreachable]
-            if not (items := list(target)):
-                raise TypeError("Empty target sequence")
-
-            if all(isinstance(t, type) and issubclass(t, torch.nn.Module) for t in items):
-                return ModuleTypeSelector(types=tuple(cast(list[type[torch.nn.Module]], items)))
-
-            return CompositeSelector(selectors=tuple(normalize(item) for item in items))
-        case type():
-            msg = f"Expected a torch.nn.Module subclass, got {target!r}."  # type: ignore[unreachable]
-            raise TypeError(msg)
-        case _:
-            msg = f"Invalid target: expected a Module type, Module instance, parsed mpath query, or sequence thereof; got {target!r}."  # type: ignore[unreachable]
-            raise TypeError(msg)
-
-
-class NoTargetsFound(Exception):
-    """Raised when no selector is registered for the given algorithm."""
-
-
 @dataclasses.dataclass(frozen=True)
 class AlgorithmSpec:
     """The configuration registered for an algorithm.
 
     Args:
         fn: The algorithm to run on the resolved regions.
-        selector: The (normalized) selector resolving which modules to target.
+        target: The regions to target, see `targets.normalize`.
         flows: The data-flow requirements the algorithm needs at each region.
     """
 
     fn: Algorithm
-    selector: Selector
+    target: TargetType
     flows: Sequence[FlowInput]
 
 
 class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
     """A mapping of algorithms to their registered configuration.
 
-    Targets are validated and normalized into a selector upon registration.
+    Targets are validated and normalized upon registration.
     Each algorithm has a single spec; re-registering overwrites the previous
     one if it existed.
     """
@@ -215,22 +97,22 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
         return len(self._specs)
 
     def register(
-        self, algorithm: Algorithm, target: TargetType | Selector, flows: Sequence[FlowInput]
+        self, algorithm: Algorithm, target: TargetType, flows: Sequence[FlowInput]
     ) -> None:
         """Register an algorithm with its target and data-flow requirements.
 
-        Accepts a target specification (see `TargetType`) or a Selector, validates it
-        and stores it as a `Selector`, which can be used at resolve time.
+        Accepts a target specification (see `TargetType`), validates it and stores it
+        normalized, so that it can be used at resolve time.
 
         If the algorithm was previously registered, the existing spec is **overwritten**.
 
         Args:
             algorithm: The algorithm to register.
-            target: A target specification or Selector indicating which modules to match.
+            target: A target specification indicating which regions to match.
             flows: The data-flow requirements the algorithm needs at each region.
         """
         self._specs[_algorithm_key(algorithm)] = AlgorithmSpec(
-            fn=algorithm, selector=normalize(target), flows=flows
+            fn=algorithm, target=normalize(target), flows=flows
         )
 
     def resolve(
@@ -269,12 +151,12 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
                 msg = f"No target registered for algorithm {_algorithm_name(algorithm)!r}."
                 raise NoTargetsFound(msg)
             # Call the algorithm as given, so arguments bound by a `functools.partial` are
-            # kept. The registration only provides the selector and the flows.
+            # kept. The registration only provides the target and the flows.
             spec_list = [dataclasses.replace(self._specs[key], fn=algorithm)]
 
         result: list[SubgraphSpec] = []
         for spec in spec_list:
-            regions = spec.selector.resolve(model)
+            regions = normalize(spec.target)(model)
             result.extend(
                 SubgraphSpec(region=region, fn=spec.fn, flows=spec.flows) for region in regions
             )
@@ -292,16 +174,15 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
 _registry = _AlgorithmRegistry()
 
 
-def register(
-    algorithm: Algorithm, target: TargetType | Selector, flows: Sequence[FlowInput]
-) -> None:
+def register(algorithm: Algorithm, target: TargetType, flows: Sequence[FlowInput]) -> None:
     """Declare which modules an algorithm should target and what data it needs.
 
     Re-registering the same algorithm overwrites the previous target.
 
     Args:
         algorithm: The algorithm to register a target for.
-        target: A Selector, module type, tuple of types, parsed mpath query, or list of module instances.
+        target: A module type, tuple of types, parsed mpath query, list of module instances,
+            Span, Group, or function that returns the regions of a model.
         flows: The data-flow requirements the algorithm needs at each region.
     """
     _registry.register(algorithm, target, flows)
@@ -324,9 +205,7 @@ def resolve(
 
 
 @contextlib.contextmanager
-def override(
-    algorithm: Algorithm, targets: TargetType | Selector | None
-) -> Generator[None, None, None]:
+def override(algorithm: Algorithm, targets: TargetType | None) -> Generator[None, None, None]:
     """Temporarily retarget an already-registered algorithm.
 
     If *targets* is None the existing registration is used unchanged.

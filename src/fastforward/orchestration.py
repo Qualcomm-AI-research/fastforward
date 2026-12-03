@@ -35,10 +35,10 @@ from fastforward._orchestration.instruction_engine import (
 from fastforward._orchestration.instruction_engine import Offload as Offload
 from fastforward._orchestration.registry import Algorithm as Algorithm
 from fastforward._orchestration.registry import AlgorithmSpec as AlgorithmSpec
-from fastforward._orchestration.registry import Selector as Selector
 from fastforward._orchestration.registry import register as register
 from fastforward._orchestration.registry import resolve as resolve
 from fastforward._orchestration.scheduler import schedule
+from fastforward._orchestration.targets import TargetType, normalize
 from fastforward._orchestration.trace import trace
 
 __all__ = ["layerwise_optimize"]
@@ -143,7 +143,7 @@ class OrchestrationConfig:
     """
 
     offloading: OffloadingStrategy | None = None
-    grad_checkpoint: registry.TargetType | registry.Selector | None = None
+    grad_checkpoint: TargetType | None = None
     chunk_size: int | None = None
 
     def __post_init__(self) -> None:
@@ -157,7 +157,7 @@ def layerwise_optimize(
     data: Any,
     algorithm: registry.Algorithm | registry.AlgorithmSpec | list[registry.AlgorithmSpec],
     *,
-    targets: registry.TargetType | None = None,
+    targets: TargetType | None = None,
     config: OrchestrationConfig = OrchestrationConfig(),
     graph: GraphModule | None = None,
     sample_args: tuple[Any, ...] = (),
@@ -242,7 +242,7 @@ def layerwise_optimize(
     if config.grad_checkpoint is not None:
         grad_checkpoint = [
             region
-            for region in registry.normalize(config.grad_checkpoint).resolve(model)
+            for region in normalize(config.grad_checkpoint)(model)
             if isinstance(region, torch.nn.Module)
         ]
     program = schedule(
