@@ -54,6 +54,7 @@ def adaround(
     learning_rate: float = 1e-3,
     range_estimator: _RangeEstimator | None = smoothed_minmax,
     layer_name: str = "",
+    log_losses: bool = False,
 ) -> None:
     """Quantize a layer in-place using AdaRound.
 
@@ -114,6 +115,11 @@ def adaround(
             to keep the grid that `module` already has, for example a grid from an earlier
             calibration of the complete model.
         layer_name: Optional name for logging.
+        log_losses: Log the reconstruction loss of the soft and of the hard rounding after the
+            optimization, averaged over all batches. This costs one more pass over all batches
+            for each rounding, thus it is off by default. A soft loss that stays high means the
+            optimization itself does not converge. A hard loss above the soft loss means the
+            optimization does converge, but the hard rounding gives the gain back.
 
     Raises:
         ValueError: If `weight_quantizer` is not a `LinearQuantizer`, if `warm_start` is
@@ -180,23 +186,21 @@ def adaround(
             layer_name=layer_name,
         )
 
-        # Measure the objective for the rounding that the optimization evaluated, and for the
-        # hard rounding that the layer keeps. A soft loss that stays high means the optimization
-        # itself does not converge. A hard loss above the soft loss means the optimization does
-        # converge, but the hard rounding gives the gain back.
-        soft_loss = _reconstruction_loss(module, quantized_batches, targets)
-        with rounding.hard_rounding():
-            hard_loss = _reconstruction_loss(module, quantized_batches, targets)
+        if log_losses:
+            soft_loss = _reconstruction_loss(module, quantized_batches, targets)
+            with rounding.hard_rounding():
+                hard_loss = _reconstruction_loss(module, quantized_batches, targets)
+            logger.info(
+                "[AdaRound][%s] soft_loss=%.6f hard_loss=%.6f", layer_name, soft_loss, hard_loss
+            )
 
     with torch.no_grad():
         module.weight.copy_(rounding.hard_weight().to(module.weight.dtype))
 
     logger.info(
-        "[AdaRound][wbits=%d][%s] soft_loss=%.6f hard_loss=%.6f undecided=%.2f%%",
+        "[AdaRound][wbits=%d][%s] undecided=%.2f%%",
         weight_quantizer.num_bits,
         layer_name,
-        soft_loss,
-        hard_loss,
         100.0 * rounding.undecided_fraction(),
     )
 
@@ -341,7 +345,7 @@ class _SoftRounding:
         """Make the override return the hard rounded weight for the duration of the context.
 
         This measures the layer with the weight that it keeps after the call, while the soft
-        rounding is what the optimization sees.
+        rounding is what the optimization uses.
         """
         self._hard = True
         try:

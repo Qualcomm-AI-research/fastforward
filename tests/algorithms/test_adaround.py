@@ -285,6 +285,21 @@ def test_adaround_reports_an_uninitialized_activation_quantizer() -> None:
         adaround(module, *_symmetric_batches(), num_iterations=20)
 
 
+def test_adaround_logs_the_undecided_fraction(caplog: pytest.LogCaptureFixture) -> None:
+    # GIVEN a layer and the batches of the symmetric objective
+    module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
+
+    # WHEN we run AdaRound and capture the log
+    with caplog.at_level(logging.INFO), torch.no_grad():
+        adaround(module, *_symmetric_batches(), num_iterations=20, layer_name="layer")
+
+    # THEN the log holds one line for the layer with the undecided fraction
+    messages = [message for message in caplog.messages if message.startswith("[AdaRound]")]
+    assert len(messages) == 1
+    assert "[layer]" in messages[0]
+    assert "undecided=" in messages[0]
+
+
 def test_adaround_logs_the_soft_and_the_hard_loss(caplog: pytest.LogCaptureFixture) -> None:
     # GIVEN a layer, the batches of the symmetric objective and the unquantized weight, which
     # gives the target of the objective
@@ -292,9 +307,9 @@ def test_adaround_logs_the_soft_and_the_hard_loss(caplog: pytest.LogCaptureFixtu
     original_inputs, quantized_inputs = _symmetric_batches()
     original_weight = module.weight.data.clone()
 
-    # WHEN we run AdaRound and capture the log
+    # WHEN we run AdaRound with the loss log enabled and capture the log
     with caplog.at_level(logging.INFO), torch.no_grad():
-        adaround(module, original_inputs, quantized_inputs, num_iterations=20)
+        adaround(module, original_inputs, quantized_inputs, num_iterations=20, log_losses=True)
 
     # THEN the log holds one line with both losses
     messages = [message for message in caplog.messages if "soft_loss=" in message]
