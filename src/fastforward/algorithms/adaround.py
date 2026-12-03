@@ -156,16 +156,9 @@ def adaround(
         with ff.estimate_ranges(weight_quantizer, range_estimator):
             weight_quantizer(module.weight)
 
-    # Pre-calculate the target value (fp activations from 'module').
-    targets: list[torch.Tensor] = []
-    with ff.disable_quantization(module), torch.no_grad():
-        device = next(module.parameters()).device
-        for batch in original_inputs:
-            args, kwargs = optree.tree_map(lambda x: x.to(device), batch)  # type: ignore[arg-type]
-            targets.append(module(*args, **kwargs).detach())
-
     # Soft rounding override we place on the module.
     rounding = _SoftRounding(weight_quantizer, module.weight)
+    original_batches = list(original_inputs)
     quantized_batches = list(quantized_inputs)
 
     with (
@@ -176,7 +169,7 @@ def adaround(
         _optimize(
             module,
             quantized_batches,
-            targets,
+            original_batches,
             rounding,
             num_iterations=num_iterations,
             reg_param=reg_param,
@@ -187,9 +180,9 @@ def adaround(
         )
 
         if log_losses:
-            soft_loss = _reconstruction_loss(module, quantized_batches, targets)
+            soft_loss = _reconstruction_loss(module, quantized_batches, original_batches)
             with rounding.hard_rounding():
-                hard_loss = _reconstruction_loss(module, quantized_batches, targets)
+                hard_loss = _reconstruction_loss(module, quantized_batches, original_batches)
             logger.info(
                 "[AdaRound][%s] soft_loss=%.6f hard_loss=%.6f", layer_name, soft_loss, hard_loss
             )
@@ -209,7 +202,7 @@ def adaround(
 def _optimize(
     module: torch.nn.Module,
     batches: list[_Batch],
-    targets: list[torch.Tensor],
+    original_batches: list[_Batch],
     rounding: _SoftRounding,
     *,
     num_iterations: int,
@@ -221,9 +214,9 @@ def _optimize(
 ) -> None:
     """Optimize the rounding variable of `rounding` in-place.
 
-    Each step draws one batch index, reconstructs the layer output from the batch of
-    `batches` at that index, compares it with the target of the same index and takes an
-    Adam step on the sum of the reconstruction loss and the rounding regularizer.
+    Each step draws one batch index, computes the target from the batch of `original_batches`
+    at that index, reconstructs the layer output from the batch of `batches` at that index and
+    takes an Adam step on the sum of the reconstruction loss and the rounding regularizer.
     """
     optimizer = torch.optim.Adam([rounding.rounding_variable], lr=learning_rate)
     warm_iterations = int(warm_start * num_iterations)
@@ -233,12 +226,17 @@ def _optimize(
 
     for iteration in range(num_iterations):
         batch_index = int(torch.randint(len(batches), ()).item())
+        # The weight stays unquantized during the optimization, so this is `Wx` in Eq. 25.
+        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batches[batch_index])  # type: ignore[arg-type]
+        with ff.disable_quantization(module), torch.no_grad():
+            target = module(*args, **kwargs)
+
         args, kwargs = optree.tree_map(lambda x: x.to(device), batches[batch_index])  # type: ignore[arg-type]
 
         output = module(*args, **kwargs)
 
         # Calculate the LHS of eq 25. (squared frobenius norm)
-        error = _reconstruction_error(output, targets[batch_index])
+        error = _reconstruction_error(output, target)
         recon_loss = error.pow(2).sum(dim=1).mean()
 
         if iteration < warm_iterations:
@@ -276,7 +274,7 @@ def _optimize(
 
 @torch.no_grad()
 def _reconstruction_loss(
-    module: torch.nn.Module, batches: list[_Batch], targets: list[torch.Tensor]
+    module: torch.nn.Module, batches: list[_Batch], original_batches: list[_Batch]
 ) -> float:
     """Return the reconstruction loss of `module`, averaged over every batch.
 
@@ -285,7 +283,10 @@ def _reconstruction_loss(
     """
     device = next(module.parameters()).device
     losses = []
-    for batch, target in zip(batches, targets):
+    for batch, original_batch in zip(batches, original_batches):
+        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batch)  # type: ignore[arg-type]
+        with ff.disable_quantization(module):
+            target = module(*args, **kwargs)
         args, kwargs = optree.tree_map(lambda x: x.to(device), batch)  # type: ignore[arg-type]
         error = _reconstruction_error(module(*args, **kwargs), target)
         losses.append(error.pow(2).sum(dim=1).mean().item())
