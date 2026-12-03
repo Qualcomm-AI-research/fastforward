@@ -48,10 +48,11 @@ def adaround(
     original_inputs: Iterable[tuple[tuple[Any, ...], dict[str, Any]]],
     quantized_inputs: Iterable[tuple[tuple[Any, ...], dict[str, Any]]],
     num_iterations: int = 10_000,
-    reg_param: float = 0.01,
+    reg_param: float = 1e6,
     beta_range: tuple[float, float] = (20.0, 2.0),
     warm_start: float = 0.2,
     learning_rate: float = 1e-3,
+    scale_batches: int = 1,
     range_estimator: _RangeEstimator | None = smoothed_minmax,
     layer_name: str = "",
     log_losses: bool = False,
@@ -70,6 +71,16 @@ def adaround(
     `W~x^`. Because the target stays clean, the layer corrects the error that the layers
     before it introduce. Pass the same activations in both arguments to get the symmetric
     layer-wise objective of Eq. 21 instead.
+
+    The loss of each optimization step is
+
+        ||Wx - W~x^||^2 + reg_param * L_rtn * mean(f_reg(V))
+
+    with `L_rtn` the reconstruction loss of round-to-nearest. Eq. 25 of the paper uses
+    `lambda * sum(f_reg(V))` as the second term instead. That sum, compared with the
+    reconstruction loss, changes with the layer shape and with the activation scale, thus one
+    lambda cannot fit every layer. With the mean and the scale `L_rtn`, one `reg_param` fits
+    every layer.
 
     The weight quantization grid comes from `range_estimator`, or from an earlier calibration
     when `range_estimator` is `None`. AdaRound calibrates the grid one time, before the
@@ -99,15 +110,18 @@ def adaround(
             quantized, in the same batch order as `original_inputs`. The reconstruction
             uses these. Pass `original_inputs` again for the objective of Eq. 21.
         num_iterations: Number of optimization steps.
-        reg_param: Weight of the rounding regularizer, lambda in the paper. Both loss terms
-            are normalized per element, thus one value fits every layer shape and sequence
-            length. The paper compares the two sums directly, so its lambda equals this
-            value times `in_features / tokens_per_sample`.
+        reg_param: Weight of the rounding regularizer, relative to the reconstruction loss of
+            round-to-nearest, `L_rtn`. It takes the place of lambda in the paper.
         beta_range: Start and end value of the regularizer exponent beta. Beta follows a
             cosine schedule from the first to the second value.
         warm_start: Fraction of `num_iterations` during which the regularizer is
             disabled, so that `h(V)` can move freely before it is pushed to 0 or 1.
         learning_rate: Learning rate of the Adam optimizer on `V`.
+        scale_batches: Number of batches, from the first batch on, for the estimate of `L_rtn`.
+            `L_rtn` is the mean of the round-to-nearest loss over these batches. Increase the
+            value if a batch holds only a few samples, for example for a large model. Each
+            batch costs one more forward pass for the target and one for round-to-nearest.
+            A value above the number of batches uses all batches.
         range_estimator: Range estimator for the weight quantization grid, as a type or as an
             instance. AdaRound learns the rounding on top of that grid and then holds the grid
             fixed, thus the estimator has a large effect on the result. `ff.range_setting.mse_grid`
@@ -123,8 +137,8 @@ def adaround(
 
     Raises:
         ValueError: If `weight_quantizer` is not a `LinearQuantizer`, if `warm_start` is
-            outside `[0, 1)`, or if `range_estimator` is `None` while the weight quantizer has
-            no grid yet.
+            outside `[0, 1)`, if `scale_batches` is below 1, or if `range_estimator` is `None`
+            while the weight quantizer has no grid yet.
         RuntimeError: If the caller uses `torch.inference_mode`.
     """
     if torch.is_inference_mode_enabled():
@@ -141,6 +155,10 @@ def adaround(
 
     if not 0.0 <= warm_start < 1.0:
         msg = f"warm_start must be in [0, 1), got {warm_start}."
+        raise ValueError(msg)
+
+    if scale_batches < 1:
+        msg = f"scale_batches must be at least 1, got {scale_batches}."
         raise ValueError(msg)
 
     # Estimate quantizers ranges, this is the baseline AdaRound works on top of.
@@ -176,6 +194,7 @@ def adaround(
             beta_range=beta_range,
             warm_start=warm_start,
             learning_rate=learning_rate,
+            scale_batches=scale_batches,
             layer_name=layer_name,
         )
 
@@ -210,6 +229,7 @@ def _optimize(
     beta_range: tuple[float, float],
     warm_start: float,
     learning_rate: float,
+    scale_batches: int,
     layer_name: str,
 ) -> None:
     """Optimize the rounding variable of `rounding` in-place.
@@ -222,7 +242,21 @@ def _optimize(
     warm_iterations = int(warm_start * num_iterations)
     recon_loss = round_loss = torch.zeros(())
     device = next(module.parameters()).device
-    num_rounding_elements = rounding.rounding_variable.numel()
+
+    # The reconstruction loss grows by orders of magnitude with the depth of the layer in a
+    # model. The regularizer takes its scale from the round-to-nearest loss `L_rtn` on the first
+    # `scale_batches` batches, so that it has the same strength relative to the reconstruction
+    # loss in every layer.
+    nearest_losses = []
+    for batch_index in range(min(scale_batches, len(batches))):
+        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batches[batch_index])  # type: ignore[arg-type]
+        with ff.disable_quantization(module), torch.no_grad():
+            target = module(*args, **kwargs)
+        args, kwargs = optree.tree_map(lambda x: x.to(device), batches[batch_index])  # type: ignore[arg-type]
+        with torch.no_grad(), rounding.round_to_nearest():
+            nearest_error = _reconstruction_error(module(*args, **kwargs), target)
+        nearest_losses.append(nearest_error.pow(2).sum(dim=1).mean())
+    nearest_loss = torch.stack(nearest_losses).mean()
 
     for iteration in range(num_iterations):
         batch_index = int(torch.randint(len(batches), ()).item())
@@ -243,21 +277,15 @@ def _optimize(
             round_loss = torch.zeros_like(recon_loss)
             loss = recon_loss
         else:
-            # Calculate the RHS of eq 25. (f_reg)
+            # Calculate the regularizer, reg_param * L_rtn * mean(f_reg(V)).
             #
-            # Eq. 25 sums f_reg over the weight elements and compares it with a sum over the
-            # output elements of one sample. That ratio scales with in_features / tokens, so a
-            # single reg_param cannot fit every layer shape and sequence length. Both terms are
-            # therefore a mean over their own elements, and the regularizer takes the scale of
-            # the reconstruction term back, which keeps the loss magnitude of Eq. 25.
+            # Eq. 25 uses lambda * sum(f_reg(V)) and compares it with the reconstruction loss
+            # directly. That ratio changes with the layer shape and with the activation scale,
+            # so a single lambda cannot fit every layer. The regularizer is therefore a mean
+            # over the weight elements, scaled by the round-to-nearest loss of this layer.
             beta = _beta(iteration, num_iterations, beta_range, warm_iterations)
-            reg_scale = reg_param * error.shape[1] / num_rounding_elements
-            round_loss = (
-                reg_scale
-                * (
-                    1 - (2 * _rectified_sigmoid(rounding.rounding_variable) - 1).abs().pow(beta)
-                ).sum()
-            )
+            f_reg = 1 - (2 * _rectified_sigmoid(rounding.rounding_variable) - 1).abs().pow(beta)
+            round_loss = reg_param * nearest_loss * f_reg.mean()
             loss = recon_loss + round_loss
 
         optimizer.zero_grad()
@@ -327,7 +355,8 @@ class _SoftRounding:
         residual = (scaled - self._floor).clamp(0.0, 1.0)
         alpha = -torch.log((_ZETA - _GAMMA) / (residual - _GAMMA) - 1)
         self.rounding_variable = torch.nn.Parameter(alpha)
-        self._hard = False
+        self._nearest_rounding = (residual >= 0.5).to(self._floor.dtype)
+        self._fixed_rounding: torch.Tensor | None = None
 
     def __call__(
         self,
@@ -337,22 +366,29 @@ class _SoftRounding:
         _kwargs: dict[str, Any],
     ) -> torch.Tensor:
         """Return the quantized weight for the current rounding, ignoring the incoming weight."""
-        if self._hard:
-            return self._dequantize(self._hard_rounding())
+        if self._fixed_rounding is not None:
+            return self._dequantize(self._fixed_rounding)
         return self._dequantize(_rectified_sigmoid(self.rounding_variable))
 
-    @contextlib.contextmanager
-    def hard_rounding(self) -> Generator[None, None, None]:
+    def round_to_nearest(self) -> contextlib.AbstractContextManager[None]:
+        """Make the override return the round-to-nearest weight for the duration of the context."""
+        return self._fixed(self._nearest_rounding)
+
+    def hard_rounding(self) -> contextlib.AbstractContextManager[None]:
         """Make the override return the hard rounded weight for the duration of the context.
 
         This measures the layer with the weight that it keeps after the call, while the soft
         rounding is what the optimization uses.
         """
-        self._hard = True
+        return self._fixed(self._hard_rounding())
+
+    @contextlib.contextmanager
+    def _fixed(self, rounding: torch.Tensor) -> Generator[None, None, None]:
+        self._fixed_rounding = rounding
         try:
             yield
         finally:
-            self._hard = False
+            self._fixed_rounding = None
 
     def hard_weight(self) -> torch.Tensor:
         """Return the weight for the learned rounding, rounded hard to the grid."""

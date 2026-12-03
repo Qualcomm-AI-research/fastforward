@@ -182,6 +182,26 @@ def test_adaround_reduces_the_output_error_over_nearest_rounding() -> None:
     assert adaround_error < 0.6 * nearest_error
 
 
+def test_adaround_rounding_does_not_depend_on_the_activation_scale() -> None:
+    # GIVEN a layer, activations with a dominant direction, and the same activations scaled
+    # up, as the activations of a deep layer are. A power of two keeps the scaling exact.
+    batches = _low_rank_batches()
+    scaled_batches = [((128.0 * args[0],), kwargs) for args, kwargs in batches]
+
+    # WHEN we run AdaRound on both, with the same batch order
+    module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
+    scaled_module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
+    with torch.no_grad():
+        torch.manual_seed(2)
+        adaround(module, batches, batches, num_iterations=1_000)
+        torch.manual_seed(2)
+        adaround(scaled_module, scaled_batches, scaled_batches, num_iterations=1_000)
+
+    # THEN both learn the same rounding, thus the regularizer has the same strength relative
+    # to the reconstruction loss at every activation scale
+    torch.testing.assert_close(scaled_module.weight, module.weight, rtol=0, atol=0)
+
+
 @pytest.mark.slow
 def test_adaround_reconstructs_the_original_output_from_the_quantized_input() -> None:
     # GIVEN original activations, activations of the same batches that a model with its
@@ -413,6 +433,35 @@ def test_adaround_rejects_a_non_linear_weight_quantizer() -> None:
     # WHEN we run AdaRound, THEN it reports the unsupported quantizer
     with pytest.raises(ValueError, match="LinearQuantizer"):
         adaround(module, *_symmetric_batches(), num_iterations=1)
+
+
+def test_adaround_scale_batches_above_the_number_of_batches_uses_all_batches() -> None:
+    # GIVEN two batches of the symmetric objective
+    original_inputs, quantized_inputs = _symmetric_batches(num_batches=2)
+
+    # WHEN we run AdaRound with a scale on both batches, and with a scale on more batches than
+    # there are, with the same batch order
+    module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
+    clipped_module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
+    with torch.no_grad():
+        torch.manual_seed(2)
+        adaround(module, original_inputs, quantized_inputs, num_iterations=100, scale_batches=2)
+        torch.manual_seed(2)
+        adaround(
+            clipped_module, original_inputs, quantized_inputs, num_iterations=100, scale_batches=8
+        )
+
+    # THEN both learn the same rounding
+    torch.testing.assert_close(clipped_module.weight, module.weight, rtol=0, atol=0)
+
+
+def test_adaround_rejects_a_scale_batches_below_one() -> None:
+    # GIVEN a layer and no batches for the regularizer scale
+    module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0))
+
+    # WHEN we run AdaRound, THEN it reports the invalid number of scale batches
+    with pytest.raises(ValueError, match="scale_batches"):
+        adaround(module, *_symmetric_batches(), num_iterations=1, scale_batches=0)
 
 
 def test_adaround_rejects_an_out_of_range_warm_start() -> None:
