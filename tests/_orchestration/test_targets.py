@@ -55,10 +55,14 @@ def test_normalize_never_selects_the_root() -> None:
     # GIVEN a model that is itself a Linear
     model = torch.nn.Linear(4, 4)
 
-    # WHEN normalizing Linear and the model instance
+    # WHEN normalizing Linear
     # THEN no module is selected
     assert normalize(torch.nn.Linear)(model) == []
-    assert normalize(model)(model) == []
+
+    # WHEN normalizing the model instance
+    # THEN resolving it raises, as the root is not below the root
+    with pytest.raises(ValueError, match="not found below the root"):
+        normalize(model)(model)
 
 
 def test_normalize_instance_not_on_the_model(tiny_model: TinyModel) -> None:
@@ -66,8 +70,19 @@ def test_normalize_instance_not_on_the_model(tiny_model: TinyModel) -> None:
     absent = torch.nn.Linear(4, 4)
 
     # WHEN normalizing it and resolving it against the model
-    # THEN no module is selected
-    assert normalize(absent)(tiny_model) == []
+    # THEN a ValueError is raised
+    with pytest.raises(ValueError, match="not found below the root"):
+        normalize(absent)(tiny_model)
+
+
+def test_normalize_instances_partly_on_the_model(tiny_model: TinyModel) -> None:
+    # GIVEN a sequence of instances where one is not part of the model
+    absent = torch.nn.ReLU()
+
+    # WHEN normalizing it and resolving it against the model
+    # THEN a ValueError names the absent module
+    with pytest.raises(ValueError, match=r"\['ReLU'\] not found below the root"):
+        normalize([tiny_model.linear1, absent])(tiny_model)
 
 
 def test_normalize_regions(tiny_model: TinyModel) -> None:
@@ -102,6 +117,10 @@ def test_normalize_function(tiny_model: TinyModel) -> None:
         ([int, str], "Expected a torch.nn.Module subclass"),
         ("layers/*/attention", "Invalid target"),
         (42, "Invalid target"),
+        (
+            [torch.nn.Linear, Span(start=torch.nn.Linear(1, 1), end=torch.nn.Linear(1, 1))],
+            "only valid as the whole target",
+        ),
     ],
     ids=[
         "non_module_type",
@@ -110,6 +129,7 @@ def test_normalize_function(tiny_model: TinyModel) -> None:
         "non_module_types_in_sequence",
         "raw_string",
         "not_a_target",
+        "span_in_sequence",
     ],
 )
 def test_normalize_raises(target: object, match: str) -> None:

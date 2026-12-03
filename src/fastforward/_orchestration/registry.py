@@ -27,7 +27,7 @@ from fastforward._orchestration.data_flow import (
     ModelOutputs,
 )
 from fastforward._orchestration.graph_module import SubgraphSpec
-from fastforward._orchestration.targets import NoTargetsFound, TargetType, normalize
+from fastforward._orchestration.targets import RegionsOf, TargetType, normalize
 from fastforward.algorithms.adaround import adaround
 from fastforward.algorithms.adascale import adascale, adascale_hessian
 from fastforward.algorithms.gptq import gptq
@@ -67,19 +67,28 @@ class AlgorithmSpec:
 
     Args:
         fn: The algorithm to run on the resolved regions.
-        target: The regions to target, see `targets.normalize`.
+        target: The regions to target, see `targets.normalize`. It is validated when the
+            spec is made.
         flows: The data-flow requirements the algorithm needs at each region.
     """
 
     fn: Algorithm
     target: TargetType
     flows: Sequence[FlowInput]
+    regions_of: RegionsOf = dataclasses.field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "regions_of", normalize(self.target))
+
+
+class NoTargetsFound(Exception):
+    """Raised when an algorithm has no registered target, or its target matches no regions."""
 
 
 class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
     """A mapping of algorithms to their registered configuration.
 
-    Targets are validated and normalized upon registration.
+    Targets are validated upon registration.
     Each algorithm has a single spec; re-registering overwrites the previous
     one if it existed.
     """
@@ -101,8 +110,7 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
     ) -> None:
         """Register an algorithm with its target and data-flow requirements.
 
-        Accepts a target specification (see `TargetType`), validates it and stores it
-        normalized, so that it can be used at resolve time.
+        Accepts a target specification (see `TargetType`) and validates it.
 
         If the algorithm was previously registered, the existing spec is **overwritten**.
 
@@ -112,7 +120,7 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
             flows: The data-flow requirements the algorithm needs at each region.
         """
         self._specs[_algorithm_key(algorithm)] = AlgorithmSpec(
-            fn=algorithm, target=normalize(target), flows=flows
+            fn=algorithm, target=target, flows=flows
         )
 
     def resolve(
@@ -143,7 +151,7 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
             raise ValueError("'specs' must not be empty.")
 
         if specs is not None:
-            spec_list = specs
+            runs = [(spec.fn, spec) for spec in specs]
         else:
             assert algorithm is not None
             key = _algorithm_key(algorithm)
@@ -152,13 +160,13 @@ class _AlgorithmRegistry(Mapping[Algorithm, AlgorithmSpec]):
                 raise NoTargetsFound(msg)
             # Call the algorithm as given, so arguments bound by a `functools.partial` are
             # kept. The registration only provides the target and the flows.
-            spec_list = [dataclasses.replace(self._specs[key], fn=algorithm)]
+            runs = [(algorithm, self._specs[key])]
 
         result: list[SubgraphSpec] = []
-        for spec in spec_list:
-            regions = normalize(spec.target)(model)
+        for fn, spec in runs:
+            regions = spec.regions_of(model)
             result.extend(
-                SubgraphSpec(region=region, fn=spec.fn, flows=spec.flows) for region in regions
+                SubgraphSpec(region=region, fn=fn, flows=spec.flows) for region in regions
             )
 
         if not result:

@@ -38,7 +38,7 @@ from fastforward._orchestration.registry import AlgorithmSpec as AlgorithmSpec
 from fastforward._orchestration.registry import register as register
 from fastforward._orchestration.registry import resolve as resolve
 from fastforward._orchestration.scheduler import schedule
-from fastforward._orchestration.targets import TargetType, normalize
+from fastforward._orchestration.targets import ModuleTargets, TargetType, modules_of
 from fastforward._orchestration.trace import trace
 
 __all__ = ["layerwise_optimize"]
@@ -127,9 +127,9 @@ class OrchestrationConfig:
         offloading: Where weights and activations rest between uses. `None` keeps them
             where they are at runtime. See also `Offload`.
 
-        grad_checkpoint: The modules for which gradient checkpointing is active. Accepts the
-            same forms as the `targets` argument of `layerwise_optimize`, for example
-            `ff.mpath.query("**/layers/*")`. A module that encloses no target is ignored.
+        grad_checkpoint: The modules for which gradient checkpointing is active: a module
+            type, a module instance, an mpath query such as `ff.mpath.query("**/layers/*")`,
+            or a sequence of them. A module that encloses no target is ignored.
 
         chunk_size: The number of calibration items grouped into each model input.
             When set, `data` is consumed lazily and the chunk-wise part of the
@@ -143,7 +143,7 @@ class OrchestrationConfig:
     """
 
     offloading: OffloadingStrategy | None = None
-    grad_checkpoint: TargetType | None = None
+    grad_checkpoint: ModuleTargets | None = None
     chunk_size: int | None = None
 
     def __post_init__(self) -> None:
@@ -240,11 +240,7 @@ def layerwise_optimize(
     # (3) Schedule instruction program
     grad_checkpoint: list[torch.nn.Module] = []
     if config.grad_checkpoint is not None:
-        grad_checkpoint = [
-            region
-            for region in normalize(config.grad_checkpoint)(model)
-            if isinstance(region, torch.nn.Module)
-        ]
+        grad_checkpoint = modules_of(config.grad_checkpoint)(model)
     program = schedule(
         graph, optimization_specs, checkpoint=grad_checkpoint, chunked=config.chunk_size is not None
     )

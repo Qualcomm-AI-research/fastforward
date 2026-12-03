@@ -9,8 +9,13 @@ import torch
 from fastforward import mpath
 from fastforward._orchestration import registry
 from fastforward._orchestration.data_flow import InputActivations
-from fastforward._orchestration.registry import AlgorithmSpec, _AlgorithmRegistry, override
-from fastforward._orchestration.targets import NoTargetsFound, TargetType, normalize
+from fastforward._orchestration.registry import (
+    AlgorithmSpec,
+    NoTargetsFound,
+    _AlgorithmRegistry,
+    override,
+)
+from fastforward._orchestration.targets import TargetType
 
 from ._models import TinyModel
 from .conftest import make_flows
@@ -111,7 +116,7 @@ def test_algorithm_registry_mapping_protocol(tiny_model: TinyModel) -> None:
     assert list(registry) == [_dummy_algorithm]
     spec = registry[_dummy_algorithm]
     assert spec.fn is _dummy_algorithm
-    assert set(normalize(spec.target)(tiny_model)) == {tiny_model.linear1, tiny_model.linear2}
+    assert set(spec.regions_of(tiny_model)) == {tiny_model.linear1, tiny_model.linear2}
 
 
 def test_resolve_with_explicit_specs(tiny_model: TinyModel) -> None:
@@ -144,7 +149,7 @@ def test_override_inherits_flows_from_registration(tiny_model: TinyModel) -> Non
             spec = registry._registry[_dummy_algorithm]
 
             # THEN the spec has the new target but the original flows
-            assert normalize(spec.target)(model) == [model.conv]
+            assert spec.regions_of(model) == [model.conv]
             assert spec.flows == flows
     finally:
         registry._registry._specs.pop(_dummy_algorithm, None)
@@ -204,3 +209,39 @@ def test_resolve_base_function_ignores_a_registered_partial(tiny_model: TinyMode
     # THEN the base function is called, without the registered partial's arguments
     assert result
     assert all(s.fn is _dummy_algorithm_with_args for s in result)
+
+
+def test_spec_with_a_generator_target_resolves_more_than_once(tiny_model: TinyModel) -> None:
+    # GIVEN an explicit spec whose target is a generator, which can be read only once
+    registry = _AlgorithmRegistry()
+    modules = (module for module in (tiny_model.linear1, tiny_model.conv))
+    spec = AlgorithmSpec(fn=_dummy_algorithm, target=modules, flows=make_flows())
+
+    # WHEN resolving the spec two times
+    first = registry.resolve(tiny_model, specs=[spec])
+    second = registry.resolve(tiny_model, specs=[spec])
+
+    # THEN both give the same regions
+    assert [s.region for s in first] == [s.region for s in second]
+    assert {s.region for s in first} == {tiny_model.linear1, tiny_model.conv}
+
+
+def test_registered_generator_target_resolves_more_than_once(tiny_model: TinyModel) -> None:
+    # GIVEN an algorithm registered with a generator target
+    registry = _AlgorithmRegistry()
+    modules = (module for module in (tiny_model.linear1,))
+    registry.register(_dummy_algorithm, modules, flows=make_flows())
+
+    # WHEN resolving it two times, once through a functools.partial
+    first = registry.resolve(tiny_model, algorithm=_dummy_algorithm)
+    second = registry.resolve(tiny_model, algorithm=functools.partial(_dummy_algorithm))
+
+    # THEN both give the registered region
+    assert [s.region for s in first] == [s.region for s in second] == [tiny_model.linear1]
+
+
+def test_spec_with_an_invalid_target_raises_when_made() -> None:
+    # WHEN making a spec with a target that is not valid
+    # THEN a TypeError is raised before any model is traced
+    with pytest.raises(TypeError, match="Expected a torch.nn.Module subclass"):
+        AlgorithmSpec(fn=_dummy_algorithm, target=int, flows=make_flows())  # type: ignore[arg-type]
