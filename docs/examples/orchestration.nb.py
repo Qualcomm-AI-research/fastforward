@@ -39,7 +39,6 @@ import warnings
 import fastforward as ff
 import torch
 
-from fastforward._orchestration.registry import normalize
 from fastforward._orchestration.trace import trace
 from fastforward.orchestration import (
     AlgorithmSpec,
@@ -131,8 +130,8 @@ def make_model():
 #   data. The original model is the full-precision model from before the run: quantization is
 #   off, and each layer has the weights that it had before any algorithm changed them.
 #
-# An `AlgorithmSpec` holds this. `fn=look` is the function. `selector` finds the layers:
-# `normalize(ff.nn.QuantizedLinear)` finds all layers of that type. `flows` is the list of data
+# An `AlgorithmSpec` holds this. `fn=look` is the function. `target` gives the layers:
+# `ff.nn.QuantizedLinear` selects all layers of that type. `flows` is the list of data
 # that the function gets, one item for each argument after `module`:
 # `InputActivations("original")` is the input of the layer in the original model.
 #
@@ -157,7 +156,7 @@ def look(module, inputs):
 
 spec = AlgorithmSpec(
     fn=look,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[InputActivations("original")],
 )
 
@@ -211,7 +210,7 @@ def shift(module, inputs):
 
 original_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[InputActivations("original")],
 )
 
@@ -233,7 +232,7 @@ ff.layerwise_optimize(model, data, original_spec, graph=graph)
 # %%
 quantized_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[InputActivations("quantized")],
 )
 
@@ -285,7 +284,7 @@ def shift(module, statistic):
 
 mean_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[FlowOp(mean, activations=InputActivations("quantized"))],
 )
 
@@ -304,7 +303,7 @@ def absmax(activations):
 
 absmax_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[FlowOp(absmax, activations=InputActivations("quantized"))],
 )
 
@@ -365,7 +364,7 @@ from fastforward.orchestration import OrchestrationConfig
 
 chunked_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[FlowOp(absmax, combine=torch.maximum, activations=InputActivations("original"))],
 )
 chunks = OrchestrationConfig(chunk_size=2)
@@ -388,7 +387,7 @@ show_program(model, graph, chunked_spec, chunked=True)
 # %%
 quantized_chunks_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[FlowOp(absmax, combine=torch.maximum, activations=InputActivations("quantized"))],
 )
 
@@ -421,7 +420,7 @@ def divide(totals):
 
 chunked_mean_spec = AlgorithmSpec(
     fn=shift,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[
         FlowOp(
             sum_and_count,
@@ -444,7 +443,7 @@ ff.layerwise_optimize(model, data, chunked_mean_spec, graph=graph, config=chunks
 # ## Algorithm recipes
 #
 # FastForward already has a number of algorithms in `ff.algorithms`. Each one is registered with
-# `ff.orchestration.register`, which stores its selector and its flows. So you do not have to
+# `ff.orchestration.register`, which stores its target and its flows. So you do not have to
 # write an `AlgorithmSpec` for them: you give `ff.layerwise_optimize` the algorithm itself.
 #
 # ```python
@@ -458,7 +457,7 @@ ff.layerwise_optimize(model, data, chunked_mean_spec, graph=graph, config=chunks
 #     ff.layerwise_optimize(model, data, algorithm)
 # ```
 #
-# Each algorithm is made in the same way as `shift`: a function that changes a layer, a selector
+# Each algorithm is made in the same way as `shift`: a function that changes a layer, a target
 # that finds the layers, and the data that the function needs. Below is how each one is defined.
 # The data choice is the interesting part, because it sets the loss that the algorithm
 # minimizes. We write `x` for the input of a layer in the original model, and `x'` for its input
@@ -494,12 +493,12 @@ def hessian(activations):
 
 gptq_spec = AlgorithmSpec(  # Hessian of x
     fn=ff.algorithms.gptq,
-    selector=normalize((ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d)),
+    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
     flows=[hessian(InputActivations("original"))],
 )
 gptq_quantized_spec = AlgorithmSpec(  # Hessian of x'
     fn=ff.algorithms.gptq,
-    selector=normalize((ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d)),
+    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
     flows=[hessian(InputActivations("quantized"))],
 )
 
@@ -516,17 +515,17 @@ gptq_quantized_spec = AlgorithmSpec(  # Hessian of x'
 # %%
 adaround_spec = AlgorithmSpec(  # (x, x')
     fn=ff.algorithms.adaround,
-    selector=normalize((ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d)),
+    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
     flows=[InputActivations("original"), InputActivations("quantized")],
 )
 adaround_original_spec = AlgorithmSpec(  # (x, x)
     fn=ff.algorithms.adaround,
-    selector=normalize((ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d)),
+    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
     flows=[InputActivations("original"), InputActivations("original")],
 )
 adaround_quantized_spec = AlgorithmSpec(  # (x', x')
     fn=ff.algorithms.adaround,
-    selector=normalize((ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d)),
+    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
     flows=[InputActivations("quantized"), InputActivations("quantized")],
 )
 
@@ -535,7 +534,7 @@ adaround_quantized_spec = AlgorithmSpec(  # (x', x')
 #
 # AdaScale learns a scale and a clip range for each weight. It reads the same two flows as
 # AdaRound, so it has the same three choices. It changes a whole decoder layer of a Hugging Face
-# causal language model, so its selector is an `mpath` query in place of a layer type. The
+# causal language model, so its target is an `mpath` query in place of a layer type. The
 # registered recipe uses `(x, x')`.
 #
 # `adascale_hessian` learns the same parameters, but on one layer at a time, and on a Hessian in
@@ -545,27 +544,27 @@ adaround_quantized_spec = AlgorithmSpec(  # (x', x')
 # %%
 adascale_spec = AlgorithmSpec(  # (x, x')
     fn=ff.algorithms.adascale,
-    selector=normalize(ff.mpath.query("model/layers/*")),
+    target=ff.mpath.query("model/layers/*"),
     flows=[InputActivations("original"), InputActivations("quantized")],
 )
 adascale_original_spec = AlgorithmSpec(  # (x, x)
     fn=ff.algorithms.adascale,
-    selector=normalize(ff.mpath.query("model/layers/*")),
+    target=ff.mpath.query("model/layers/*"),
     flows=[InputActivations("original"), InputActivations("original")],
 )
 adascale_quantized_spec = AlgorithmSpec(  # (x', x')
     fn=ff.algorithms.adascale,
-    selector=normalize(ff.mpath.query("model/layers/*")),
+    target=ff.mpath.query("model/layers/*"),
     flows=[InputActivations("quantized"), InputActivations("quantized")],
 )
 adascale_hessian_spec = AlgorithmSpec(  # Hessian of x
     fn=ff.algorithms.adascale_hessian,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[hessian(InputActivations("original"))],
 )
 adascale_hessian_quantized_spec = AlgorithmSpec(  # Hessian of x'
     fn=ff.algorithms.adascale_hessian,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[hessian(InputActivations("quantized"))],
 )
 
@@ -594,7 +593,7 @@ yaqa_factors = FlowOp(
 )
 yaqa_spec = AlgorithmSpec(
     fn=ff.algorithms.yaqa,
-    selector=normalize(ff.nn.QuantizedLinear),
+    target=ff.nn.QuantizedLinear,
     flows=[yaqa_factors],
 )
 
