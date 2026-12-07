@@ -1530,6 +1530,19 @@ def test_call_vjp_ignores_missing_grad_outputs() -> None:
     torch.testing.assert_close(grads[0], torch.ones(3))
 
 
+def test_call_vjp_matches_a_mapping_gradient_by_key() -> None:
+    # GIVEN a node with a mapping output, such as a Hugging Face `ModelOutput` with a loss
+    def node(x: torch.Tensor) -> dict[str, torch.Tensor]:
+        return {"loss": x.sum(), "logits": 3 * x}
+
+    # WHEN we run its VJP with a gradient for the logits only, without the key of the loss,
+    # as a `ModelOutput` drops each field that is None
+    grads = _vjp(node, [torch.randn(3)], {"logits": torch.ones(3)})
+
+    # THEN only the logits contribute
+    torch.testing.assert_close(grads[0], torch.full((3,), 3.0))
+
+
 def test_call_vjp_works_across_ambient_no_grad() -> None:
     # GIVEN a node, and a caller that disabled gradients (as `layerwise_optimize` callers do)
     def node(x: torch.Tensor, *, scale: torch.Tensor) -> torch.Tensor:

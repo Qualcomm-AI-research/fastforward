@@ -946,6 +946,26 @@ def _differentiable_leaves(value: Any) -> tuple[list[Any], pytree.TreeSpec]:
     return leaves, spec
 
 
+def _gradient_pairs(grad: Any, value: Any) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
+    """Yield each leaf of `value` in the autograd graph, with its gradient in `grad`.
+
+    `grad` has the structure of `value`, but it can leave out the parts that have no
+    gradient: a `None` leaf, a key of a mapping that `grad` does not hold, or `None` as a
+    whole.
+    """
+    leaves, spec = pytree.tree_flatten(
+        grad, is_leaf=lambda node: node is None or isinstance(node, Mapping)
+    )
+    for leaf, item in zip(leaves, spec.flatten_up_to(value), strict=True):
+        if isinstance(leaf, Mapping):
+            # A Hugging Face `ModelOutput` drops each field that is None, so a field with no
+            # gradient, such as the loss, has no key in the gradient.
+            for key, part in leaf.items():
+                yield from _gradient_pairs(part, item[key])
+        elif leaf is not None and _needs_grad(item):
+            yield item, leaf
+
+
 def sum_grad_outputs(*grad_outputs: Any) -> Any:
     """Add the gradient contributions of one value, leaf by leaf.
 
@@ -1056,8 +1076,9 @@ class CallVJP(Call):
     tensors, and leaves with no path to the gradient of the output, get `None`.
 
     The last ref in `args` is the gradient of the output, not an input of the node. It has
-    the structure of the output, and a `None` leaf, or `None` as a whole, gives no
-    contribution.
+    the structure of the output, but it can leave out the parts that have no gradient: a
+    `None` leaf, a key of a mapping output that the gradient does not hold, or `None` as a
+    whole. Such a part gives no contribution.
 
     The node can be a module that calls other modules, such as a decoder layer. Then
     `captures` stores values of the modules it calls under their own refs, so one call
@@ -1099,16 +1120,12 @@ class CallVJP(Call):
                 *(call[idx] for idx in range(len(args))), **{key: call[key] for key in kwargs}
             )
 
-        outputs: list[torch.Tensor] = []
-        grad_outputs: list[torch.Tensor] = []
-
-        def pair(leaf: torch.Tensor | None, value: Any) -> None:
-            if leaf is not None and isinstance(value, torch.Tensor) and value.requires_grad:
-                outputs.append(value)
-                grad_outputs.append(leaf)
-
-        pytree.tree_map(pair, grad_output, output, is_leaf=lambda leaf: leaf is None)
-        del output
+        # A module-level generator and not a recursive closure: a closure that calls itself
+        # is a reference cycle, which keeps the output tensors alive until the cyclic gc runs.
+        pairs = list(_gradient_pairs(grad_output, output))
+        outputs = [item for item, _ in pairs]
+        grad_outputs = [grad for _, grad in pairs]
+        del output, pairs
 
         if missing := [capture for ref, capture in self.captures.items() if ref not in calls]:
             names = ", ".join(dict.fromkeys(_fmt_module(capture.module) for capture in missing))
