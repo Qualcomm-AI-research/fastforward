@@ -79,8 +79,17 @@ def mse_error(quantized_data: torch.Tensor, unquantized_data: torch.Tensor) -> t
 
 @dataclasses.dataclass
 class _UniformSearchGrid:
-    relative_margin: float = 1.0
-    max_clip: float = 0.2
+    min_fraction_of_data_range: float = 0.01
+    max_fraction_of_data_range: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0 < self.min_fraction_of_data_range <= self.max_fraction_of_data_range:
+            msg = (
+                "Expected 0 < min_fraction_of_data_range <= max_fraction_of_data_range, got "
+                f"min_fraction_of_data_range={self.min_fraction_of_data_range} and "
+                f"max_fraction_of_data_range={self.max_fraction_of_data_range}."
+            )
+            raise ValueError(msg)
 
     def __call__(
         self,
@@ -92,9 +101,10 @@ class _UniformSearchGrid:
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Generate a uniform grid for grid search.
 
-        Every candidate range lies within the data range scaled by
-        `relative_margin`, so with the default margin no candidate spends
-        quantization levels on values that the data does not have.
+        Each end of a candidate range is `anchor + f * (data_end - anchor)` for
+        a fraction `f` in `[min_fraction_of_data_range,
+        max_fraction_of_data_range]`. See `uniform_search_grid` for the anchor
+        of each case.
 
         Returns
             (Torch.Tensor, Torch.Tensor): min_threshold and max_threshold tensors of dimension
@@ -107,37 +117,37 @@ class _UniformSearchGrid:
             "device": tiled_data_sample.device,
         }
 
-        data_min = self.relative_margin * tiled_data_sample.amin(dim=1)
-        data_max = self.relative_margin * tiled_data_sample.amax(dim=1)
+        data_min = tiled_data_sample.amin(dim=1)
+        data_max = tiled_data_sample.amax(dim=1)
 
         # The three cases follow `affine.parameters_for_range`.
         if symmetric and allow_one_sided and data_min.min() >= 0:
-            # Symmetric, one-sided: the integer grid starts at zero, so search
-            # ranges (0, t) for t in (0, data_max].
-            fractions = torch.linspace(1 / num_candidates, 1, num_candidates, **tkwargs)
+            # Symmetric, one-sided: the integer grid starts at zero, so the
+            # anchor is zero and search ranges (0, t) for t = f * data_max.
+            fractions = self._fractions(num_candidates, tkwargs)
             max_threshold = fractions.unsqueeze(1) * data_max.unsqueeze(0)
             min_threshold = torch.zeros_like(max_threshold)
 
         elif symmetric:
-            # Symmetric: the integer grid is centered on zero, so only
-            # max(|data|) matters. Search ranges (-t, t) for t in (0, max(|data|)].
+            # Symmetric: the integer grid is centered on zero, so the anchor is
+            # zero and only max(|data|) matters. Search ranges (-t, t) for
+            # t = f * max(|data|).
             data_abs_max = torch.maximum(data_min.abs(), data_max.abs())
-            fractions = torch.linspace(1 / num_candidates, 1, num_candidates, **tkwargs)
+            fractions = self._fractions(num_candidates, tkwargs)
             max_threshold = fractions.unsqueeze(1) * data_abs_max.unsqueeze(0)
             min_threshold = -max_threshold
 
         else:
             # Asymmetric: the offset places the integer grid anywhere, so zero has
-            # no special role. Clip a fraction in [0, max_clip] of the data range
-            # at each end. For max_clip in [0, 0.5], every candidate lies inside
-            # the data range and is not empty.
-            data_width = data_max - data_min
+            # no special role and the anchor is the center of the data range.
+            # Move each end between the anchor and the data end independently.
+            data_center = (data_min + data_max) / 2
             num_min_candidates = floor(sqrt(num_candidates))
             num_max_candidates = num_candidates - num_min_candidates * (num_min_candidates - 1)
-            lower_clips = torch.linspace(0, self.max_clip, num_min_candidates, **tkwargs)
-            upper_clips = torch.linspace(0, self.max_clip, num_max_candidates, **tkwargs)
-            min_candidates = data_min.unsqueeze(0) + lower_clips.unsqueeze(1) * data_width
-            max_candidates = data_max.unsqueeze(0) - upper_clips.unsqueeze(1) * data_width
+            min_fractions = self._fractions(num_min_candidates, tkwargs)
+            max_fractions = self._fractions(num_max_candidates, tkwargs)
+            min_candidates = data_center + min_fractions.unsqueeze(1) * (data_min - data_center)
+            max_candidates = data_center + max_fractions.unsqueeze(1) * (data_max - data_center)
 
             # Pair every lower threshold with every upper threshold.
             min_threshold = min_candidates.repeat(num_max_candidates, 1)
@@ -145,35 +155,82 @@ class _UniformSearchGrid:
 
         return min_threshold, max_threshold
 
+    def _fractions(self, num_fractions: int, tkwargs: _TensorKwargs) -> torch.Tensor:
+        return torch.linspace(
+            self.min_fraction_of_data_range,
+            self.max_fraction_of_data_range,
+            num_fractions,
+            **tkwargs,
+        )
 
-def uniform_search_grid(relative_margin: float = 1.0, max_clip: float = 0.2) -> _UniformSearchGrid:
+
+def uniform_search_grid(
+    min_fraction_of_data_range: float = 0.01, max_fraction_of_data_range: float = 1.0
+) -> _UniformSearchGrid:
     """Uniform search grid generator.
 
-    Generates a search grid with a margin based on the provided data.
+    Generates a search grid relative to the observed batch. Each end of a
+    candidate range lies at `anchor + f * (data_end - anchor)`, where `f` is
+    a fraction in `[min_fraction_of_data_range, max_fraction_of_data_range]`
+    and `data_end` is the minimum or maximum value of the observed batch. The
+    anchor depends on the quantizer:
 
-    The search grid will contain ranges within `(r * min, r * max)` where `r`
-    denotes `relative_margin` and `min` and `max` denote the minimum and
-    maximum value of the observed batch. For a symmetric quantizer, the ranges
-    lie within `(0, r * max)` if it may fall back to one-sided and the data is
-    non-negative, and within `(-r * m, r * m)` otherwise, where `m` denotes
-    the maximum absolute value of the observed batch. For an asymmetric
-    quantizer, each range clips a fraction in `[0, max_clip]` of the data
-    range at each end.
+    - Symmetric: the anchor is 0 and the ranges are `(-t, t)` with
+      `t = f * max(|data|)`.
+    - Symmetric, one-sided (the quantizer may fall back to one-sided and the
+      data is non-negative): the anchor is 0 and the ranges are `(0, t)` with
+      `t = f * max(data)`.
+    - Asymmetric: the anchor is the center of the data range. The lower and
+      the upper end each take their own fraction, and every lower end is
+      paired with every upper end.
+
+    `f = 0` is the anchor, which gives an empty range. `f = 1` is the data
+    end, which gives the min-max range. `f > 1` goes outside the data range.
+
+    The defaults are for weight range estimation. The weights are known in
+    full, so a range wider than the data only spends quantization levels on
+    values that do not occur. Thus the defaults search from just above the
+    anchor (`0.01`) up to the min-max range (`1.0`), and never outside it.
+
+    For a different search, set one or both fractions and pass the grid as
+    `search_grid_generator` to `mse_grid`. See the examples below.
+
+    Examples:
+        Activations: the calibration batches may not contain all values that
+        occur later, so also search ranges up to 10% outside the data range:
+
+        ```python
+        grid = uniform_search_grid(max_fraction_of_data_range=1.1)
+        with estimate_ranges(model, mse_grid, search_grid_generator=grid):
+            model(calibration_batch)
+        ```
+
+        Closer candidates near the min-max range, when ranges that clip much
+        of the data are not useful: search only from 50% to 100% of the data
+        range:
+
+        ```python
+        grid = uniform_search_grid(min_fraction_of_data_range=0.5)
+        with estimate_ranges(model, mse_grid, search_grid_generator=grid):
+            model(calibration_batch)
+        ```
 
     Args:
-        relative_margin: The relative margin to use
-        max_clip: The largest fraction of the data range that an asymmetric
-            candidate clips at each end. Values above 0.5 give candidates with
-            an empty range, and negative values give candidates wider than the
-            data range. The default of
-            0.2 clips up to 40% of the data range in total, which for data
-            centered on zero equals shrinking each threshold by up to 40%
-            toward zero.
+        min_fraction_of_data_range: The smallest fraction `f` of the distance
+            from the anchor to the data end that a range end can have. Must be
+            larger than 0, because `f = 0` gives an empty range.
+        max_fraction_of_data_range: The largest fraction `f` of the distance
+            from the anchor to the data end that a range end can have. `1.0`
+            is the min-max range, values above `1.0` go outside the data
+            range. Must not be smaller than `min_fraction_of_data_range`.
 
     Return:
         Instance of `_UniformSearchGrid`.
     """
-    return _UniformSearchGrid(relative_margin=relative_margin, max_clip=max_clip)
+    return _UniformSearchGrid(
+        min_fraction_of_data_range=min_fraction_of_data_range,
+        max_fraction_of_data_range=max_fraction_of_data_range,
+    )
 
 
 class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator], torch.nn.Module):
@@ -414,7 +471,11 @@ class MinErrorGridRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
         error_fn: The error function `(quantized_data, non_quantized_data)
             -> real-valued error` that is minimized
         num_candidates: The size of the search grid
-        search_grid_generator: Callable that defines search grid
+        search_grid_generator: Callable that defines search grid. The
+            default `uniform_search_grid()` is for weight range estimation
+            and never searches outside the data range. See
+            `uniform_search_grid` for other settings, for example for
+            activations.
         update_range_policy: Callable that defines whether quantizers
             should be updated per step.
         chunk_size: Number of candidates to evaluate in each batch. If `None`,

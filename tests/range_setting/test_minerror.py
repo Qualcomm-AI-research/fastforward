@@ -19,6 +19,7 @@ from fastforward.range_setting.min_error import (
     _UniformSearchGrid,
     mse_error,
     mse_grid,
+    uniform_search_grid,
 )
 
 
@@ -104,7 +105,12 @@ _SMALL_DATA_CASES = {
 }
 
 
-def _search_grid(data: list[float], symmetric: bool, allow_one_sided: bool = True) -> torch.Tensor:
+def _search_grid(
+    data: list[float],
+    symmetric: bool,
+    allow_one_sided: bool = True,
+    search_grid_generator: _UniformSearchGrid = _UniformSearchGrid(),
+) -> torch.Tensor:
     """Return the search grid of `mse_grid` for `data` as rows of `(min, max)`."""
     quantizer = LinearQuantizer(
         3,
@@ -112,7 +118,9 @@ def _search_grid(data: list[float], symmetric: bool, allow_one_sided: bool = Tru
         symmetric=symmetric,
         allow_one_sided=allow_one_sided,
     )
-    estimator = _MinAvgErrorGridEstimator(cast(SupportsRangeBasedOperator, quantizer))
+    estimator = _MinAvgErrorGridEstimator(
+        cast(SupportsRangeBasedOperator, quantizer), search_grid_generator=search_grid_generator
+    )
     estimator.setup_estimator(torch.tensor([data]))
     return torch.stack([estimator.min_threshold[:, 0], estimator.max_threshold[:, 0]], dim=1)
 
@@ -143,6 +151,53 @@ def test_mse_grid_candidates_are_inside_the_minmax_range(case: str, symmetric: b
     assert (candidates[:, 1] <= minmax_high + 1e-6).all(), (
         f"upper bound above the min-max range:\n{candidates}"
     )
+
+
+def _anchor(data: list[float], symmetric: bool) -> float:
+    """Return the fixed point that the search grid scales the data ends from."""
+    return 0.0 if symmetric else (min(data) + max(data)) / 2
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+@pytest.mark.parametrize("case", _SMALL_DATA_CASES)
+@pytest.mark.parametrize(
+    ("min_fraction", "max_fraction"), [(0.01, 1.0), (0.5, 1.0), (0.01, 1.2), (0.3, 1.1)]
+)
+def test_mse_grid_candidates_span_the_configured_fractions_of_the_data_range(
+    case: str, symmetric: bool, min_fraction: float, max_fraction: float
+) -> None:
+    # GIVEN small-scale data, and a search grid with the given fractions
+    data = _SMALL_DATA_CASES[case]
+    anchor = _anchor(data, symmetric)
+    minmax_low, minmax_high = _minmax_range(data, symmetric)
+    grid = uniform_search_grid(
+        min_fraction_of_data_range=min_fraction, max_fraction_of_data_range=max_fraction
+    )
+
+    # WHEN generating the mse_grid search grid
+    candidates = _search_grid(data, symmetric, allow_one_sided=False, search_grid_generator=grid)
+
+    # THEN each end of the candidates spans exactly `anchor + f * (data end - anchor)` for
+    # f from min_fraction to max_fraction
+    for column, data_end in ((0, minmax_low), (1, minmax_high)):
+        ends = candidates[:, column]
+        nearest = torch.tensor(anchor + min_fraction * (data_end - anchor))
+        farthest = torch.tensor(anchor + max_fraction * (data_end - anchor))
+        torch.testing.assert_close(ends.min(), torch.minimum(nearest, farthest))
+        torch.testing.assert_close(ends.max(), torch.maximum(nearest, farthest))
+
+
+@pytest.mark.parametrize(("min_fraction", "max_fraction"), [(0.0, 1.0), (-0.1, 1.0), (0.8, 0.5)])
+def test_uniform_search_grid_rejects_invalid_fractions(
+    min_fraction: float, max_fraction: float
+) -> None:
+    # GIVEN fractions that give empty ranges or an empty interval of fractions
+    # WHEN creating the search grid
+    # THEN a ValueError is raised
+    with pytest.raises(ValueError, match="min_fraction_of_data_range"):
+        uniform_search_grid(
+            min_fraction_of_data_range=min_fraction, max_fraction_of_data_range=max_fraction
+        )
 
 
 @pytest.mark.parametrize("allow_one_sided", [True, False])
