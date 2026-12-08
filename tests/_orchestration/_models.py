@@ -753,6 +753,126 @@ class DeviceCastModel(torch.nn.Module):
         return x * self.inv_freq.float().to(x.device)
 
 
+class DeviceDtypeCastModel(torch.nn.Module):
+    """Follows the input's runtime device via `.to(x.device, x.dtype)`.
+
+    torch.export bakes the device of `x` as a positional arg of `aten.to.device`.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.register_buffer("inv_freq", torch.ones(4, dtype=torch.float16))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Multiply by a buffer cast to the dtype and device of the input."""
+        assert isinstance(self.inv_freq, torch.Tensor)
+        return x * self.inv_freq.to(x.device, x.dtype)
+
+
+class OffloadedFactoryModel(torch.nn.Module):
+    """Makes a tensor with `torch.full` on the device of `x`, after it reads CPU tensors.
+
+    The second input and the buffer can stay on CPU, as with offloading, while `x` is on cuda.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.register_buffer("inv_freq", torch.ones(4, dtype=torch.float16))
+
+    def forward(
+        self, x: torch.Tensor, positions: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return `x` plus ones, and the positions times the frequencies on their own device."""
+        assert isinstance(self.inv_freq, torch.Tensor)
+        freqs = positions.float() * self.inv_freq.float()
+        ones = torch.full(x.shape, 1.0, dtype=x.dtype, device=x.device)
+        return x + ones, freqs
+
+
+class IntInputRotary(torch.nn.Module):
+    """Rotary-like fold that takes only a length and makes its tensor on the buffer device."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.register_buffer("inv_freq", torch.ones(4))
+        self.proj = torch.nn.Linear(4, 4)
+
+    def forward(self, length: int) -> torch.Tensor:
+        """Project a tensor of ones times the frequencies, with `length` rows."""
+        assert isinstance(self.inv_freq, torch.Tensor)
+        ones = torch.full((length, 4), 1.0, dtype=torch.float32, device=self.inv_freq.device)
+        return self.proj(ones * self.inv_freq)  # type: ignore[no-any-return]
+
+
+class IntInputRotaryModel(torch.nn.Module):
+    """Adds an `IntInputRotary` of the length of the input to a linear layer."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rotary = IntInputRotary()
+        self.linear = torch.nn.Linear(4, 4)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Add the rotary output for the rows of `x` to the linear output."""
+        return self.linear(x) + self.rotary(x.shape[0])  # type: ignore[no-any-return]
+
+
+class ExplicitDeviceModel(torch.nn.Module):
+    """Makes a tensor on the CPU by name, so its device does not follow the input."""
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Add the positions of the last dimension, made on the CPU, to `x`."""
+        return x + torch.arange(x.shape[-1], device="cpu")
+
+
+class SecondInputCastModel(torch.nn.Module):
+    """Casts its second input to its own device, which can differ from the first input."""
+
+    def forward(self, x: torch.Tensor, p: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return `x` doubled, and `p` cast to float64 on the device of `p`."""
+        return x * 2, p.to(dtype=torch.float64, device=p.device)
+
+
+class CpuFirstInputFactoryModel(torch.nn.Module):
+    """Makes a tensor on the device of its second input, after a CPU first input."""
+
+    def forward(
+        self, positions: torch.Tensor, x: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return `x` plus ones on the device of `x`, and `positions` doubled."""
+        ones = torch.full(x.shape, 1.0, dtype=x.dtype, device=x.device)
+        return x + ones, positions * 2
+
+
+class DeviceSpecOnes(torch.nn.Module):
+    """Makes a tensor of ones from a `(shape, device)` pair."""
+
+    def forward(self, spec: tuple[tuple[int, ...], torch.device]) -> torch.Tensor:
+        """Return ones of the shape and on the device of `spec`."""
+        shape, device = spec
+        return torch.ones(shape, device=device)
+
+
+class DeviceSpecModel(torch.nn.Module):
+    """Gives the device of its input, inside a tuple, to a child module."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ones = DeviceSpecOnes()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Multiply `x` by ones that the child makes on the device of `x`."""
+        return x * self.ones(((2, 4), x.device))  # type: ignore[no-any-return]
+
+
+class NoTensorInputModel(torch.nn.Module):
+    """Takes only an int, so no input names the device of the run."""
+
+    def forward(self, n: int) -> torch.Tensor:
+        """Return the first `n` even numbers."""
+        return torch.arange(n) * 2
+
+
 class MetadataArgRotary(torch.nn.Module):
     """Rotary embedding that reads its first input for the dtype only.
 

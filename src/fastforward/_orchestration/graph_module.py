@@ -727,6 +727,28 @@ class GraphModule(torch.nn.Module):
 
         return ref
 
+    def replace_all_uses_with(self, old: _BaseRef, new: _BaseRef) -> None:
+        """Replace `old` with `new` in each argument of a node and in each fold binding.
+
+        Args:
+            old: The reference to replace. Only a direct argument is replaced, not a reference
+                that wraps `old`.
+            new: The reference that replaces `old`.
+        """
+        self._invalidate_caches()
+
+        def replace(ref: _BaseRef) -> _BaseRef:
+            return new if ref == old else ref
+
+        for node_id, node in self._nodes.items():
+            self._nodes[node_id] = dataclasses.replace(
+                node,
+                args=tuple(replace(arg) for arg in node.args),
+                kwargs={key: replace(arg) for key, arg in node.kwargs.items()},
+            )
+        for fold_id, binding in self._fold_bindings.items():
+            self._fold_bindings[fold_id] = tuple(replace(ref) for ref in binding)
+
     def add_subgraph(
         self,
         name: str,

@@ -1,5 +1,18 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
+"""Layer-wise optimization of a model with `layerwise_optimize`.
+
+The orchestration schedules the data that each algorithm reads, and runs the program. It
+also places the data: each run has one compute device, the `compute` device of `Offload`,
+else the first non-CPU device of a parameter of the model.
+
+## Not supported
+
+* Multi-GPU: a model with weights on more than one GPU, for example one loaded with a
+  `device_map`. All calls of a run go to one compute device.
+* Transforms, for example rotations such as Hadamard.
+"""
+
 from __future__ import annotations
 
 import dataclasses
@@ -10,6 +23,7 @@ from itertools import islice
 from typing import Any
 
 import torch
+import torch.utils._pytree as pytree
 
 from fastforward._orchestration import registry
 from fastforward._orchestration.data_flow import FlowOp as FlowOp
@@ -31,8 +45,10 @@ from fastforward._orchestration.instruction_engine import (
     OffloadingStrategy,
     ProgramInputs,
     lifetime_management_pass,
+    placement_pass,
 )
 from fastforward._orchestration.instruction_engine import Offload as Offload
+from fastforward._orchestration.location import DeviceLocation
 from fastforward._orchestration.registry import Algorithm as Algorithm
 from fastforward._orchestration.registry import AlgorithmSpec as AlgorithmSpec
 from fastforward._orchestration.registry import register as register
@@ -124,8 +140,9 @@ class OrchestrationConfig:
     """How `layerwise_optimize` configures any orchestration optimization.
 
     Args:
-        offloading: Where weights and activations rest between uses. `None` keeps them
-            where they are at runtime. See also `Offload`.
+        offloading: Where weights and activations rest between uses. `None` keeps the
+            weights where they are, and runs each call on the device of the weights: the
+            first non-CPU device of a parameter, else CPU. See also `Offload`.
 
         grad_checkpoint: The modules for which gradient checkpointing is active: a module
             type, a module instance, an mpath query such as `ff.mpath.query("**/layers/*")`,
@@ -150,6 +167,12 @@ class OrchestrationConfig:
         if self.chunk_size is not None and self.chunk_size < 1:
             msg = f"chunk_size must be at least one, got {self.chunk_size}."
             raise ValueError(msg)
+
+
+def _weight_device(model: torch.nn.Module) -> DeviceLocation:
+    """Return the first non-CPU device of a parameter of `model`, else CPU."""
+    devices = (param.device for param in model.parameters() if param.device.type != "cpu")
+    return DeviceLocation(next(devices, torch.device("cpu")))
 
 
 def layerwise_optimize(
@@ -217,6 +240,11 @@ def layerwise_optimize(
     sample_kwargs = sample_kwargs or {}
 
     if graph is None:
+        # Export runs the model on the example input, so it must be where the weights are.
+        device = _weight_device(model).device
+        sample_args, sample_kwargs = pytree.tree_map_only(
+            torch.Tensor, lambda tensor: tensor.to(device), (sample_args, dict(sample_kwargs))
+        )
         graph = trace(model, *sample_args, **sample_kwargs)
 
     # (2) Resolve targets and reduce graph
@@ -247,6 +275,8 @@ def layerwise_optimize(
 
     # (4) Execute
     passes: list[InstructionPass] = [lifetime_management_pass]
+    if config.offloading is None:
+        passes.append(placement_pass(_weight_device(model)))
 
     with _ExecutionContext(graph, program, passes=passes, offloading=config.offloading):
         if config.chunk_size is None:

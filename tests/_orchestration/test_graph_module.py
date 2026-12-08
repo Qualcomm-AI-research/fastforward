@@ -14,6 +14,7 @@ from fastforward._orchestration.graph_module import (
     Group,
     InputRef,
     NodeRef,
+    Op,
     Region,
     Span,
     SubgraphSpec,
@@ -1166,3 +1167,30 @@ def test_readers_at_fold_resolution_reject_a_read_that_is_not_a_fold_argument() 
     # THEN the fold cannot read it, because no argument of the fold is that value
     with pytest.raises(ValueError, match="not an argument of the fold"):
         graph.readers(q_proj, folds=[mlp])
+
+
+def test_replace_all_uses_with_replaces_the_args_and_the_fold_bindings() -> None:
+    # GIVEN a fold whose leaf reads a marker, given to the fold as an argument
+    subgraph = GraphModule()
+    sub_x, sub_device = subgraph.add_input("x"), subgraph.add_input("device")
+    ones = subgraph.add_node(
+        "ones", torch.ones_like, [sub_x], {"device": sub_device}, op=Op.call_function
+    )
+    subgraph.add_output(ones)
+    graph = GraphModule()
+    x = graph.add_input("x")
+    marker = Const(None)
+    (out,) = graph.add_subgraph("fold", subgraph, [x, marker], original_module=torch.nn.Module())
+    assert isinstance(out, NodeRef)
+    graph.add_output(out)
+    device = graph.add_node("device", torch.nn.Identity(), [x])
+
+    # WHEN we replace the marker with the device node
+    graph.replace_all_uses_with(marker, device)
+
+    # THEN the leaf and the fold binding read the device node, and no node reads the marker
+    (fold_id,) = graph._fold_ids
+    assert graph._fold_bindings[fold_id] == (x, device)
+    assert graph.node(out).kwargs == {"device": device}
+    for node in graph._nodes.values():
+        assert marker not in (*node.args, *node.kwargs.values())

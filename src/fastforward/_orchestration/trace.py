@@ -31,6 +31,7 @@ from fastforward._orchestration.graph_module import (
     Op,
     _BaseRef,
 )
+from fastforward._orchestration.instruction_engine import runtime_device
 
 _MIN_TORCH_VERSION = Version("2.6.0")
 
@@ -142,16 +143,14 @@ def _is_export_guard(node: fx.Node) -> bool:
 def _strip_export_artifacts(graph: fx.Graph) -> None:
     """Remove what `torch.export` records about the trace-time environment.
 
-    Export traces one example input, so the graph keeps the properties of that input. Two
-    such records are removed:
+    Export traces one example input, so the graph keeps the properties of that input. One
+    such record is removed:
 
     * Side-effect-only guards (`aten._assert_*`, `aten.sym_constrain_range_*`) that assert a
       later input still matches the traced one. FF orchestration uses the eager modules, so
       they guard nothing, and they do harm: a guard is an op, so a call that only casts its
       input would count as a call that runs ops, and its parent would become a fold. In a fold
       graph, the guard would also reject every input with a different dtype or device.
-    * A `device` kwarg on a cast, which pins the cast to the trace device. Without the kwarg,
-      the cast keeps the device that the tensor already has.
 
     Args:
         graph: The flat graph of an exported program, modified in place.
@@ -159,8 +158,6 @@ def _strip_export_artifacts(graph: fx.Graph) -> None:
     for node in list(graph.nodes):
         if _is_export_guard(node):
             graph.erase_node(node)
-        elif node.op == "call_function" and "device" in node.kwargs and "dtype" in node.kwargs:
-            node.kwargs = {k: v for k, v in node.kwargs.items() if k != "device"}
 
 
 def _op_schema(node: fx.Node) -> torch._C.FunctionSchema | None:
@@ -952,17 +949,17 @@ class _CallSplitter:
         return graph
 
 
-def _contains_fx_node(x: Any) -> bool:
-    """Distinguish an arg subtree that references traced nodes from one that's a pure constant."""
+def _has_runtime_value(x: Any) -> bool:
+    """Whether an arg subtree holds a value of the run: a traced node or a device."""
     match x:
-        case fx.Node():
+        case fx.Node() | torch.device():
             return True
         case slice(start=s, stop=t, step=p):
-            return any(_contains_fx_node(i) for i in (s, t, p))
+            return any(_has_runtime_value(i) for i in (s, t, p))
         case tuple() | list():
-            return any(_contains_fx_node(i) for i in x)
+            return any(_has_runtime_value(i) for i in x)
         case dict():
-            return any(_contains_fx_node(v) for v in x.values())
+            return any(_has_runtime_value(v) for v in x.values())
         case _:
             return False
 
@@ -974,11 +971,23 @@ class _GraphBuilder:
     A child call that is a leaf becomes one `Op.torch_module` node that runs the module with the
     arguments of the call. A part of an input or of a child call output becomes an
     `AttributeRef`, so it is not a node.
+
+    Export bakes the trace device into each op or call that names a device, such as
+    `aten.full`, `aten.to` or a call `rotary(n, device=x.device)`. Orchestration places every
+    tensor of the run, so each such device becomes `device`, one marker for the whole trace. The
+    root graph replaces the marker with one `runtime_device` node, which the offloading pass can
+    replace with the compute device.
+
+    Args:
+        split: The fx graph of each fold call.
+        model: The traced model.
+        device: The marker of the run device, shared by the builders of all folds.
     """
 
-    def __init__(self, split: _SplitTrace, model: nn.Module) -> None:
+    def __init__(self, split: _SplitTrace, model: nn.Module, device: Const) -> None:
         self._split = split
         self._model = model
+        self._device = device
         self._graph = GraphModule()
         self._values: dict[fx.Node, Any] = {}
         self._parts: set[fx.Node] = set()
@@ -989,7 +998,9 @@ class _GraphBuilder:
             case fx.Node():
                 ref: _BaseRef = self._values[x]
                 return ref
-            case _ if not _contains_fx_node(x):
+            case torch.device():
+                return self._device
+            case _ if not _has_runtime_value(x):
                 return Const(x)
             case tuple() | list() as seq:
                 ctor = _make_tuple if isinstance(seq, tuple) else _make_list
@@ -1057,7 +1068,7 @@ class _GraphBuilder:
         call = self._split.calls[node]
         args, kwargs = self._convert_args(node)
         if call in self._split.graphs:
-            subgraph = _GraphBuilder(self._split, self._model).build(call)
+            subgraph = _GraphBuilder(self._split, self._model, self._device).build(call)
             (output,) = self._graph.add_subgraph(
                 call.name, subgraph, args, kwargs, original_module=call.module
             )
@@ -1107,6 +1118,10 @@ class _GraphBuilder:
                 case _:
                     msg = f"Unsupported fx op: {node.op!r}"
                     raise ValueError(msg)
+        if call.parent is None:
+            inputs = [ref for node, ref in self._values.items() if node.op == "placeholder"]
+            device = self._graph.add_node("run_device", runtime_device, inputs, op=Op.call_function)
+            self._graph.replace_all_uses_with(self._device, device)
         return self._graph
 
 
@@ -1155,4 +1170,4 @@ def trace(module: nn.Module, *args: Any, **kwargs: Any) -> GraphModule:
 
     _strip_export_artifacts(exported.graph)
     split = _CallSplitter(exported).split(recorder.root)
-    return _GraphBuilder(split, module).build(recorder.root)
+    return _GraphBuilder(split, module, Const(None)).build(recorder.root)

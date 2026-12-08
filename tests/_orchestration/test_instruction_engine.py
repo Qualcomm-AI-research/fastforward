@@ -56,6 +56,7 @@ from fastforward._orchestration.instruction_engine import (
     call_flow_op,
     lifetime_management_pass,
     loss_grad_outputs,
+    runtime_device,
     sum_grad_outputs,
 )
 from fastforward._orchestration.location import DeviceLocation, DiskLocation, Location
@@ -870,6 +871,58 @@ def test_activation_offloading_pass_moves_activations_for_free_functions() -> No
     for instruction in calls:
         assert instruction.input_location == compute
         assert instruction.output_location == storage
+
+
+def test_runtime_device_gives_the_first_non_cpu_device() -> None:
+    # GIVEN values with a CPU tensor before a tensor on the meta device
+    values = (3, {"positions": torch.empty(0)}, torch.empty(0, device="meta"))
+
+    # WHEN we ask for the runtime device
+    device = runtime_device(*values)
+
+    # THEN the non-CPU device wins over the CPU
+    assert device == torch.device("meta")
+
+
+def test_runtime_device_with_only_cpu_tensors_gives_the_cpu() -> None:
+    # GIVEN values with only CPU tensors, and the meta device as the default device
+    with torch.device("meta"):
+        # WHEN we ask for the runtime device
+        device = runtime_device(3, torch.empty(0, device="cpu"))
+
+    # THEN it is the CPU, not the default device
+    assert device == torch.device("cpu")
+
+
+def test_runtime_device_without_a_tensor_gives_the_default_device() -> None:
+    # GIVEN values without a tensor, and the meta device as the default device
+    with torch.device("meta"):
+        # WHEN we ask for the runtime device
+        device = runtime_device(3, None)
+
+    # THEN it is the default device
+    assert device == torch.device("meta")
+
+
+def test_offloading_gives_the_compute_device_to_a_runtime_device_call() -> None:
+    # GIVEN a graph where a free function reads the runtime device of a module output
+    graph = GraphModule()
+    inp = graph.add_input("x")
+    linear = graph.add_node("linear", torch.nn.Linear(4, 4), [inp])
+    device = graph.add_node("device", runtime_device, [linear], op=Op.call_function)
+    graph.add_output(device)
+    base = schedule(graph).instructions
+
+    # WHEN we apply offloading with a compute device
+    result = Offload(compute="cuda:0").create_instruction_pass(graph)(base)
+
+    # THEN the call gives the compute device and reads no input
+    (call,) = [i for i in result if isinstance(i, CallFunction)]
+    assert not call.args
+    assert not call.kwargs
+    assert call.input_location is None
+    assert call.output_location is None
+    assert call.caller() == torch.device("cuda:0")
 
 
 def test_activation_offloading_pass_rests_each_output_where_the_rule_names() -> None:

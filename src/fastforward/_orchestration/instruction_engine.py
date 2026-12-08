@@ -1634,9 +1634,60 @@ def _activation_offloading_pass(
     return tuple(new_instructions)
 
 
+def runtime_device(*values: Any) -> torch.device:
+    """Return the run device: the first non-CPU device of a tensor in `values`.
+
+    As in a PyTorch op on CPU and accelerator tensors, the accelerator wins over the CPU. Thus a
+    CPU input such as `position_ids` does not move the run off the accelerator.
+
+    Returns:
+        The first non-CPU device, else CPU if a tensor is on the CPU, else the default device.
+    """
+    tensors = [leaf for leaf in pytree.tree_leaves(values) if isinstance(leaf, torch.Tensor)]
+    for tensor in tensors:
+        if tensor.device.type != "cpu":
+            return tensor.device
+    return tensors[0].device if tensors else torch.get_default_device()
+
+
+def _runtime_device_pass(instructions: Instructions, device: torch.device) -> Instructions:
+    """Replace each `runtime_device` call with a constant `device`.
+
+    The trace gives each device of a traced op by one `runtime_device` call on the inputs of
+    the model. With offloading, every call runs on the compute device, so the device is known
+    before the run. The call gives it without arguments, so it reads no input, and one batch
+    of it is broadcast to every batch of the ops that read it.
+
+    Args:
+        instructions: Instruction sequence after the activation offloading pass.
+        device: The compute device.
+
+    Returns:
+        New instruction sequence in which each `runtime_device` call gives `device`.
+    """
+    return tuple(
+        dataclasses.replace(
+            instruction,
+            args=(),
+            kwargs={},
+            caller=functools.partial(_constant, device),
+            input_location=None,
+            output_location=None,
+        )
+        if isinstance(instruction, CallFunction) and instruction.caller is runtime_device
+        else instruction
+        for instruction in instructions
+    )
+
+
+def _constant(value: Any) -> Any:
+    """Return `value`."""
+    return value
+
+
 def _offloading_pass(
     instructions: Instructions,
-    compute: Location,
+    compute: DeviceLocation,
     weights: Location,
     activations: LocationPolicy,
     derived: Location,
@@ -1645,7 +1696,8 @@ def _offloading_pass(
     """Configure module placement and per-batch activation offloading.
 
     Composes `_weight_offloading_pass` and `_activation_offloading_pass` to handle both
-    module weight movement and per-batch activation movement.
+    module weight movement and per-batch activation movement. `_runtime_device_pass` then
+    gives the compute device to each traced op that names a device.
 
     Args:
         instructions: Original instruction sequence.
@@ -1660,10 +1712,33 @@ def _offloading_pass(
     """
     instructions = _weight_offloading_pass(instructions, compute, weights, graph)
     instructions = _activation_offloading_pass(instructions, compute, activations, derived)
+    instructions = _runtime_device_pass(instructions, compute.device)
 
     # Cancel out compute(M1) -> storage(M1) -> compute(M1) placements for any module M1.
     instructions = _cancel_module_round_trips(instructions, compute, weights)
     return instructions
+
+
+def placement_pass(compute: DeviceLocation) -> InstructionPass:
+    """Return the placement pass of a run without offloading.
+
+    As with `Offload`, the inputs of each call move to `compute`, and each traced op that
+    names a device gets `compute`. The weights stay where they are.
+
+    Args:
+        compute: The compute device.
+
+    Returns:
+        An `InstructionPass` that configures the placement.
+    """
+
+    def _pass(instructions: Instructions) -> Instructions:
+        instructions = _activation_offloading_pass(
+            instructions, compute, lambda _name: compute, compute
+        )
+        return _runtime_device_pass(instructions, compute.device)
+
+    return _pass
 
 
 def _cancel_module_round_trips(

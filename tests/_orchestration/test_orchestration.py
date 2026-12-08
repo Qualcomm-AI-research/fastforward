@@ -394,6 +394,59 @@ def test_layerwise_optimize_with_explicit_spec(two_linear: TwoLinear) -> None:
     assert torch.allclose(initial_w2, model.fc2.weight.data)
 
 
+requires_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+
+
+class _ShiftedBlock(nn.Module):
+    """A fold that makes a tensor on the device of its weight, as a rotary embedding does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fc = nn.Linear(8, 8)
+
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return torch.add(self.fc(x), torch.arange(8, device=self.fc.weight.device))
+
+
+class _ShiftedModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.block1 = _ShiftedBlock()
+        self.block2 = _ShiftedBlock()
+
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        output: torch.Tensor = self.block2(self.block1(x))
+        return output
+
+
+@requires_cuda
+@pytest.mark.parametrize("model_type", [TwoLinear, _ShiftedModel])
+def test_layerwise_optimize_without_offloading_runs_cpu_data_on_the_device_of_the_weights(
+    model_type: type[nn.Module],
+) -> None:
+    # GIVEN a model on CUDA and calibration data on the CPU, such as from a data loader
+    model = model_type().cuda().eval()
+    calibration = [torch.randn(2, 8) for _ in range(3)]
+    # The last layer, so that the run computes its input.
+    target = [module for module in model.modules() if isinstance(module, nn.Linear)][-1]
+    seen: list[nn.Module] = []
+
+    def record(module: nn.Module, *bundles: ActivationBundle) -> None:
+        del bundles
+        seen.append(module)
+
+    spec = AlgorithmSpec(fn=record, target=[target], flows=make_flows())
+
+    # WHEN we optimize without offloading
+    ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
+
+    # THEN the algorithm ran on the target, and the weights stay on CUDA
+    assert seen == [target]
+    assert target.weight.device.type == "cuda"
+
+
 def test_layerwise_optimize_with_multiple_specs(two_linear: TwoLinear) -> None:
     # GIVEN two specs with different algorithms targeting different modules
     model = two_linear.eval()

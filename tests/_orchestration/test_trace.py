@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
 # pylint: disable=missing-function-docstring
+import dataclasses
 import gc
 import importlib.util
 import operator
@@ -15,10 +16,13 @@ import torch.fx._pytree as fx_pytree
 import torch.utils._pytree as pytree
 
 from fastforward._orchestration.graph_module import (
+    Const,
     GraphModule,
     Op,
     reduce_resolution,
 )
+from fastforward._orchestration.instruction_engine import InstructionEngine, Offload, runtime_device
+from fastforward._orchestration.scheduler import schedule
 from fastforward._orchestration.trace import (
     _MIN_TORCH_VERSION,
     _after,
@@ -43,12 +47,17 @@ from ._models import (
     CastingBlock,
     CastingBlockStack,
     CatModel,
+    CpuFirstInputFactoryModel,
     DeviceCastModel,
+    DeviceDtypeCastModel,
+    DeviceSpecModel,
+    ExplicitDeviceModel,
     HiddenStateModel,
     IndexedLayerModel,
     InPlacePairBlock,
     InPlaceReadBetweenWrites,
     InPlaceRotary,
+    IntInputRotaryModel,
     KeylessStateModel,
     KwargForward,
     MixedOps,
@@ -61,6 +70,8 @@ from ._models import (
     NoAutocastLeaf,
     NoGradInFold,
     NoGradLeaf,
+    NoTensorInputModel,
+    OffloadedFactoryModel,
     PairBlock,
     PairLayerModel,
     PairOuter,
@@ -71,6 +82,7 @@ from ._models import (
     ScaledLeaf,
     ScalesByTensorAttribute,
     ScalesChildWeightInPlace,
+    SecondInputCastModel,
     SharedChild,
     SumOfCalls,
     TinyMLP,
@@ -591,7 +603,7 @@ def test_trace_tiny_llama_forward_matches_eager() -> None:
 
 
 def test_trace_keeps_dtype_layout_cast_device_agnostic(device_cast_model: DeviceCastModel) -> None:
-    """torch.export bakes x.device as a cpu literal; ff.trace strips it."""
+    """torch.export bakes x.device as a cpu literal; ff.trace reads the device at runtime."""
     # GIVEN a module whose forward follows x's runtime device via .float().to(x.device)
     model = device_cast_model.eval()
     example = torch.randn(1, 4)
@@ -605,12 +617,12 @@ def test_trace_keeps_dtype_layout_cast_device_agnostic(device_cast_model: Device
         assert node.kwargs["dtype"] is torch.float32
         assert node.kwargs["device"] == torch.device("cpu")
 
-    # THEN ff.trace strips the literal so the cast falls back to the input's runtime device
+    # THEN ff.trace replaces the literal, so the cast takes the input's runtime device
     graph = trace(model, example)
     matches = [n for n in graph._nodes.values() if "dtype" in n.kwargs]
     assert len(matches) >= 1
     for post_cast in matches:
-        assert "device" not in post_cast.kwargs
+        assert not isinstance(post_cast.kwargs.get("device"), torch.device)
 
     # AND the forward pass through the GraphModule matches eager DeviceCastModel.forward()
     with torch.no_grad():
@@ -618,6 +630,193 @@ def test_trace_keeps_dtype_layout_cast_device_agnostic(device_cast_model: Device
         got = graph(example)
 
     torch.testing.assert_close(got, expected)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+@pytest.mark.parametrize("model_type", [DeviceCastModel, DeviceDtypeCastModel])
+def test_trace_casts_an_offloaded_buffer_to_the_device_of_the_input(
+    model_type: type[torch.nn.Module],
+) -> None:
+    # GIVEN a model that casts its buffer to the device of its input, traced on CPU
+    model = model_type().eval()
+    x = torch.randn(2, 4)
+    graph = trace(model, x)
+
+    # WHEN we run the graph with the input on cuda and the buffer on CPU, as with offloading
+    with torch.no_grad():
+        got = graph(x.cuda())
+        expected = model(x.cuda())
+
+    # THEN the cast moved the buffer to the device of the input, as in eager
+    torch.testing.assert_close(got, expected)
+
+
+def test_trace_makes_the_tensor_of_a_factory_op_on_the_device_of_the_run() -> None:
+    # GIVEN a model that makes a tensor with `torch.full` on the device of its input, traced on CPU
+    model = OffloadedFactoryModel().eval()
+    x, positions = torch.randn(2, 4), torch.arange(4)
+    graph = trace(model, x, positions)
+
+    # WHEN we run the graph with the model and the inputs on the meta device
+    model.to("meta")
+    with torch.no_grad():
+        got, _ = graph(x.to("meta"), positions.to("meta"))
+
+    # THEN the factory op made its tensor on the meta device, not on the trace device
+    assert got.device == torch.device("meta")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_trace_makes_the_tensor_of_a_factory_op_on_the_device_of_the_first_input() -> None:
+    # GIVEN a model that makes a tensor with `torch.full` after it reads CPU tensors, traced on CPU
+    model = OffloadedFactoryModel().eval()
+    x, positions = torch.randn(2, 4), torch.arange(4)
+    graph = trace(model, x, positions)
+
+    # WHEN we run the graph with `x` on cuda, and the second input and the buffer on CPU
+    with torch.no_grad():
+        got = graph(x.cuda(), positions)
+        expected = model(x.cuda(), positions)
+
+    # THEN the factory op made its tensor on the device of `x`, as in eager
+    torch.testing.assert_close(got, expected)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+@pytest.mark.parametrize(("trace_device", "run_device"), [("cpu", "cuda"), ("cuda", "cpu")])
+def test_trace_makes_the_tensor_of_a_factory_op_on_the_device_of_the_module_without_input(
+    trace_device: str, run_device: str
+) -> None:
+    # GIVEN a model with a fold that takes only an int and makes a tensor on its buffer device
+    model = IntInputRotaryModel().eval().to(trace_device)
+    x = torch.randn(3, 4, device=trace_device)
+    graph = trace(model, x)
+
+    # WHEN we run the graph and the model on another device
+    model.to(run_device)
+    x = x.to(run_device)
+    with torch.no_grad():
+        got = graph(x)
+        expected = model(x)
+
+    # THEN the factory op made its tensor on the device of the buffer, as in eager
+    torch.testing.assert_close(got, expected)
+
+
+@pytest.mark.parametrize(
+    "model_type", [DeviceCastModel, DeviceDtypeCastModel, ExplicitDeviceModel, DeviceSpecModel]
+)
+def test_trace_gives_each_traced_device_by_one_run_device_node(
+    model_type: type[torch.nn.Module],
+) -> None:
+    # GIVEN a model whose ops or child calls name a device
+    model = model_type().eval()
+
+    # WHEN we trace it
+    graph = trace(model, torch.randn(2, 4))
+
+    # THEN no node keeps a device as a constant, and one node gives the device of the run
+    for node in graph._nodes.values():
+        for arg in (*node.args, *node.kwargs.values()):
+            assert not (isinstance(arg, Const) and isinstance(arg.value, torch.device))
+    devices = [node for node in graph._nodes.values() if node.target is runtime_device]
+    assert len(devices) == 1
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_trace_makes_a_tensor_with_a_named_device_on_the_device_of_the_run() -> None:
+    # GIVEN a model that makes a tensor on the CPU by name, traced on CPU
+    model = ExplicitDeviceModel().eval()
+    graph = trace(model, torch.randn(2, 4))
+
+    # WHEN we run the graph with the input on cuda
+    with torch.no_grad():
+        got = graph(torch.zeros(2, 4, device="cuda"))
+
+    # THEN orchestration placed the tensor on the device of the run, and not on the CPU
+    assert got.device.type == "cuda"
+    torch.testing.assert_close(got.cpu(), torch.arange(4.0).expand(2, 4))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_trace_runs_on_the_accelerator_after_a_cpu_first_input() -> None:
+    # GIVEN a model that makes a tensor on the device of its second input, traced on CPU
+    model = CpuFirstInputFactoryModel().eval()
+    positions, x = torch.arange(4), torch.randn(2, 4)
+    graph = trace(model, positions, x)
+
+    # WHEN we run the graph with the first input on CPU and the second input on cuda
+    with torch.no_grad():
+        got, _ = graph(positions, x.cuda())
+        expected, _ = model(positions, x.cuda())
+
+    # THEN the tensor is on cuda, as in eager mode, because the accelerator wins over the CPU
+    assert got.device.type == "cuda"
+    torch.testing.assert_close(got, expected)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_trace_casts_a_second_input_to_the_device_of_the_run() -> None:
+    # GIVEN a model that casts its second input to its own device, traced on CPU
+    model = SecondInputCastModel().eval()
+    x, p = torch.randn(2, 4), torch.randn(3)
+    graph = trace(model, x, p)
+
+    # WHEN we run the graph with the first input on cuda and the second input on CPU
+    with torch.no_grad():
+        _, got = graph(x.cuda(), p)
+
+    # THEN the cast moved the second input to the device of the run, the first input
+    assert got.device.type == "cuda"
+    torch.testing.assert_close(got.cpu(), p.double())
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_trace_gives_the_device_of_the_run_to_a_child_call() -> None:
+    # GIVEN a model that gives the device of its input, inside a tuple, to a child module
+    model = DeviceSpecModel().eval()
+    x = torch.randn(2, 4)
+    graph = trace(model, x)
+
+    # WHEN we run the graph with the input on cuda
+    with torch.no_grad():
+        got = graph(x.cuda())
+        expected = model(x.cuda())
+
+    # THEN the child made its tensor on cuda, as in eager
+    torch.testing.assert_close(got, expected)
+
+
+def test_trace_without_a_tensor_input_uses_the_default_device() -> None:
+    # GIVEN a model that takes only an int, traced on CPU
+    graph = trace(NoTensorInputModel().eval(), 3)
+
+    # WHEN we run the graph with the meta device as the default device
+    with torch.no_grad(), torch.device("meta"):
+        got = graph(3)
+
+    # THEN the factory op made its tensor on the default device
+    assert got.device == torch.device("meta")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_trace_under_offloading_gives_the_compute_device_to_each_traced_device() -> None:
+    # GIVEN a model that makes a tensor on the device of its input, traced on CPU
+    model = OffloadedFactoryModel().eval()
+    x, positions = torch.randn(2, 4), torch.arange(4)
+    graph = trace(model, x, positions)
+    program = schedule(graph)
+    offload = Offload(compute="cuda").create_instruction_pass(graph)
+    program = dataclasses.replace(program, instructions=offload(program.instructions))
+
+    # WHEN we run the program with the model and the inputs on CPU, and compute on cuda
+    with torch.no_grad():
+        (outputs,) = InstructionEngine().run(program, x, positions).values()
+    ((got, _),) = outputs
+
+    # THEN the factory op made its tensor on the compute device, so the add ran there
+    expected, _ = model(x, positions)
+    torch.testing.assert_close(got.cpu(), expected)
 
 
 def test_trace_runs_the_original_module_that_reads_an_input_for_its_dtype_only() -> None:
