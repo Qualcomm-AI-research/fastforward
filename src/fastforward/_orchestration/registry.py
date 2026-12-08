@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import operator
 
 from collections.abc import Callable, Generator, Sequence
 from typing import Any, Iterator, Mapping, TypeAlias
@@ -41,7 +42,6 @@ from fastforward.algorithms.yaqa import (
     calculate_kronecker_factors,
     combine_kronecker_factors,
     finalize_kronecker_factors,
-    model_logits,
     sampled_nll,
     yaqa,
 )
@@ -269,7 +269,9 @@ register(
             combine=combine_kronecker_factors,
             finalize=finalize_kronecker_factors,
             inputs=InputActivations("original"),
-            gradients=Gradient(sampled_nll, logits=ModelOutputs("original", select=model_logits)),
+            gradients=Gradient(
+                sampled_nll, logits=ModelOutputs("original", select=operator.attrgetter("logits"))
+            ),
         )
     ],
 )

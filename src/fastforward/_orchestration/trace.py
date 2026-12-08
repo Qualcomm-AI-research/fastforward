@@ -10,6 +10,7 @@ import inspect
 import operator
 import warnings
 
+from collections.abc import Mapping
 from typing import Any, Callable, Iterator
 
 import torch
@@ -90,6 +91,74 @@ def _make_slice(start: Any = None, stop: Any = None, step: Any = None) -> slice:
 
 def _make_dict(**items: Any) -> dict[str, Any]:
     return items
+
+
+# The nodes that build a container from its parts.
+_PACKERS = (_make_tuple, _make_list, _make_dict, pytree.tree_unflatten)
+
+
+def packed_part(graph: GraphModule, ref: _BaseRef) -> _BaseRef:
+    """Return the ref of the part that `ref` names, as the graph built it.
+
+    The graph builds each container of the traced code, like a dict, a tuple or a Hugging Face
+    `ModelOutput`, in one node from the refs of its parts. `ref` names a part by keys, attribute
+    names and indices from such a node, like `output.logits`. The ref of the part is the
+    argument of that node, so the other parts are not needed to compute it.
+
+    Args:
+        graph: The graph that `ref` refers to.
+        ref: A node or graph input, or a part of it.
+
+    Returns:
+        The ref of the part, or `ref` if it names no part.
+
+    Raises:
+        ValueError: If a step of the path is not a key, attribute name or index, or if it reads
+            a value that the graph did not build as a container, or that has no such part.
+    """
+    part, path = ref.unwrap_path()
+    # A ref takes any key, like the slice of `output.logits[:, -1]`, not only a str or an int.
+    if invalid := [step for step in path if type(step) not in (str, int)]:
+        msg = f"A part is named by keys, attribute names and indices, not by {invalid[0]!r}."
+        raise ValueError(msg)
+    steps = list(path)
+    while steps:
+        if not isinstance(part, NodeRef) or (node := graph.node(part)).target not in _PACKERS:
+            msg = (
+                f"Cannot read {steps[0]!r} of {part}, because the traced code did not build "
+                + "it as a container."
+            )
+            raise ValueError(msg)
+        # The parts of the container as the indices of their refs in `leaves`.
+        tree: Any
+        if node.target is _make_dict:
+            tree, leaves = {key: i for i, key in enumerate(node.kwargs)}, list(node.kwargs.values())
+        elif node.target is pytree.tree_unflatten:
+            leaf_list, spec = node.args
+            assert isinstance(leaf_list, NodeRef) and isinstance(spec, Const)
+            leaves = list(graph.node(leaf_list).args)
+            tree = pytree.tree_unflatten(list(range(len(leaves))), spec.value)
+        else:
+            tree, leaves = tuple(range(len(node.args))), list(node.args)
+        while steps and not isinstance(tree, int):
+            step = steps.pop(0)
+            try:
+                tree = (
+                    tree[step]
+                    if isinstance(tree, Mapping) or isinstance(step, int)
+                    else getattr(tree, step)
+                )
+            except (KeyError, IndexError, TypeError, AttributeError) as error:
+                msg = f"The value of {part} has no part {step!r}."
+                raise ValueError(msg) from error
+        if not isinstance(tree, int):
+            msg = f"{ref} names a container inside the value of {part}, not one value."
+            raise ValueError(msg)
+        part = leaves[tree]
+        if steps:
+            part, inner = part.unwrap_path()
+            steps[:0] = inner
+    return part
 
 
 def _has_attribute(root: nn.Module, attr_path: str) -> bool:

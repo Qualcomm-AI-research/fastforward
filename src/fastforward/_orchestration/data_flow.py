@@ -49,13 +49,16 @@ def empirical_nll(logits, labels):
 ```
 
 A model that returns an object, like a Hugging Face model, gives `ModelOutputs` a `select`
-function. The function gets the outputs of a batch and returns what the objective reads:
+function that names the part that the objective reads:
 
 ```python
 logits = ModelOutputs("original", select=operator.attrgetter("logits"))
 fisher = Gradient(sampled_nll, logits=logits)
 # sampled_nll gets the logits tensor of each batch, and not the output object.
 ```
+
+The other parts are then not computed, like the loss that a Hugging Face model computes
+when the data has labels.
 
 All regions that read equal `Gradient` flows share one call of the function and
 one backward step per node. The gradients show the weights from before every
@@ -292,14 +295,15 @@ class ModelOutputs:
 
     Args:
         generator: The flow generator the outputs are produced under.
-        select: Reads what the objective needs from the outputs of one batch. It is called
-            as `select(*outputs)`. A traced model has one output, the value that its forward
-            returns. It returns a value computed from the outputs, such as
-            `operator.attrgetter("logits")` for a model that returns an object with logits,
-            or `lambda output: output.logits.to(device)` to move them to another device.
-            The objective gets that value for each batch, and the gradient goes back to
-            the outputs through it. The default gives the outputs unchanged. Copies are
-            held for all batches, so prefer a view.
+        select: Names the part of the model output that the objective reads, by keys,
+            attribute names and indices, such as `lambda output: output.logits` or
+            `lambda output: output["logits"]`. It is called once, as `select(*outputs)`, on
+            references to the outputs, so it cannot compute; the objective does that. The
+            part must be built in the traced code, not in a leaf module, like each part of
+            the dict, tuple, dataclass or Hugging Face `ModelOutput` that the forward of a
+            model returns. The other parts are not computed. All `ModelOutputs` of one
+            gradient must select the same part. The default, `None`, gives the outputs
+            unchanged; use it for a model that returns a tensor.
     """
 
     generator: FlowGenerator = attrs.field(converter=_to_generator)
@@ -335,7 +339,7 @@ class Gradient(DataFlow):
     Args:
         f: The loss function. It yields one real scalar loss per batch.
         **sources: The keyword arguments of `f`. A `ModelOutputs` source becomes
-            a series of model outputs, or of what its `select` returns for them, one
+            a series of model outputs, or of the part that its `select` names, one
             item per batch. Other values (e.g. a label data loader) go to `f` without
             change.
     """

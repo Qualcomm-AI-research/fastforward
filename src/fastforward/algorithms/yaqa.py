@@ -419,34 +419,6 @@ def _feedback(error: torch.Tensor, l_out: torch.Tensor, l_in: torch.Tensor) -> t
     return strict_out @ error @ l_in + error @ strict_in
 
 
-def model_logits(output: Any) -> torch.Tensor:
-    """Return the logits in the output of a model.
-
-    This is the `select` of the `ModelOutputs` that `sampled_nll` reads in the default flow of
-    `yaqa`. A model that returns a tensor returns the logits. A Hugging Face causal language
-    model returns an object that holds the logits in its `logits` attribute.
-
-    Args:
-        output: The output of the model for one batch.
-
-    Returns:
-        The logits tensor.
-
-    Raises:
-        TypeError: If `output` is not a tensor and has no `logits` tensor.
-    """
-    if isinstance(output, torch.Tensor):
-        return output
-    logits = getattr(output, "logits", None)
-    if not isinstance(logits, torch.Tensor):
-        msg = (
-            f"Cannot read logits from a model output of type {type(output).__name__!r}. "
-            + "Give the `ModelOutputs` of the YAQA flow a `select` that returns the logits tensor."
-        )
-        raise TypeError(msg)
-    return logits
-
-
 def sampled_nll(
     logits: _Batches, dtype: torch.dtype | None = torch.float32
 ) -> Iterator[torch.Tensor]:
@@ -458,10 +430,9 @@ def sampled_nll(
     every sequence keeps its own gradient scale.
 
     The loss is computed on the device of the logits, and the labels are sampled with the global
-    random number generator of torch. The `ModelOutputs` of the default flow of `yaqa` uses
-    `model_logits` as its `select`, so it reads the logits of a model that returns a tensor and
-    of a Hugging Face model. Another `select` can read the logits from other output objects, or
-    move them to the device where the loss is to be computed.
+    random number generator of torch. The `ModelOutputs` of the default flow of `yaqa` selects
+    the `logits` of the model output, like that of a Hugging Face model. A model that returns
+    the logits as a tensor needs a flow with `select=None`.
 
     Args:
         logits: The logits of the model, one batch per entry. The single arg has shape

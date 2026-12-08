@@ -67,7 +67,7 @@ from fastforward._orchestration.scheduler import (
     bind_flows,
     schedule,
 )
-from fastforward._orchestration.trace import _MIN_TORCH_VERSION, trace
+from fastforward._orchestration.trace import _MIN_TORCH_VERSION, packed_part, trace
 from packaging.version import Version
 from typing_extensions import override
 
@@ -856,7 +856,7 @@ def _autograd(
     model: torch.nn.Module,
     regions: list[torch.nn.Module],
     batches: list[torch.Tensor],
-    loss: Callable[[int, torch.Tensor], torch.Tensor] = _square_reference,
+    loss: Callable[[int, Any], torch.Tensor] = _square_reference,
 ) -> dict[torch.nn.Module, list[torch.Tensor]]:
     """The gradient of `loss` at the output of each region, by full-model autograd."""
     grads: dict[torch.nn.Module, list[torch.Tensor]] = {region: [] for region in regions}
@@ -988,6 +988,146 @@ def test_gradients_with_a_select_agree_with_autograd_of_the_selected_output() ->
     # THEN every region reads the gradients of the loss of the selected output
     for module in modules:
         _assert_close(recorder.reads[module], expected[module])
+
+
+class _WithLoss(torch.nn.Module):
+    """Returns the logits of `model` next to a loss of them, like a Hugging Face model."""
+
+    def __init__(self, model: TwoLinear) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+        """Forward pass: {"logits": model(x), "loss": mean of the squares of model(x)}."""
+        logits = self.model(x)
+        return {"logits": logits, "loss": logits.square().mean()}
+
+
+def _logits(output: Any) -> Any:
+    return output["logits"]
+
+
+@pytest.mark.parametrize(("select", "computes_loss"), [(_logits, False), (None, True)])
+def test_a_select_does_not_compute_the_other_parts_of_the_output(
+    select: Callable[..., Any] | None, computes_loss: bool
+) -> None:
+    # GIVEN a model that returns its logits next to a loss, and a gradient that reads the
+    # logits, or the full output
+    model = _WithLoss(TwoLinear()).eval()
+    graph = trace(model, torch.randn(2, 3, 8))
+    flow = Gradient(_square_loss, outputs=ModelOutputs(ORIGINAL, select=select))
+
+    # WHEN scheduling
+    program = schedule(graph, [SubgraphSpec(region=model.model.fc1, fn=_noop, flows=[flow])])
+
+    # THEN the loss is computed only for the full output
+    loss = packed_part(graph, graph._outputs[0]["loss"])
+    targets = {getattr(instruction, "target", None) for instruction in program.instructions}
+    assert (loss in targets) == computes_loss
+
+
+@pytest.mark.parametrize(
+    ("select", "match"),
+    [
+        (lambda output: output["labels"], "has no part 'labels'"),
+        (lambda output: output["logits"].float(), "cannot compute"),
+        (lambda output: output["logits"][:, -1], "not by"),
+        (lambda output: output["logits"].shape, "did not build it as a container"),
+    ],
+    ids=["unknown-key", "method-call", "slice", "past-a-tensor"],
+)
+def test_a_select_that_does_not_name_a_part_is_rejected(
+    select: Callable[..., Any], match: str
+) -> None:
+    # GIVEN a model that returns a dict, and a select that does not name one of its parts
+    model = _WithLoss(TwoLinear()).eval()
+    graph = trace(model, torch.randn(2, 3, 8))
+    flow = Gradient(_square_loss, outputs=ModelOutputs(ORIGINAL, select=select))
+
+    # WHEN/THEN scheduling raises
+    with pytest.raises(ValueError, match=match):
+        schedule(graph, [SubgraphSpec(region=model.model.fc1, fn=_noop, flows=[flow])])
+
+
+class _WithScale(torch.nn.Module):
+    """Returns the logits of `model` next to a constant, which the trace keeps as a literal."""
+
+    def __init__(self, model: TwoLinear) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, x: torch.Tensor) -> dict[str, Any]:
+        """Forward pass: {"logits": model(x), "scale": 2.0}."""
+        return {"logits": self.model(x), "scale": 2.0}
+
+
+def test_a_select_of_a_constant_is_rejected() -> None:
+    # GIVEN a model that returns a constant next to its logits, and a select of the constant
+    model = _WithScale(TwoLinear()).eval()
+    graph = trace(model, torch.randn(2, 3, 8))
+    flow = Gradient(_square_loss, outputs=ModelOutputs(ORIGINAL, select=lambda o: o["scale"]))
+
+    # WHEN/THEN scheduling raises, because no gradient flows from a constant
+    with pytest.raises(ValueError, match="names the constant 2.0"):
+        schedule(graph, [SubgraphSpec(region=model.model.fc1, fn=_noop, flows=[flow])])
+
+
+def test_gradients_that_select_different_parts_agree_with_autograd_of_their_part() -> None:
+    # GIVEN a model that returns its logits next to a loss, and two regions whose gradients
+    # read different parts of the output
+    model = _WithLoss(TwoLinear()).eval()
+    batches = [torch.randn(2, 3, 8) for _ in range(2)]
+    fc1, fc2 = model.model.fc1, model.model.fc2
+    expected = {
+        fc1: _autograd(model, [fc1], batches, lambda i, out: _square_reference(i, out["logits"])),
+        fc2: _autograd(model, [fc2], batches, lambda i, out: _square_reference(i, out["loss"])),
+    }
+    recorder = _Recorder()
+    specs = [
+        SubgraphSpec(
+            region=region,
+            fn=recorder,
+            flows=[Gradient(_square_loss, outputs=ModelOutputs(ORIGINAL, select=select))],
+        )
+        for region, select in [(fc1, _logits), (fc2, lambda output: output["loss"])]
+    ]
+
+    # WHEN scheduling and running
+    _run(schedule(trace(model, batches[0]), specs), batches)
+
+    # THEN each region reads the gradients of the loss of its own part
+    for region in [fc1, fc2]:
+        _assert_close(recorder.reads[region], expected[region][region])
+
+
+def _two_output_loss(logits: ActivationBundle, loss: ActivationBundle) -> Iterator[torch.Tensor]:
+    """Yield the sum of both model outputs for each batch."""
+    for ((one,), _), ((two,), _) in zip(logits, loss):
+        yield one.sum() + two.sum()
+
+
+@pytest.mark.parametrize(
+    ("other", "rejected"),
+    [(lambda output: output["logits"], False), (lambda output: output["loss"], True)],
+    ids=["same-part", "other-part"],
+)
+def test_the_model_outputs_of_one_gradient_must_select_the_same_part(
+    other: Callable[..., Any], rejected: bool
+) -> None:
+    # GIVEN one gradient that reads the model outputs twice, through two selects
+    model = _WithLoss(TwoLinear()).eval()
+    graph = trace(model, torch.randn(2, 3, 8))
+    flow = Gradient(
+        _two_output_loss,
+        logits=ModelOutputs(ORIGINAL, select=_logits),
+        loss=ModelOutputs(ORIGINAL, select=other),
+    )
+
+    # WHEN/THEN scheduling raises only if they select different parts
+    with (
+        pytest.raises(ValueError, match="must select the same part") if rejected else nullcontext()
+    ):
+        schedule(graph, [SubgraphSpec(region=model.model.fc1, fn=_noop, flows=[flow])])
 
 
 class _LastOfTuple(torch.nn.Module):

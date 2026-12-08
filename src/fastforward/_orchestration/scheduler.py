@@ -84,12 +84,14 @@ from fastforward._orchestration.instruction_engine import (
     RunDelegate,
     StoreValue,
     StreamKey,
+    _fmt_callable,
     assemble_grad_output,
     call_combining_flow_op,
     call_flow_op,
     loss_grad_outputs,
     sum_grad_outputs,
 )
+from fastforward._orchestration.trace import packed_part
 
 
 @dataclasses.dataclass(frozen=True)
@@ -444,6 +446,12 @@ class Scheduler:
         self, graph: GraphModule, *, chunked: bool = False, checkpoint: Collection[NodeRef] = ()
     ) -> None:
         self.graph = graph
+        # The backward state of each gradient, computed when the gradient is first scheduled.
+        self._loss_outputs_of: dict[Gradient, list[_BaseRef]] = {}
+        self._output_uses_of: dict[
+            Gradient, dict[NodeRef | InputRef, list[tuple[int, AttributePath]]]
+        ] = {}
+        self._differentiable_of: dict[Gradient, frozenset[NodeRef | InputRef]] = {}
         self.chunked = chunked
         self.instructions: list[Instruction] = []
         self.register: set[Value] = set()
@@ -546,32 +554,41 @@ class Scheduler:
             )
         }
 
-    @cached_property
-    def _output_uses(self) -> dict[NodeRef | InputRef, list[tuple[int, AttributePath]]]:
-        """The position of each graph output, and the part of the value it is."""
-        uses: dict[NodeRef | InputRef, list[tuple[int, AttributePath]]] = collections.defaultdict(
-            list
-        )
-        for position, output in enumerate(self.graph._outputs):
-            base, path = output.unwrap_path()
-            if isinstance(base, NodeRef | InputRef):
-                uses[base].append((position, path))
-        return uses
+    def _loss_outputs(self, gradient: Gradient) -> list[_BaseRef]:
+        """The parts of the graph outputs that the objective of `gradient` reads."""
+        if gradient not in self._loss_outputs_of:
+            self._loss_outputs_of[gradient] = _loss_outputs(self.graph, gradient)
+        return self._loss_outputs_of[gradient]
 
-    @cached_property
-    def _differentiable(self) -> frozenset[NodeRef | InputRef]:
-        """The node outputs and graph inputs that reach the graph outputs, so get a gradient."""
-        reached: set[NodeRef | InputRef] = set()
-        bases: list[NodeRef | InputRef] = [
-            *reversed(self.graph.topo_order),
-            *self.graph._inputs.values(),
-        ]
-        for base in bases:
-            if base in self._output_uses or any(
-                node in reached for node, _, _ in self.graph.readers(base)
-            ):
-                reached.add(base)
-        return frozenset(reached)
+    def _output_uses(
+        self, gradient: Gradient
+    ) -> dict[NodeRef | InputRef, list[tuple[int, AttributePath]]]:
+        """The position of each output that the objective of `gradient` reads, and its part."""
+        if gradient not in self._output_uses_of:
+            uses: dict[NodeRef | InputRef, list[tuple[int, AttributePath]]] = (
+                collections.defaultdict(list)
+            )
+            for position, output in enumerate(self._loss_outputs(gradient)):
+                base, path = output.unwrap_path()
+                if isinstance(base, NodeRef | InputRef):
+                    uses[base].append((position, path))
+            self._output_uses_of[gradient] = uses
+        return self._output_uses_of[gradient]
+
+    def _differentiable(self, gradient: Gradient) -> frozenset[NodeRef | InputRef]:
+        """The node outputs and graph inputs that reach the objective of `gradient`."""
+        if gradient not in self._differentiable_of:
+            uses = self._output_uses(gradient)
+            reached: set[NodeRef | InputRef] = set()
+            bases: list[NodeRef | InputRef] = [
+                *reversed(self.graph.topo_order),
+                *self.graph._inputs.values(),
+            ]
+            for base in bases:
+                if base in uses or any(node in reached for node, _, _ in self.graph.readers(base)):
+                    reached.add(base)
+            self._differentiable_of[gradient] = frozenset(reached)
+        return self._differentiable_of[gradient]
 
     def production_order(self, value: Value) -> list[Value]:
         """The values to call, inputs first, to put `value` in the register.
@@ -728,7 +745,7 @@ class Scheduler:
                 stack.append(self._fold_outputs[self._fold_of[base]])
                 continue
             for node, _, _ in self.graph.readers(base, self._folds):
-                if self._output(node) in self._differentiable:
+                if self._output(node) in self._differentiable(ref.gradient):
                     stack.append(self._output(node))
 
         # A gradient needs the gradients of the nodes that read it, so they go first.
@@ -751,12 +768,12 @@ class Scheduler:
         context = generator.context
         base = ref.reference
         parts: list[tuple[AttributePath, _BaseRef]] = []
-        if base in self._differentiable:
-            for position, path in self._output_uses[base]:
+        if base in self._differentiable(ref.gradient):
+            for position, path in self._output_uses(ref.gradient)[base]:
                 loss_grads = self._schedule_loss_grads(ref.gradient, generator, position)
                 parts.extend((path, loss_grad) for loss_grad in loss_grads)
             for node, argument, read in self.graph.readers(base, self._folds):
-                if self._output(node) in self._differentiable:
+                if self._output(node) in self._differentiable(ref.gradient):
                     vjp = self._schedule_vjp(node, ref.gradient, generator)
                     _, path = read.unwrap_path()
                     parts.append((path, vjp[argument]))
@@ -804,13 +821,12 @@ class Scheduler:
         The objective is called once for all graph outputs.
         """
         names = list(gradient.outputs)
-        selects = {name: source.select for name, source in gradient.outputs.items()}
         loss_grads = [LossGradRef(gradient, name, position) for name in names]
         # The objective already ran for another graph output, so do not call it again.
         if self.timeline.value(loss_grads[0], generator) in self.register:
             return loss_grads
 
-        outputs = list(self.graph._outputs)
+        outputs = self._loss_outputs(gradient)
         for output in outputs:
             if isinstance(base := output.unwrap_ref(), NodeRef):
                 self.schedule_value(self.timeline.value(base, generator), cache=True)
@@ -821,7 +837,7 @@ class Scheduler:
         ]
         self.instructions.append(
             RunDelegate(
-                fn=functools.partial(loss_grad_outputs, gradient.f, selects, gradient.values),
+                fn=functools.partial(loss_grad_outputs, gradient.f, names, gradient.values),
                 bundles=[BundleSpec(generator.context, outputs) for _ in names],
                 targets=[(target, generator.context) for target in targets],
             )
@@ -979,6 +995,46 @@ class Scheduler:
             self.schedule_intervention(intervention)
 
         return self.instructions
+
+
+def _loss_outputs(graph: GraphModule, gradient: Gradient) -> list[_BaseRef]:
+    """Return the parts of the graph outputs that the objective of `gradient` reads.
+
+    The `select` of each `ModelOutputs` source runs once, on the refs of the graph outputs. The
+    part that it names is the ref that the graph built the output from, so the scheduler does
+    not compute the other parts, like the loss of a Hugging Face model.
+
+    Raises:
+        ValueError: If a `select` does not name a part of the graph outputs, if it names a
+            constant, or if two `ModelOutputs` sources of `gradient` name different parts.
+    """
+    selected: set[tuple[_BaseRef, ...]] = set()
+    for name, source in gradient.outputs.items():
+        if source.select is None:
+            selected.add(tuple(graph._outputs))
+            continue
+        try:
+            part = packed_part(graph, source.select(*graph._outputs))
+            if isinstance(part, Const):
+                msg = f"It names the constant {part.value!r}, which has no gradient."
+                raise ValueError(msg)
+            selected.add((part,))
+        except (AttributeError, TypeError, ValueError) as error:
+            msg = (
+                f"The select of the model outputs {name!r} of {_fmt_callable(gradient.f)} "
+                + "must name one part of the model output, like `lambda output: "
+                + "output.logits`. It runs on references to the outputs, so it cannot compute; "
+                + f"do that in the objective, or use select=None. {error}"
+            )
+            raise ValueError(msg) from error
+    if len(selected) > 1:
+        msg = (
+            f"All model outputs of {_fmt_callable(gradient.f)} must select the same part, but "
+            + f"they select {sorted(map(str, selected))}. Use select=None and read the parts "
+            + "in the objective."
+        )
+        raise ValueError(msg)
+    return list(selected.pop()) if selected else list(graph._outputs)
 
 
 def _check_fold_vjp(graph: GraphModule, fold: NodeRef, leaves: set[NodeRef]) -> None:
