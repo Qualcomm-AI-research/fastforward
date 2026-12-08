@@ -3896,13 +3896,13 @@ where they are at runtime. See also <code>Offload</code>.</p>
                 <code>grad_checkpoint</code>
             </td>
             <td>
-                  <code><span title="fastforward._orchestration.registry.TargetType">TargetType</span> | <span title="fastforward._orchestration.registry.Selector">Selector</span> | None</code>
+                  <code><span title="fastforward._orchestration.targets.ModuleTargets">ModuleTargets</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The modules for which gradient checkpointing is active. Accepts the
-same forms as the <code>targets</code> argument of <code>layerwise_optimize</code>, for example
-<code>ff.mpath.query("**/layers/*")</code>. A module that encloses no target is ignored.</p>
+                <p>The modules for which gradient checkpointing is active: a module
+type, a module instance, an mpath query such as <code>ff.mpath.query("**/layers/*")</code>,
+or a sequence of them. A module that encloses no target is ignored.</p>
               </div>
             </td>
             <td>
@@ -4138,7 +4138,7 @@ disjoint regions.</p>
                 <code>targets</code>
             </td>
             <td>
-                  <code><span title="fastforward._orchestration.registry.TargetType">TargetType</span> | None</code>
+                  <code><span title="fastforward._orchestration.targets.TargetType">TargetType</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">

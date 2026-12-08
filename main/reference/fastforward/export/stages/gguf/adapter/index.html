@@ -3846,10 +3846,11 @@
 parameter-name assumption, every architecture-specific tensor rewrite, and
 every tokenizer-metadata knob lives on the adapter passed by the user. Built-in
 adapters (<code>LLAMA_ADAPTER</code>, <code>QWEN2_ADAPTER</code>, <code>QWEN3_ADAPTER</code>,
-<code>GEMMA4_ADAPTER</code>, <code>QWEN25VL_ADAPTER</code>, <code>QWEN3VL_ADAPTER</code>) are shipped
-alongside as reference implementations; for a model whose module tree differs
-(custom wrapper class, LoRA-merged copy, non-HF codebase), construct your own
-<code>ArchAdapter</code> and pass it via <code>GgufLlamaCppOptions.arch_adapter</code>.</p>
+<code>GEMMA4_ADAPTER</code>, <code>QWEN25VL_ADAPTER</code>, <code>QWEN3VL_ADAPTER</code>, <code>LFM2_ADAPTER</code>,
+<code>QWEN25VL_MMPROJ_ADAPTER</code>) are shipped alongside as reference
+implementations; for a model whose module tree differs (custom wrapper class,
+LoRA-merged copy, non-HF codebase), construct your own <code>ArchAdapter</code> and pass
+it via <code>GgufLlamaCppOptions.arch_adapter</code>.</p>
 <p>Similarly, the quantization format (block size, byte layout, GGML type) is
 encapsulated in :class:<code>GgufQuantFormat</code>. Built-in formats <code>GGUF_Q4_0</code> and
 <code>GGUF_Q8_0</code> are provided. Users targeting a custom GGUF type construct their
@@ -4151,7 +4152,7 @@ adapters that take the top-level config of a multimodal checkpoint.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L179" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L180" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4370,7 +4371,7 @@ registry.register(my_k_quant_format)
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L253" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L254" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4399,7 +4400,7 @@ registry.register(my_k_quant_format)
         <p>Return the first registered format (for fallback/default contexts).</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L265" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L266" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4418,7 +4419,7 @@ registry.register(my_k_quant_format)
         <p>Register a format, keyed by <code>(num_bits, symmetric, block_size)</code>.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L256" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L257" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4437,7 +4438,7 @@ registry.register(my_k_quant_format)
         <p>Look up the format matching the given quantizer properties.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L261" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L262" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4614,7 +4615,7 @@ to select a default compute type).</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L132" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L133" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4839,7 +4840,7 @@ the packed block bytes.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L88" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/export/stages/gguf/adapter.py#L89" target="_blank" rel="noopener">[source]</a></p>
 
 
 

@@ -821,6 +821,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fastforward.algorithms.yaqa.model_logits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        model_logits
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fastforward.algorithms.yaqa.sampled_nll" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3793,6 +3804,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fastforward.algorithms.yaqa.model_logits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        model_logits
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fastforward.algorithms.yaqa.sampled_nll" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4265,6 +4287,105 @@ in place.</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="fastforward.algorithms.yaqa.model_logits" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="o">.</span><span class="n">model_logits</span><span class="p">(</span><span class="n">output</span><span class="p">)</span></code>
+
+<a href="#fastforward.algorithms.yaqa.model_logits" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Return the logits in the output of a model.</p>
+<p>This is the <code>select</code> of the <code>ModelOutputs</code> that <code>sampled_nll</code> reads in the default flow of
+<code>yaqa</code>. A model that returns a tensor returns the logits. A Hugging Face causal language
+model returns an object that holds the logits in its <code>logits</code> attribute.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>output</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The output of the model for one batch.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="torch.Tensor">Tensor</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The logits tensor.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>output</code> is not a tensor and has no <code>logits</code> tensor.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L422" target="_blank" rel="noopener">[source]</a></p>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="fastforward.algorithms.yaqa.sampled_nll" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="o">.</span><span class="n">sampled_nll</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span></code>
 
@@ -4279,9 +4400,10 @@ of the logits, so the gradients of the loss estimate the Fisher information of t
 not the Hessian of a loss on labeled data. The loss is a sum over tokens, not a mean, so
 every sequence keeps its own gradient scale.</p>
 <p>The loss is computed on the device of the logits, and the labels are sampled with the global
-random number generator of torch. A model that returns an object, like a Hugging Face model,
-needs a <code>select</code> on the <code>ModelOutputs</code> that reads the logits tensor from the object. It can
-also move the logits to the device where the loss is to be computed.</p>
+random number generator of torch. The <code>ModelOutputs</code> of the default flow of <code>yaqa</code> uses
+<code>model_logits</code> as its <code>select</code>, so it reads the logits of a model that returns a tensor and
+of a Hugging Face model. Another <code>select</code> can read the logits from other output objects, or
+move them to the device where the loss is to be computed.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4357,7 +4479,7 @@ memory of a copy.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L422" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L450" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
