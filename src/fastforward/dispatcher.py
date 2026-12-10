@@ -31,11 +31,11 @@ class _Predicate(Generic[P], Protocol):
         """Return a predicate that is the logical negation of this predicate."""
         return _PredicateNot(self)
 
-    def __and__(self, other: "_Predicate[P]") -> "_PredicateAnd[P]":
+    def __and__(self, other: "_Predicate[...]") -> "_PredicateAnd[...]":
         """Return a predicate that is the logical conjunction of this predicate and another."""
         return _PredicateAnd(self, other)
 
-    def __or__(self, other: "_Predicate[P]") -> "_PredicateOr[P]":
+    def __or__(self, other: "_Predicate[...]") -> "_PredicateOr[...]":
         """Return a predicate that is the logical disjunction of this predicate and another."""
         return _PredicateOr(self, other)
 
@@ -110,12 +110,12 @@ class DispatcherItem(Generic[P]):
         priority: The priority of the dispatcher item.
     """
 
-    predicate: Predicate[P]
+    predicate: _Predicate[...]
     fn: KernelType[P]
     priority: DispatcherPriority = DispatcherPriority.DEFAULT
 
 
-_DISPATCHER: dict[str, list[DispatcherItem[Any]]] = defaultdict(list)
+_DISPATCHER: dict[str, list[DispatcherItem[...]]] = defaultdict(list)
 
 
 class DispatcherRegistrationHook:
@@ -126,7 +126,7 @@ class DispatcherRegistrationHook:
         dispatcher_item: The dispatcher item to register.
     """
 
-    def __init__(self, op_name: str, dispatcher_item: DispatcherItem[Any]):
+    def __init__(self, op_name: str, dispatcher_item: DispatcherItem[...]):
         self._op_name = op_name
         self._dispatcher_item = dispatcher_item
 
@@ -147,7 +147,7 @@ class DispatcherRegistrationHook:
 
 def _register_decorator(
     op_name: str,
-    predicate: Predicate[P] | None,
+    predicate: _Predicate[...] | None,
     priority: DispatcherPriority = DispatcherPriority.DEFAULT,
 ) -> Callable[[KernelType[P]], KernelType[P]]:
     """Decorator for registering a kernel function with the dispatcher.
@@ -186,7 +186,7 @@ def _true_predicate_func(_signature_func: Callable[P, Any]) -> Callable[P, bool]
 
 def _register_functional(
     op_name: str,
-    predicate: Predicate[P] | None,
+    predicate: _Predicate[...] | None,
     kernel: KernelType[P],
     priority: DispatcherPriority = DispatcherPriority.DEFAULT,
 ) -> DispatcherRegistrationHook:
@@ -212,7 +212,7 @@ def _register_functional(
 @typing.overload  # Usage as a function or context manager
 def register(
     op_name: str,
-    predicate: Predicate[P] | None,
+    predicate: _Predicate[...] | None,
     kernel: KernelType[P],
     priority: DispatcherPriority = DispatcherPriority.DEFAULT,
 ) -> DispatcherRegistrationHook: ...
@@ -221,7 +221,7 @@ def register(
 @typing.overload  # Usage as a decorator with a predicate
 def register(
     op_name: str,
-    predicate: Predicate[P],
+    predicate: _Predicate[...],
     kernel: None = None,
     priority: DispatcherPriority = DispatcherPriority.DEFAULT,
 ) -> Callable[[KernelType[P]], KernelType[P]]: ...
@@ -238,7 +238,7 @@ def register(
 
 def register(
     op_name: str,
-    predicate: Predicate[P] | None = None,
+    predicate: _Predicate[...] | None = None,
     kernel: KernelType[P] | None = None,
     priority: DispatcherPriority = DispatcherPriority.DEFAULT,
 ) -> Callable[[KernelType[P]], KernelType[P]] | DispatcherRegistrationHook:
@@ -271,7 +271,7 @@ def register(
         return _register_functional(op_name, predicate, kernel, priority)
 
 
-def dispatch(op_name: str, *args: P.args, **kwargs: P.kwargs) -> KernelType[P] | None:
+def dispatch(op_name: str, *args: Any, **kwargs: Any) -> KernelType[...] | None:
     """Returns the latest registered kernel whose predicate evaluates to True.
 
     Args:

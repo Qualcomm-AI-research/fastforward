@@ -3,7 +3,7 @@
 
 import unittest
 
-from typing import Any, Callable
+from typing import Any, Callable, assert_type
 
 import fastforward
 import pytest
@@ -72,19 +72,33 @@ def test_predicate_or() -> None:
 
 
 def test_dispatch(_seed_prngs: int) -> None:
-    predicate = make_mock(lambda input, dim: input.dtype == torch.int8)
-    kernel = make_mock(lambda input, dim: torch.softmax(input.to(torch.float), dim))
-    register("softmax", Predicate(predicate), kernel)
+    # GIVEN predicates that check different parts of a kernel's arguments
+    def is_int8(tensor: object, **_kwargs: object) -> bool:
+        return isinstance(tensor, torch.Tensor) and tensor.dtype == torch.int8
 
-    input = torch.randint(low=0, high=10, size=(5, 16), device="cuda", dtype=torch.int8)
-    dim = 1
+    def valid_dim(tensor: torch.Tensor, *, dim: int) -> bool:
+        return 0 <= dim < tensor.ndim
 
-    kernel = dispatch("softmax", input, dim)
+    def softmax(tensor: torch.Tensor, *, dim: int) -> torch.Tensor:
+        return torch.softmax(tensor.to(torch.float), dim)
+
+    predicate = Predicate(is_int8) & Predicate(valid_dim)
+    tensor = torch.randint(low=0, high=10, size=(5, 16), device="cuda", dtype=torch.int8)
+
+    # WHEN registering a kernel through the decorator API
+    decorated = register("softmax", predicate)(softmax)
+    kernel = dispatch("softmax", tensor, dim=1)
+
+    # THEN the decorator retains the kernel and dispatch checks both predicates
+    assert decorated is softmax
+    assert kernel is softmax
     assert kernel is not None
-
-    torch.testing.assert_close(kernel(input, dim), torch.softmax(input.to(torch.float), dim))
-    predicate.assert_called_once()
-    kernel.assert_called_once()  # type: ignore[attr-defined]
+    expected = torch.softmax(tensor.to(torch.float), 1)
+    output = assert_type(decorated(tensor, dim=1), torch.Tensor)
+    torch.testing.assert_close(output, expected)
+    torch.testing.assert_close(kernel(tensor, dim=1), expected)
+    assert dispatch("softmax", tensor, dim=-1) is None
+    assert dispatch("softmax", "not a tensor", dim=1) is None
 
 
 def test_dispatch_order(_seed_prngs: int) -> None:
@@ -115,22 +129,31 @@ def test_dispatch_order(_seed_prngs: int) -> None:
 
 
 def test_dispatch_registration_hook(_seed_prngs: int) -> None:
-    predicate = make_mock(lambda input, dim: input.dtype == torch.int8)
-    kernel = make_mock(lambda input, dim: torch.softmax(input.to(torch.float), dim))
+    # GIVEN unary and keyword-only kernels for separate operations
+    @register("test_identity")
+    def identity(tensor: torch.Tensor) -> torch.Tensor:
+        return tensor
 
-    input = torch.randint(low=0, high=10, size=(5, 16), device="cuda", dtype=torch.int8)
-    dim = 1
+    def is_int8(tensor: torch.Tensor, **_kwargs: object) -> bool:
+        return tensor.dtype == torch.int8
 
-    with register("softmax", Predicate(predicate), kernel):
-        kernel = dispatch("softmax", input, dim)
+    def softmax(tensor: torch.Tensor, *, dim: int) -> torch.Tensor:
+        return torch.softmax(tensor.to(torch.float), dim)
+
+    tensor = torch.randint(low=0, high=10, size=(5, 16), device="cuda", dtype=torch.int8)
+
+    # WHEN registering through the context manager API
+    with register("softmax", Predicate(is_int8), softmax):
+        # THEN both signatures coexist and the selected kernel computes the result
+        assert dispatch("test_identity", tensor) is identity
+        kernel = dispatch("softmax", tensor, dim=1)
+        assert kernel is softmax
         assert kernel is not None
+        torch.testing.assert_close(kernel(tensor, dim=1), torch.softmax(tensor.to(torch.float), 1))
 
-        torch.testing.assert_close(kernel(input, dim), torch.softmax(input.to(torch.float), dim))
-        predicate.assert_called_once()
-        kernel.assert_called_once()  # type: ignore[attr-defined]
-
-    kernel = dispatch("softmax", input, dim)
-    assert kernel is None
+    # THEN only the context-managed registration is removed
+    assert dispatch("softmax", tensor, dim=1) is None
+    assert dispatch("test_identity", tensor) is identity
 
 
 @fastforward.flags.context(fastforward.strict_quantization, False)
