@@ -135,7 +135,7 @@ class SmoothedMinMaxRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
         Returns:
             OverrideHandle: The override handle for the module.
         """
-        if not isinstance(module, RangeSettable):
+        if not isinstance(module, RangeSettable):  # pyrefly: ignore [unsafe-overlap]
             proto_name = f"{RangeSettable.__module__}.{RangeSettable.__qualname__}"
             msg = f"{type(module).__name__} does not implement {proto_name}."
             raise TypeError(msg)
@@ -165,7 +165,7 @@ class SmoothedMinMaxRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
             Iterator[Quantizer]: An iterator over the quantizers.
         """
         for _, quantizer in named_quantizers(module, recurse=True):
-            if isinstance(quantizer, RangeSettable) or not self.skip_unsupported_quantizers:
+            if isinstance(quantizer, RangeSettable) or not self.skip_unsupported_quantizers:  # pyrefly: ignore [unsafe-overlap]
                 yield quantizer
             else:
                 logger.warning(
@@ -280,7 +280,7 @@ class RunningMinMaxRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
         Returns:
             OverrideHandle: The override handle for the module.
         """
-        if not isinstance(module, RangeSettable):
+        if not isinstance(module, RangeSettable):  # pyrefly: ignore [unsafe-overlap]
             proto_name = f"{RangeSettable.__module__}.{RangeSettable.__qualname__}"
             msg = f"{type(module).__name__} does not implement {proto_name}."
             raise TypeError(msg)
@@ -296,7 +296,7 @@ class RunningMinMaxRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
     def split_module(self, module: torch.nn.Module) -> Iterator[Quantizer]:
         """Split module up into separate quantizers."""
         for _, quantizer in named_quantizers(module, recurse=True):
-            if isinstance(quantizer, RangeSettable) or not self.skip_unsupported_quantizers:
+            if isinstance(quantizer, RangeSettable) or not self.skip_unsupported_quantizers:  # pyrefly: ignore [unsafe-overlap]
                 yield quantizer
             else:
                 logger.warning(

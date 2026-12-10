@@ -123,13 +123,13 @@ class _ScaleGradient(torch.autograd.Function):
 
     @staticmethod
     @override
-    def forward(ctx: Any, input: torch.Tensor, scalar: float) -> torch.Tensor:
+    def forward(ctx: Any, input: torch.Tensor, scalar: float) -> torch.Tensor:  # pyrefly: ignore [bad-override]
         ctx.scalar = scalar
         return input
 
     @staticmethod
     @override
-    def backward(ctx: Any, grad: torch.Tensor) -> tuple[torch.Tensor, None]:
+    def backward(ctx: Any, grad: torch.Tensor) -> tuple[torch.Tensor, None]:  # pyrefly: ignore [bad-override]
         return grad * ctx.scalar, None
 
 

@@ -20,11 +20,11 @@ class STEAutogradFunc(torch.autograd.Function):
         apply: The function to apply STE.
     """
 
-    apply: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
+    apply: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]  # pyrefly: ignore [bad-override]
 
     @staticmethod
     @override
-    def forward(_ctx: Any, _input: torch.Tensor, output: torch.Tensor) -> torch.Tensor:
+    def forward(_ctx: Any, _input: torch.Tensor, output: torch.Tensor) -> torch.Tensor:  # pyrefly: ignore [bad-override]
         """Forward pass for the STE function.
 
         Args:
@@ -39,7 +39,7 @@ class STEAutogradFunc(torch.autograd.Function):
 
     @staticmethod
     @override
-    def backward(_ctx: Any, output_grad: torch.Tensor) -> tuple[torch.Tensor, None]:
+    def backward(_ctx: Any, output_grad: torch.Tensor) -> tuple[torch.Tensor, None]:  # pyrefly: ignore [bad-override]
         """Backward pass for the STE function.
 
         Args:

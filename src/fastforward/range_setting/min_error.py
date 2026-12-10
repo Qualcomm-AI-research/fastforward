@@ -434,7 +434,7 @@ class MinErrorGridRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
 
     def prepare(self, module: Quantizer) -> OverrideHandle:
         """Prepare `module` for min error range estimation."""
-        if not isinstance(module, SupportsRangeBasedOperator):
+        if not isinstance(module, SupportsRangeBasedOperator):  # pyrefly: ignore [unsafe-overlap]
             proto_name = (
                 f"{SupportsRangeBasedOperator.__module__}.{SupportsRangeBasedOperator.__qualname__}"
             )
@@ -463,7 +463,7 @@ class MinErrorGridRangeEstimator(RangeEstimator[OverrideHandle, Quantizer]):
         """
         for _, quantizer in named_quantizers(module, recurse=True):
             if (
-                isinstance(quantizer, SupportsRangeBasedOperator)
+                isinstance(quantizer, SupportsRangeBasedOperator)  # pyrefly: ignore [unsafe-overlap]
                 or not self._skip_unsupported_quantizers
             ):
                 yield quantizer

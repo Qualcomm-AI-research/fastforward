@@ -94,7 +94,7 @@ def affine_static_qdq_fn(
 class AffineStaticQuantizeFn(torch.autograd.Function):
     @staticmethod
     @override
-    def forward(
+    def forward(  # pyrefly: ignore [bad-override]
         ctx: Any,
         data: torch.Tensor,
         scale: torch.Tensor,
@@ -116,7 +116,7 @@ class AffineStaticQuantizeFn(torch.autograd.Function):
     @staticmethod
     @override
     @torch.autograd.function.once_differentiable
-    def backward(
+    def backward(  # pyrefly: ignore [bad-override]
         ctx: Any, output_grad: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None, None, None, None]:
         data, scale, offset = ctx.saved_tensors
@@ -133,7 +133,7 @@ class AffineStaticQuantizeFn(torch.autograd.Function):
 class AffineDynamicQuantizeFn(torch.autograd.Function):
     @staticmethod
     @override
-    def forward(
+    def forward(  # pyrefly: ignore [bad-override]
         ctx: Any,
         data: torch.Tensor,
         tile_size: torch.Size | Literal["data_shape"],
@@ -152,7 +152,7 @@ class AffineDynamicQuantizeFn(torch.autograd.Function):
     @staticmethod
     @override
     @torch.autograd.function.once_differentiable
-    def backward(
+    def backward(  # pyrefly: ignore [bad-override]
         ctx: Any, output_grad: torch.Tensor, scale_grad: torch.Tensor, offset_grad: torch.Tensor
     ) -> tuple[torch.Tensor, None, None, None, None, None, None]:
         del scale_grad, offset_grad
@@ -163,7 +163,7 @@ class AffineDynamicQuantizeFn(torch.autograd.Function):
 class AffineDequantizeFn(torch.autograd.Function):
     @staticmethod
     @override
-    def forward(
+    def forward(  # pyrefly: ignore [bad-override]
         ctx: Any,
         data: torch.Tensor,
         scale: torch.Tensor,
@@ -179,7 +179,7 @@ class AffineDequantizeFn(torch.autograd.Function):
     @staticmethod
     @override
     @torch.autograd.function.once_differentiable
-    def backward(
+    def backward(  # pyrefly: ignore [bad-override]
         ctx: Any, output_grad: torch.Tensor
     ) -> tuple[torch.Tensor, None, None, None, None]:
         return (output_grad, None, None, None, None)
@@ -188,7 +188,7 @@ class AffineDequantizeFn(torch.autograd.Function):
 class AffineStaticQdqFn(torch.autograd.Function):
     @staticmethod
     @override
-    def forward(
+    def forward(  # pyrefly: ignore [bad-override]
         ctx: Any,
         data: torch.Tensor,
         scale: torch.Tensor,
@@ -207,7 +207,7 @@ class AffineStaticQdqFn(torch.autograd.Function):
     @staticmethod
     @override
     @torch.autograd.function.once_differentiable
-    def backward(
+    def backward(  # pyrefly: ignore [bad-override]
         ctx: Any, output_grad: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None, None, None, None]:
         data, scale, offset = ctx.saved_tensors

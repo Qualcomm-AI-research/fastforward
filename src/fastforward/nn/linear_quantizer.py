@@ -202,18 +202,18 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
         with torch.no_grad():
             self.scale = torch.nn.UninitializedParameter(
                 device=self.scale.device,  # type: ignore[call-arg]
-                dtype=self.scale.dtype,
+                dtype=self.scale.dtype,  # pyrefly: ignore [unexpected-keyword]
             )
             if self.offset is not None:
                 if isinstance(self.offset, torch.nn.Parameter):
                     self.offset = torch.nn.UninitializedParameter(
                         device=self.offset.device,  # type: ignore[call-arg]
-                        dtype=self.offset.dtype,
+                        dtype=self.offset.dtype,  # pyrefly: ignore [unexpected-keyword]
                     )
                 else:
                     self.offset = torch.nn.UninitializedBuffer(
                         device=self.offset.device,  # type: ignore[call-arg]
-                        dtype=self.offset.dtype,
+                        dtype=self.offset.dtype,  # pyrefly: ignore [unexpected-keyword]
                     )
 
     def _initialize_parameters(self, parameter_dimensionality: int) -> None:  # pylint: disable=arguments-differ
