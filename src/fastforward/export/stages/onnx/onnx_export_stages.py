@@ -362,7 +362,7 @@ def stage_fx_to_onnx_program(
 
     verbose = context.get("verbose")
 
-    export_kwargs = {
+    export_kwargs: dict[str, Any] = {
         "dynamo": True,
         "verbose": verbose,
         **onnx_export_options,
