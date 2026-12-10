@@ -16,9 +16,11 @@ import dataclasses
 import logging
 
 from math import floor, sqrt
-from typing import Callable, Iterator, Literal, NotRequired, Protocol, TypedDict, override
+from typing import Callable, Iterator, Literal, NotRequired, Protocol, override
 
 import torch
+
+from typing_extensions import TypedDict
 
 import fastforward as ff
 
@@ -38,7 +40,7 @@ logger = logging.getLogger(__name__)
 logger.addFilter(ff.logging_utils.DuplicateLogFilter(levels=(logging.WARNING,)))
 
 
-class _TensorKwargs(TypedDict):
+class _TensorKwargs(TypedDict, closed=True):
     dtype: NotRequired[torch.dtype]
     device: NotRequired[torch.device]
 

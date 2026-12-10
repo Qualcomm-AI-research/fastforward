@@ -7,9 +7,11 @@ import logging
 import math
 
 from types import TracebackType
-from typing import Any, TypedDict
+from typing import Any
 
 import torch
+
+from typing_extensions import TypedDict
 
 from fastforward._utils import classproperty
 from fastforward.dispatcher import Predicate, dispatch, register
@@ -445,7 +447,7 @@ def scaled_dot_product_attention_mem_efficient(
     return torch.cat(head_outputs, dim=-3) if has_heads else head_outputs[0]
 
 
-class _QueryChunkKwargs(TypedDict):
+class _QueryChunkKwargs(TypedDict, closed=True):
     """Keyword arguments of `_attention_for_query_chunk` shared by all query chunks."""
 
     S: int

@@ -19,7 +19,7 @@ dependencies = [
   "ruff",
   "safetensors",
   "setuptools",
-  "typing-extensions",
+  "typing-extensions>=4.10",
   "attrs",
 ]
 
