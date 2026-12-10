@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import Any, Iterable
+from typing import Any, Iterable, override
 
 import fastforward
 import torch
@@ -25,6 +25,7 @@ class _QuantizedSDPA(QuantizedModule):
         self._bits = bits
         self._quantizer_key = quantizer_key
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         self.q = QuantizerStub()
@@ -46,6 +47,7 @@ class _QuantizedSDPA(QuantizedModule):
                 LinearQuantizer, num_bits=self._bits, symmetric=False
             )
 
+    @override
     def forward(
         self,
         q: torch.Tensor,

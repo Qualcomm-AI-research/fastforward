@@ -10,13 +10,11 @@ import types
 
 from collections.abc import Iterable, Sequence
 from types import ModuleType
-from typing import Any, Callable, TypeAlias
+from typing import Any, Callable, TypeAlias, override
 
 import libcst
 import libcst.helpers
 import libcst.metadata
-
-from typing_extensions import override
 
 from fastforward._autoquant.cst.pattern import PatternRule, PatternRuleTransformer
 from fastforward._autoquant.cst.validation import ensure_type

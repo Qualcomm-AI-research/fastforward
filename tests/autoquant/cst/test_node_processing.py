@@ -3,6 +3,7 @@
 
 
 from collections.abc import Sequence
+from typing import override
 
 import libcst
 import pytest
@@ -10,7 +11,6 @@ import pytest
 from fastforward._autoquant.cst import node_processing
 from fastforward._autoquant.cst.nodes import GeneralAssignment
 from fastforward._autoquant.cst.passes import WrapAssignments
-from typing_extensions import override
 
 
 def _assign_stmt(source: str) -> GeneralAssignment:

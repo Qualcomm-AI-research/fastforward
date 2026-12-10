@@ -3,7 +3,7 @@
 
 import logging
 
-from typing import Iterator, TypeVar
+from typing import Iterator, TypeVar, override
 
 import torch
 
@@ -91,6 +91,7 @@ class SmoothedMinMaxEstimator(SimpleEstimatorStep[RangeSettable], torch.nn.Modul
 
         quantizer.quantization_range = (self.min, self.max)
 
+    @override
     def extra_repr(self) -> str:
         """Return a string representation of the estimator.
 
@@ -238,6 +239,7 @@ class RunningMinMaxEstimator(SimpleEstimatorStep[RangeSettable], torch.nn.Module
 
         quantizer.quantization_range = (self.min, self.max)
 
+    @override
     def extra_repr(self) -> str:
         """Return a string representation of the estimator.
 

@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import Any
+from typing import Any, Self
 from unittest.mock import patch
 
 import pytest
@@ -10,7 +10,6 @@ import yaml
 
 from fastforward.quantization import granularity
 from fastforward.serialization import _has_custom_method, yamlable
-from typing_extensions import Self
 
 
 def test_has_custom_method() -> None:

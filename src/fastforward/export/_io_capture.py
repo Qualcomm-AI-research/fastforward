@@ -12,13 +12,11 @@ import pathlib
 import pickle
 
 from types import TracebackType
-from typing import Any, overload
+from typing import Any, overload, override
 
 import optree
 import torch
 import torch.utils._pytree as pytree
-
-from typing_extensions import override
 
 from fastforward.export._export_types import QuantParametersDict
 from fastforward.quantization.affine.function import StaticAffineQuantParams

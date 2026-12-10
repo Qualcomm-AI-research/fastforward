@@ -1,6 +1,8 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+from typing import override
+
 import libcst
 import torch
 
@@ -53,6 +55,7 @@ def autoquantize_str(
 
 
 class _PlaceholderModule(torch.nn.Module):
+    @override
     def forward(self) -> None:
         return None
 

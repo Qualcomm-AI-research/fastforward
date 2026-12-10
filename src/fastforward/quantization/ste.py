@@ -3,7 +3,7 @@
 
 import functools
 
-from typing import Any, Callable, Concatenate, ParamSpec, Protocol
+from typing import Any, Callable, Concatenate, ParamSpec, Protocol, override
 
 import torch
 
@@ -23,6 +23,7 @@ class STEAutogradFunc(torch.autograd.Function):
     apply: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 
     @staticmethod
+    @override
     def forward(_ctx: Any, _input: torch.Tensor, output: torch.Tensor) -> torch.Tensor:
         """Forward pass for the STE function.
 
@@ -37,6 +38,7 @@ class STEAutogradFunc(torch.autograd.Function):
         return output
 
     @staticmethod
+    @override
     def backward(_ctx: Any, output_grad: torch.Tensor) -> tuple[torch.Tensor, None]:
         """Backward pass for the STE function.
 

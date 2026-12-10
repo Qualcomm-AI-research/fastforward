@@ -1,6 +1,8 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+from typing import override
+
 import fastforward as ff
 import torch
 
@@ -11,6 +13,7 @@ class QuantizedNet(ff.nn.QuantizedModule):
         self.w1 = ff.nn.QuantizedLinear(3, 3)
         self.w2 = ff.nn.QuantizedLinear(3, 3)
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         self.quantizer_pow = ff.nn.QuantizerStub()
@@ -18,6 +21,7 @@ class QuantizedNet(ff.nn.QuantizedModule):
         self.quantizer_sigmoid = ff.nn.QuantizerStub()
         self.quantizer_relu = ff.nn.QuantizerStub()
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = self.w1(x)
         h = ff.nn.functional.pow(h, 2, output_quantizer=self.quantizer_pow)

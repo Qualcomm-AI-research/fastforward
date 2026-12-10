@@ -3,7 +3,7 @@
 
 
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import TypeAlias, override
 
 import syrupy
 import torch
@@ -38,6 +38,7 @@ class ReassignmentModel(torch.nn.Module):
         self.q_proj = torch.nn.Linear(8, 8)
         self.k_proj = torch.nn.Linear(8, 4)
 
+    @override
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         q = self.q_proj(hidden_states)
         k = self.k_proj(hidden_states)
@@ -86,6 +87,7 @@ class ReassignmentModelPartiallyClashingName(torch.nn.Module):
         self.q_proj = torch.nn.Linear(8, 8)
         self.k_proj = torch.nn.Linear(8, 4)
 
+    @override
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         q = self.q_proj(hidden_states)
         k = self.k_proj(hidden_states)
@@ -144,6 +146,7 @@ class ReassignmentModelWithObjectProperty(torch.nn.Module):
         self.q_proj = torch.nn.Linear(8, 8)
         self.k_proj = torch.nn.Linear(8, 4)
 
+    @override
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         q = self.q_proj(hidden_states)
         k = self.k_proj(hidden_states)
@@ -197,6 +200,7 @@ class ComplexReassignmentModel(torch.nn.Module):
         self.k_proj = torch.nn.Linear(8, 4)
         self.v_proj = torch.nn.Linear(8, 4)
 
+    @override
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         q = self.q_proj(hidden_states)
         k = self.k_proj(hidden_states)

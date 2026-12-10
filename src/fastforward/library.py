@@ -4,11 +4,9 @@
 import contextlib
 import functools
 
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, ParamSpec, TypeVar
 
 import torch
-
-from typing_extensions import ParamSpec
 
 from fastforward import ops
 from fastforward.flags import get_compiled_quant_funcs, get_export_mode

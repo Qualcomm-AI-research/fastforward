@@ -3,11 +3,9 @@
 
 import dataclasses
 
-from typing import Iterable, TypedDict
+from typing import Iterable, NotRequired, TypedDict
 
 import torch
-
-from typing_extensions import NotRequired
 
 
 class QuantParametersDict(TypedDict):

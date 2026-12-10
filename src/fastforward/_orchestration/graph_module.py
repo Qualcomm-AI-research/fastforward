@@ -19,6 +19,7 @@ from typing import (
     Iterator,
     Sequence,
     TypeAlias,
+    override,
 )
 
 import torch
@@ -115,12 +116,14 @@ class AttributeRef(_BaseRef):
     reference: _BaseRef
     attribute: str | int
 
+    @override
     def unwrap_ref(self) -> _BaseRef:
         """Recursively unwrap the base NodeRef, InputRef, or Const."""
         if isinstance(self.reference, AttributeRef):
             return self.reference.unwrap_ref()
         return self.reference
 
+    @override
     def unwrap_path(self) -> tuple[_BaseRef, AttributePath]:
         """Split the ref into its base ref and the path from the base to the part it names."""
         base, path = self.reference.unwrap_path()
@@ -886,6 +889,7 @@ class GraphModule(torch.nn.Module):
 
         return tuple(new_output_refs)
 
+    @override
     def forward(self, *args: Any, **kwargs: Any) -> Any:
         """Forward inputs through the GraphModule.
 

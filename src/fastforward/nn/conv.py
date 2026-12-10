@@ -1,9 +1,9 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-import torch
+from typing import override
 
-from typing_extensions import override
+import torch
 
 from fastforward.nn import QuantizedModule, Quantizer, QuantizerStub
 from fastforward.nn.functional import conv1d, conv2d
@@ -17,6 +17,7 @@ class QuantizedConv2d(QuantizedModule, torch.nn.Conv2d):
     input_quantizer: Quantizer
     output_quantizer: Quantizer
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         self.input_quantizer = QuantizerStub(input_quantizer=True)
@@ -56,6 +57,7 @@ class QuantizedConv1d(QuantizedModule, torch.nn.Conv1d):
     input_quantizer: Quantizer
     output_quantizer: Quantizer
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         self.input_quantizer = QuantizerStub(input_quantizer=True)

@@ -5,6 +5,7 @@ import collections
 import gc
 
 from pathlib import Path
+from typing import override
 
 import pytest
 import torch
@@ -18,7 +19,6 @@ from fastforward._orchestration.location import (
 )
 from fastforward.quantization.random import random_quantized
 from fastforward.quantized_tensor import QuantizedTensor
-from typing_extensions import override
 
 
 class _Tagging(Location):

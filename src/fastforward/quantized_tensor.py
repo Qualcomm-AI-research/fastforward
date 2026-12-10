@@ -11,12 +11,15 @@ from typing import (
     Any,
     Callable,
     Generator,
+    Never,
     Optional,
     ParamSpec,
+    Self,
     Sequence,
     TypeVar,
     cast,
     overload,
+    override,
 )
 
 import optree
@@ -25,7 +28,6 @@ import torch
 from torch import DisableTorchFunction, Tensor
 from torch._C import DisableTorchFunctionSubclass
 from torch._C._nn import _parse_to as parse_to_args
-from typing_extensions import Never, Self
 
 import fastforward
 
@@ -327,6 +329,7 @@ class QuantizedTensor(torch.Tensor):
     # fmt: on
     # pylint: disable=invalid-name
     # pylint: enable=invalid-name, line-too-long
+    @override
     def to(self, *args: Any, **kwargs: Any) -> torch.Tensor:
         """Perform tensor dtype and/or device conversions.
 
@@ -358,6 +361,7 @@ class QuantizedTensor(torch.Tensor):
 
         return type(self)(moved_qtensor, quantization_context=self._quantization_context.to(device))
 
+    @override
     def __deepcopy__(self, memo: dict[Any, Any]) -> Self:
         if not self.is_leaf:
             raise RuntimeError(
@@ -381,6 +385,7 @@ class QuantizedTensor(torch.Tensor):
         """Move `QuantizedTensor` and associated parameters to CPU."""
         return self.to("cpu")
 
+    @override
     def dequantize(self) -> torch.Tensor:
         """Dequantize and return real-valued torch.Tensor."""
         return self._quantization_context.quantization_fn.dequantize(
@@ -404,6 +409,7 @@ class QuantizedTensor(torch.Tensor):
             cloned_tensor = super().clone()
         return quant_ctx.attach(cloned_tensor)
 
+    @override
     def detach(self) -> "QuantizedTensor":
         """Detach tensor.
 
@@ -506,10 +512,12 @@ class QuantizedTensor(torch.Tensor):
         return NotImplemented
     # fmt: on
 
+    @override
     def int_repr(self) -> torch.Tensor:
         """Return the integer (or quantized) data representation underlying this quantized tensor."""
         return self.raw_data
 
+    @override
     def contiguous(self, memory_format: Any = torch.contiguous_format) -> "QuantizedTensor":
         """Return a tensor with contiguous data, this includes quantization parameters."""
         raw_data = self.raw_data.contiguous(memory_format=memory_format)
@@ -519,6 +527,7 @@ class QuantizedTensor(torch.Tensor):
         return quantization_context.attach(raw_data)
 
     @property
+    @override
     def is_quantized(self) -> bool:
         """Always returns False for a `QuantizedTensor` and should not be used to identify QuantizedTensors.
 

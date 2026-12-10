@@ -4,11 +4,9 @@
 import abc
 import logging
 
-from typing import Any, Literal, Sequence
+from typing import Any, Literal, Sequence, override
 
 import torch
-
-from typing_extensions import override
 
 from fastforward.quantization.tiled_tensor import check_tile_compatibility
 from fastforward.serialization import yamlable

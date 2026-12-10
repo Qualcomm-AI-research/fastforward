@@ -8,11 +8,9 @@ import inspect
 import types
 
 from collections.abc import Iterator
-from typing import Any, Callable, Generic, TypeVar
+from typing import Any, Callable, Generic, Self, TypeVar, override
 
 import torch
-
-from typing_extensions import Self, override
 
 import fastforward as ff
 

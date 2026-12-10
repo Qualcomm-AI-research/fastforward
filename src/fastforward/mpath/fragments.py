@@ -3,11 +3,9 @@
 
 import re
 
-from typing import Any, Callable
+from typing import Any, Callable, override
 
 import torch
-
-from typing_extensions import override
 
 from .selector import Fragment, MPathQueryError, Selector
 

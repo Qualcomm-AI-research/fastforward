@@ -6,12 +6,11 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Iterator
+from typing import Iterator, override
 
 import libcst as libcst
 
 from libcst.display.graphviz import dump_graphviz
-from typing_extensions import override
 
 
 @contextmanager

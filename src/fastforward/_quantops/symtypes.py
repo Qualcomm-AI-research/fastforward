@@ -4,7 +4,7 @@
 import dataclasses
 
 from collections.abc import Iterator
-from typing import Generic, Protocol, TypeVar
+from typing import Generic, Protocol, TypeVar, override
 
 import libcst
 
@@ -60,17 +60,21 @@ class GenericType(Type):
                 msg = f"{self.name} parameters must be of type Type"  # type: ignore[unreachable]
                 raise TypeError(msg)
 
+    @override
     def parameters(self) -> tuple["Type", ...]:
         return self._parameters
 
+    @override
     def __repr__(self) -> str:
         params = ", ".join(repr(param) for param in self.parameters())
         return f"{self.name}[{params}]"
 
+    @override
     def pyrepr(self) -> str:
         params = ", ".join(param.pyrepr() for param in self.parameters())
         return f"{self.py_repr or self.name}[{params}]"
 
+    @override
     def replace(self, old_type: "Type", new_type: "Type") -> "Type":
         if old_type == self:
             return new_type
@@ -85,9 +89,11 @@ class _GenericUnionType(GenericType):
     def extend(self, parameter: Type) -> "_GenericUnionType":
         return Union[self, parameter]
 
+    @override
     def variants(self) -> list["Type"]:
         return list(self.parameters())
 
+    @override
     def __repr__(self) -> str:
         params = list(sorted(self.parameters(), key=lambda param: param.name))
         if len(params) == 2:
@@ -99,6 +105,7 @@ class _GenericUnionType(GenericType):
         param_list = ", ".join(repr(param) for param in params)
         return f"{self.name}[{param_list}]"
 
+    @override
     def pyrepr(self) -> str:
         params = list(sorted(self.parameters(), key=lambda param: param.pyrepr()))
         if len(params) == 2:
@@ -110,11 +117,13 @@ class _GenericUnionType(GenericType):
         param_list = ", ".join(param.pyrepr() for param in params)
         return f"{self.py_repr or self.name}[{param_list}]"
 
+    @override
     def __contains__(self, other: Type) -> bool:
         if isinstance(other, _GenericUnionType):
             return all(param in self for param in other.parameters())
         return other in self._parameters
 
+    @override
     def replace(self, old_type: Type, new_type: Type) -> Type:
         if old_type not in self:
             return self
@@ -138,6 +147,7 @@ class _GenericUnionType(GenericType):
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _GenericTupleType(GenericType):
+    @override
     def __repr__(self) -> str:
         params = ", ".join(repr(param) for param in self.parameters())
         return f"{self.name}[{params}]"

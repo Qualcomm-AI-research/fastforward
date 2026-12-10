@@ -12,12 +12,11 @@ CST and can be used during code generation.
 
 import dataclasses
 
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Sequence, override
 
 import libcst
 
 from libcst._nodes.internal import visit_optional, visit_required, visit_sequence
-from typing_extensions import override
 
 from fastforward._quantops.operator import Operator
 
@@ -45,6 +44,7 @@ class GeneralAssignment(libcst.BaseSmallStatement):
         deflated_node = self._deflate()
         deflated_node._codegen_impl(*args, **kwargs)
 
+    @override
     def _validate(self) -> None:
         assert (self.value is None) == (self.original.value is None), (
             "Should have a value if and only if original had a value."
@@ -120,9 +120,11 @@ class ReplacementCandidate(libcst.BaseExpression):
     def _visit_and_replace_children(self, visitor: libcst.CSTVisitorT) -> libcst.CSTNode:
         return ReplacementCandidate(visit_required(self, "original", self.original, visitor))
 
+    @override
     def _safe_to_use_with_word_operator(self, *args: Any, **kwargs: Any) -> bool:
         return self.original._safe_to_use_with_word_operator(*args, **kwargs)
 
+    @override
     def _check_left_right_word_concatenation_safety(self, *args: Any, **kwargs: Any) -> bool:
         return self.original._check_left_right_word_concatenation_safety(*args, **kwargs)
 
@@ -139,9 +141,11 @@ class ScalarExpression(libcst.BaseExpression):
     def _visit_and_replace_children(self, visitor: libcst.CSTVisitorT) -> libcst.CSTNode:
         return ScalarExpression(visit_required(self, "original", self.original, visitor))
 
+    @override
     def _safe_to_use_with_word_operator(self, *args: Any, **kwargs: Any) -> bool:
         return self.original._safe_to_use_with_word_operator(*args, **kwargs)
 
+    @override
     def _check_left_right_word_concatenation_safety(self, *args: Any, **kwargs: Any) -> bool:
         return self.original._check_left_right_word_concatenation_safety(*args, **kwargs)
 
@@ -158,6 +162,7 @@ class QuantizedCall(libcst.Call):
     operator: Operator | None = dataclasses.field(kw_only=True, default=None)
     func_ref: Callable[..., Any] | None = dataclasses.field(kw_only=True, default=None)
 
+    @override
     def _visit_and_replace_children(self, visitor: libcst.CSTVisitorT) -> "QuantizedCall":
         # This method must be implemented to prevent a 'downcast' to a
         # libcst.Call node during arbitrary transformer application
@@ -177,6 +182,7 @@ class QuantizedSuperCall(libcst.Call):
     quantizer analysis does not insert a redundant quantizer for its result.
     """
 
+    @override
     def _visit_and_replace_children(self, visitor: libcst.CSTVisitorT) -> "QuantizedSuperCall":
         # This method must be implemented to prevent a 'downcast' to a
         # libcst.Call node during arbitrary transformer application
@@ -198,6 +204,7 @@ class UnresolvedQuantizedCall(libcst.Call):
     original_name: str = dataclasses.field(kw_only=True)
     func_ref: Callable[..., Any] = dataclasses.field(kw_only=True)
 
+    @override
     def _visit_and_replace_children(self, visitor: libcst.CSTVisitorT) -> "UnresolvedQuantizedCall":
         # This method must be implemented to prevent a 'downcast' to a
         # libcst.Call node during arbitrary transformer application
@@ -258,6 +265,7 @@ class AbstractClassReference(libcst.Name):
         with the actual name resolved when the module is built.
     """
 
+    @override
     def _visit_and_replace_children(self, visitor: libcst.CSTVisitorT) -> "AbstractClassReference":
         # This method must be implemented to prevent a 'downcast' to a
         # libcst.Call node during arbitrary transformer application

@@ -5,13 +5,11 @@
 import logging
 
 from enum import Enum, auto
-from typing import Iterable, NoReturn, TypeVar, cast
+from typing import Iterable, NoReturn, TypeVar, cast, override
 
 import libcst
 import libcst.helpers
 import libcst.matchers as m
-
-from typing_extensions import override
 
 from fastforward._autoquant.cst import nodes
 from fastforward._autoquant.cst.node_creation import create_quantize_statement
@@ -211,6 +209,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
     def _node_code(node: libcst.CSTNode) -> str:
         return libcst.Module([]).code_for_node(node)
 
+    @override
     def leave_FunctionDef(
         self, original_node: libcst.FunctionDef, updated_node: libcst.FunctionDef
     ) -> libcst.FunctionDef:
@@ -242,6 +241,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
             _fail_due_to_mismatch()
         return deduped
 
+    @override
     def visit_IndentedBlock(self, node: libcst.IndentedBlock) -> bool:
         # Record replacements for every annotation in the block.
         # Unsafe expression uses are inlined unless the annotation can be
@@ -261,6 +261,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
 
         return True
 
+    @override
     def leave_IndentedBlock(
         self, original_node: libcst.IndentedBlock, updated_node: libcst.IndentedBlock
     ) -> libcst.IndentedBlock:
@@ -308,6 +309,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
 
         return libcst.FlattenSentinel((updated_node, *statements))  # type:ignore[arg-type]
 
+    @override
     def leave_For(self, original_node: libcst.For, updated_node: libcst.For) -> libcst.For:
         if (annotations := self._get_annotations(original_node.target)) is None:
             return updated_node
@@ -329,6 +331,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
             )
         )
 
+    @override
     def leave_With(self, original_node: libcst.With, updated_node: libcst.With) -> libcst.With:
         statements = []
 
@@ -362,22 +365,27 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
         updated_body = updated_node.body.with_changes(body=(*statements, *updated_node.body.body))
         return updated_node.with_changes(body=updated_body)
 
+    @override
     def visit_ListComp(self, node: libcst.ListComp) -> bool:
         del node
         return False
 
+    @override
     def visit_SetComp(self, node: libcst.SetComp) -> bool:
         del node
         return False
 
+    @override
     def visit_GeneratorExp(self, node: libcst.GeneratorExp) -> bool:
         del node
         return False
 
+    @override
     def visit_DictComp(self, node: libcst.DictComp) -> bool:
         del node
         return False
 
+    @override
     def leave_ListComp(
         self, original_node: libcst.ListComp, updated_node: libcst.ListComp
     ) -> libcst.ListComp:
@@ -389,6 +397,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
         elt = updated_node.elt.visit(self)
         return updated_node.with_changes(for_in=for_in, elt=elt)
 
+    @override
     def leave_SetComp(
         self, original_node: libcst.SetComp, updated_node: libcst.SetComp
     ) -> libcst.SetComp:
@@ -397,6 +406,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
         elt = updated_node.elt.visit(self)
         return updated_node.with_changes(for_in=for_in, elt=elt)
 
+    @override
     def leave_GeneratorExp(
         self, original_node: libcst.GeneratorExp, updated_node: libcst.GeneratorExp
     ) -> libcst.GeneratorExp:
@@ -405,6 +415,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
         elt = updated_node.elt.visit(self)
         return updated_node.with_changes(for_in=for_in, elt=elt)
 
+    @override
     def leave_DictComp(
         self, original_node: libcst.DictComp, updated_node: libcst.DictComp
     ) -> libcst.DictComp:
@@ -739,6 +750,7 @@ class _QuantizerCallDedup(libcst.CSTTransformer):
         for stmt in body:
 
             class _TmpScan(libcst.CSTVisitor):
+                @override
                 def visit_Name(self, node: libcst.Name) -> bool:
                     suffix = _QuantizerCallDedup._tmp_suffix(node.value)
                     if suffix is not None:
@@ -757,26 +769,32 @@ class _QuantizerCallDedup(libcst.CSTTransformer):
             class _CallScan(libcst.CSTVisitor):
                 # Nested suites/comprehensions are deduped independently when
                 # their own block is visited. Do not mix scopes here.
+                @override
                 def visit_IndentedBlock(self, node: libcst.IndentedBlock) -> bool:
                     del node
                     return False
 
+                @override
                 def visit_ListComp(self, node: libcst.ListComp) -> bool:
                     del node
                     return False
 
+                @override
                 def visit_SetComp(self, node: libcst.SetComp) -> bool:
                     del node
                     return False
 
+                @override
                 def visit_DictComp(self, node: libcst.DictComp) -> bool:
                     del node
                     return False
 
+                @override
                 def visit_GeneratorExp(self, node: libcst.GeneratorExp) -> bool:
                     del node
                     return False
 
+                @override
                 def visit_Call(self, node: libcst.Call) -> bool:
                     key = _QuantizerCallDedup._call_key(node)
                     if key is None:
@@ -798,26 +816,32 @@ class _QuantizerCallDedup(libcst.CSTTransformer):
         class _ReplaceCall(libcst.CSTTransformer):
             # Keep rewrites local to the current block; nested suites and
             # comprehensions are transformed on their own visit.
+            @override
             def visit_IndentedBlock(self, node: libcst.IndentedBlock) -> bool:
                 del node
                 return False
 
+            @override
             def visit_ListComp(self, node: libcst.ListComp) -> bool:
                 del node
                 return False
 
+            @override
             def visit_SetComp(self, node: libcst.SetComp) -> bool:
                 del node
                 return False
 
+            @override
             def visit_DictComp(self, node: libcst.DictComp) -> bool:
                 del node
                 return False
 
+            @override
             def visit_GeneratorExp(self, node: libcst.GeneratorExp) -> bool:
                 del node
                 return False
 
+            @override
             def leave_Call(
                 self, original_node: libcst.Call, updated_node: libcst.Call
             ) -> libcst.BaseExpression:

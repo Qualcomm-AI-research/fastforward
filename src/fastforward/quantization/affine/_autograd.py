@@ -16,11 +16,9 @@ follow the same semantics.
 autograd functions.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 import torch
-
-from typing_extensions import override
 
 import fastforward.quantization.affine._ops as ops
 

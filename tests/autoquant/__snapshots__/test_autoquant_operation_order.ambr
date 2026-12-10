@@ -1,6 +1,8 @@
 # serializer version: 1
 # name: test_quantize_statement_respects_reassignment
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -14,6 +16,7 @@
           self.quantizer_q: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_k_T: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
           q = self.q_proj(hidden_states)
           q = self.quantizer_q(q)
@@ -25,6 +28,8 @@
 # ---
 # name: test_quantize_statement_respects_reassignment_accessing_object_property
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -44,6 +49,7 @@
           self.quantizer_q: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_ts_T_T: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
           q = self.q_proj(hidden_states)
           q = self.quantizer_q(q)
@@ -56,6 +62,8 @@
 # ---
 # name: test_quantize_statement_respects_reassignment_complex_model
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -80,6 +88,7 @@
           self.quantizer_k_T: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_score_T: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
           q = self.q_proj(hidden_states)
           q = self.quantizer_q(q)
@@ -103,6 +112,8 @@
 # ---
 # name: test_quantize_statement_respects_reassignment_when_partially_clashing_name
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -123,6 +134,7 @@
           self.quantizer_T: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_k_T: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
           q = self.q_proj(hidden_states)
           q = self.quantizer_q(q)

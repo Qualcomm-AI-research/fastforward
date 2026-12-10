@@ -9,8 +9,7 @@ import tempfile
 import time
 
 from pathlib import Path
-
-from typing_extensions import override
+from typing import override
 
 from fastforward._autoquant.pyrefly import source_db
 from fastforward._autoquant.tsp.client import TspClient, _uri_to_path

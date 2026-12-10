@@ -5,7 +5,7 @@ import importlib
 import io
 import math
 
-from typing import Iterator, Sequence
+from typing import Iterator, Sequence, override
 
 import fastforward as ff
 import pytest
@@ -106,6 +106,7 @@ class BuiltinOpsModel(torch.nn.Module):
         self.embedding_dim = embedding_dim
         self.weight = torch.nn.Parameter(torch.ones(embedding_dim))
 
+    @override
     def forward(self, timesteps: torch.Tensor) -> torch.Tensor:
         """Runs each op flagged in the issue against a Tensor argument."""
         half_dim = self.embedding_dim // 2

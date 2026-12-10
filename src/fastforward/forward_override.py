@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Callable, Generic, Mapping, Protocol, Typ
 if TYPE_CHECKING:
     from fastforward.nn.quantizer import Quantizer
 
-from typing_extensions import Self
+from typing import Self
 
 T = TypeVar("T")
 

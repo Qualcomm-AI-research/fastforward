@@ -6,13 +6,11 @@ import logging
 import pathlib
 
 from collections.abc import Sequence
-from typing import Any, Callable, Hashable, Iterator, TypeAlias
+from typing import Any, Callable, Hashable, Iterator, Self, TypeAlias, override
 
 import libcst
 import torch
 import yaml
-
-from typing_extensions import Self
 
 from fastforward._import import QualifiedNameReference, fully_qualified_name
 from fastforward._quantops.operator import Operator
@@ -33,6 +31,7 @@ def _default_yaml_file() -> pathlib.Path:
 class _SafeLoaderWithLines(yaml.loader.SafeLoader):
     """Load YAML file while also storing line numbers using __line__ key."""
 
+    @override
     def construct_mapping(
         self, node: yaml.nodes.MappingNode, *args: Any, **kwargs: Any
     ) -> dict[Hashable, Any]:

@@ -3,7 +3,7 @@
 
 """Tests for the quant-dequant kernel."""
 
-from typing import Any, Callable, Sequence, TypeAlias
+from typing import Any, Callable, Sequence, TypeAlias, override
 
 import fastforward as ff
 import pytest
@@ -130,6 +130,7 @@ def test_export_op_matches_plain_python_op(
 def test_qdq_export_keeps_registered_op() -> None:
     # GIVEN a module applying the fused qdq function
     class QdqModule(torch.nn.Module):
+        @override
         def forward(self, data: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
             return affine_static_qdq_fn(data, scale, None, torch.Size((4, 6)), 8, None)
 
@@ -147,6 +148,7 @@ def test_qdq_export_keeps_registered_op() -> None:
 def test_quantize_dequantize_export_keep_registered_ops() -> None:
     # GIVEN a module applying the (non-fused) quantize and dequantize functions
     class QuantDequantModule(torch.nn.Module):
+        @override
         def forward(self, data: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
             quantized = affine_static_quantize_fn(data, scale, None, torch.Size((4, 6)), 8, None)
             return affine_dequantize_fn(quantized, scale, None, torch.Size((4, 6)), None)

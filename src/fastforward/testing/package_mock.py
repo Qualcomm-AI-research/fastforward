@@ -12,7 +12,7 @@ import sys
 import textwrap
 
 from types import ModuleType, TracebackType
-from typing import Iterable
+from typing import Iterable, override
 
 _ORIGIN_PREFIX = "<package-mock:"
 
@@ -125,6 +125,7 @@ class _PackageMockFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         self.sources = sources
         self.packages = packages
 
+    @override
     def find_spec(
         self,
         fullname: str,
@@ -141,6 +142,7 @@ class _PackageMockFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             origin=_origin_for(fullname),
         )
 
+    @override
     def exec_module(self, module: ModuleType) -> None:
         name = module.__name__
         filename = _origin_for(name)

@@ -11,12 +11,20 @@ construction using libCST.
 import abc
 
 from collections.abc import Sequence
-from typing import Any, Generic, Iterable, Iterator, Protocol, TypeVar, cast, runtime_checkable
+from typing import (
+    Any,
+    Generic,
+    Iterable,
+    Iterator,
+    Protocol,
+    TypeVar,
+    cast,
+    override,
+    runtime_checkable,
+)
 
 import libcst
 import libcst.helpers
-
-from typing_extensions import override
 
 from fastforward._autoquant.cst import node_creation, nodes
 from fastforward._autoquant.function_context import FunctionContext
@@ -222,6 +230,7 @@ class QuantizedModuleBuilder(ClassBuilder):
         self._quantized_base: str | None = None
 
     @property
+    @override
     def origin(self) -> type:
         return self._origin
 
@@ -398,6 +407,7 @@ class QuantizedFunctionBuilder(FunctionBuilder):
         self.quantizer_signature: tuple[nodes.QuantizerReference, ...] = ()
 
     @property
+    @override
     def origin(self) -> FunctionContext:
         return self._origin
 

@@ -426,7 +426,7 @@ quantized_model(data)
 # Let's define a custom self-attention layer.
 
 # %%
-from typing_extensions import override
+from typing import override
 
 
 class MySelfAttentionLayer(torch.nn.Module):

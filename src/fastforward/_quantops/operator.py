@@ -7,11 +7,9 @@ import logging
 import pathlib
 
 from collections.abc import Iterator
-from typing import Any, Callable
+from typing import Any, Callable, Self
 
 import libcst
-
-from typing_extensions import Self
 
 from fastforward._import import fully_qualified_name
 from fastforward._quantops import symtypes

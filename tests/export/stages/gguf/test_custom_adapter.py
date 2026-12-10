@@ -16,7 +16,7 @@ import pathlib
 import re
 
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, override
 
 import fastforward as ff
 import gguf
@@ -62,6 +62,7 @@ class _ToyModel(ff.nn.QuantizedModule):
         self.net = _ToyNet(vocab, hidden, n_blocks)
         self.head = torch.nn.Linear(hidden, vocab, bias=False)
 
+    @override
     def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
         hidden = self.net.tok_emb(input_ids)
         for block in self.net.blocks:
@@ -297,6 +298,7 @@ class _ToyFusedModel(ff.nn.QuantizedModule):
         super().__init__()
         self.net = _ToyFusedNet(hidden, n_blocks)
 
+    @override
     def forward(self, hidden: torch.Tensor) -> torch.Tensor:
         for block in self.net.blocks:
             hidden = cast(_ToyFusedBlock, block).attn.qkv(hidden)[..., : hidden.shape[-1]]

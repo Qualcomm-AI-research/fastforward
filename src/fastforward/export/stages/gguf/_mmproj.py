@@ -31,10 +31,9 @@ import math
 import re
 
 from dataclasses import replace
-from typing import Any, cast
+from typing import Any, cast, override
 
 from gguf import GGUFType, GGUFWriter, VisionProjectorType
-from typing_extensions import override
 
 from fastforward.exceptions import ExportError
 from fastforward.export.stages.gguf._config import GgufSourceConfig, MmprojSourceConfig

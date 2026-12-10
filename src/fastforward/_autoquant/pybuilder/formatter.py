@@ -6,9 +6,7 @@
 import dataclasses
 import subprocess
 
-from typing import Protocol, Sequence
-
-from typing_extensions import override
+from typing import Protocol, Sequence, override
 
 
 class CodeFormatter(Protocol):

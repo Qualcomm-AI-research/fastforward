@@ -5,11 +5,9 @@ import dataclasses
 import inspect
 import types
 
-from typing import Any, Callable
+from typing import Any, Callable, Self
 
 import torch
-
-from typing_extensions import Self
 
 from fastforward.type_common import MethodType, method_type
 

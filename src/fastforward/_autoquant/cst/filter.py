@@ -4,10 +4,9 @@
 import collections
 
 from collections.abc import Iterator
+from typing import overload
 
 import libcst
-
-from typing_extensions import overload
 
 
 @overload

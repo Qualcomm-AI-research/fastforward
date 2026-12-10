@@ -118,7 +118,7 @@ import abc
 
 from contextlib import nullcontext
 from types import MappingProxyType
-from typing import Any, Callable, ContextManager, Hashable, Iterable, Mapping, TypeAlias
+from typing import Any, Callable, ContextManager, Hashable, Iterable, Mapping, TypeAlias, override
 
 import attrs
 import torch
@@ -359,6 +359,7 @@ class Gradient(DataFlow):
             raise ValueError(msg)
         self.__attrs_init__(generators.pop(), f=f, sources=sources)
 
+    @override
     def __attrs_post_init__(self) -> None:
         """Reject a gradient that the scheduler cannot produce.
 

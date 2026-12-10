@@ -4,10 +4,9 @@
 import contextlib
 
 from typing import Any, Callable, Generator, Iterable
+from typing import override as typing_override
 
 import torch
-
-from typing_extensions import override as typing_override
 
 import fastforward as ff
 

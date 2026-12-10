@@ -4,6 +4,8 @@
 import dataclasses
 import keyword
 
+from typing import override
+
 import libcst
 
 from libcst.metadata import FunctionScope, GlobalScope, Scope
@@ -261,10 +263,12 @@ class _RequiredSymbolsVisitor(libcst.CSTVisitor):
         symbol_parts = _importable_attribute_parts(libcst.parse_expression(symbol))
         return symbol_parts[0] in self._function_scope
 
+    @override
     def visit_Name(self, node: libcst.Name) -> bool:
         _ = self._record_import_symbol(node.value)
         return False
 
+    @override
     def visit_Attribute(self, node: libcst.Attribute) -> bool:
         parts = _importable_attribute_parts(node)
         str_repr = ".".join(parts) if parts else ""
@@ -272,32 +276,38 @@ class _RequiredSymbolsVisitor(libcst.CSTVisitor):
             node.value.visit(self)
         return False
 
+    @override
     def visit_FunctionDef(self, node: libcst.FunctionDef) -> bool:
         for node_ in [node.params, *node.decorators, node.returns, node.body]:
             if node_ is not None:
                 node_.visit(self)
         return False
 
+    @override
     def visit_Arg(self, node: libcst.Arg) -> bool:
         node.value.visit(self)
         return False
 
+    @override
     def visit_Param(self, node: libcst.Param) -> bool:
         for node_ in [node.annotation, node.default]:
             if node_ is not None:
                 node_.visit(self)
         return False
 
+    @override
     def visit_Assign(self, node: libcst.Assign) -> bool:
         node.value.visit(self)
         return False
 
+    @override
     def visit_AnnAssign(self, node: libcst.AnnAssign) -> bool:
         if node.value:
             node.value.visit(self)
         node.annotation.visit(self)
         return False
 
+    @override
     def visit_AugAssign(self, node: libcst.AugAssign) -> bool:
         node.value.visit(self)
         return False
@@ -318,14 +328,17 @@ class ScopeVisitor(_ScopeVisitor):
     def visit_GeneralAssignment(self, node: nodes.GeneralAssignment) -> bool:
         return self.on_visit(node.original)
 
+    @override
     def visit_Assign(self, node: libcst.Assign) -> None:
         for target in node.targets:
             self._record_assignment(target.target, node)
 
+    @override
     def visit_AnnAssign(self, node: libcst.AnnAssign) -> None:
         if node.value is not None:
             self._record_assignment(node.target, node)
 
+    @override
     def visit_AugAssign(self, node: libcst.AugAssign) -> None:
         self._record_assignment(node.target, node)
 
@@ -342,6 +355,7 @@ class ScopeVisitor(_ScopeVisitor):
 class ScopeProvider(_ScopeProvider):
     """Extension of `_ScopeProvider` that also included assignments."""
 
+    @override
     def visit_Module(self, node: libcst.Module) -> None:
         visitor = ScopeVisitor(self)
         node.visit(visitor)

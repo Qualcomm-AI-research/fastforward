@@ -15,12 +15,11 @@ from typing import (
     Protocol,
     Sequence,
     TypeVar,
+    override,
     runtime_checkable,
 )
 
 import torch
-
-from typing_extensions import override
 
 from fastforward.quantization import granularity
 from fastforward.quantized_tensor import QuantizedTensor

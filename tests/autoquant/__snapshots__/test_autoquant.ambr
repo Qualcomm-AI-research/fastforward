@@ -1,6 +1,8 @@
 # serializer version: 1
 # name: test_autoquant_emits_code_to_stdout[actual_output]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -14,6 +16,7 @@
           self.quantizer_linear: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           y = fastforward.nn.functional.conv2d(x, x, output_quantizer=self.quantizer_conv2d)
@@ -25,6 +28,8 @@
   CaptureResult(
     err='',
     out='''
+      from typing import override
+      
       import fastforward
       import torch
       
@@ -38,6 +43,7 @@
               self.quantizer_linear: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
               self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
       
+          @override
           def forward(self, x: torch.Tensor) -> torch.Tensor:
               x = self.quantizer_x(x)
               y = fastforward.nn.functional.conv2d(x, x, output_quantizer=self.quantizer_conv2d)
@@ -48,7 +54,7 @@
 # ---
 # name: test_autoquant_end_to_end[case-10]
   '''
-  from typing import Any
+  from typing import Any, override
   
   import fastforward
   
@@ -63,6 +69,7 @@
           self.quantizer_a_1: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_a_2: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: Tensor) -> Any:
           for a in x:
               a = self.quantizer_a_1(a)
@@ -81,6 +88,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-11]
   '''
+  from typing import override
+  
   import fastforward
   
   from tests.autoquant.test_autoquant import ExampleModule11, Tensor, _my_context
@@ -94,6 +103,7 @@
           self.quantizer_xx: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_yy: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:
           with _my_context(x) as xx, _my_context(y) as yy, _my_context(x):
               xx = self.quantizer_xx(xx)
@@ -108,6 +118,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-12]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   from fastforward._quantops import OperatorTable
@@ -122,6 +134,7 @@
           self.quantizer_y: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor, meta: OperatorTable) -> torch.Tensor:
           """I am an important docstring.
   
@@ -137,7 +150,7 @@
 # ---
 # name: test_autoquant_end_to_end[case-13]
   '''
-  from typing import Any
+  from typing import Any, override
   
   import fastforward
   import torch
@@ -154,6 +167,7 @@
           self.quantizer_x_1: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x_2: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> tuple[list[torch.Tensor], list[Any]]:
           x = self.quantizer_x_2(x)
           return [
@@ -173,7 +187,7 @@
 # ---
 # name: test_autoquant_end_to_end[case-14]
   '''
-  from typing import Iterable
+  from typing import Iterable, override
   
   import fastforward
   import torch
@@ -193,6 +207,7 @@
           self.quantizer_y_3: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_z: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> Iterable[Tensor]:
           if 0 > 0:
               return {
@@ -221,7 +236,7 @@
 # ---
 # name: test_autoquant_end_to_end[case-15]
   '''
-  from typing import Any
+  from typing import Any, override
   
   import fastforward
   import torch
@@ -246,6 +261,7 @@
           self.quantizer_wrapper_mul: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_wrapper_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> Any:
           return quantized_custom_helper(
               x, quantizer_mul=self.quantizer_wrapper_mul, quantizer_x=self.quantizer_wrapper_x
@@ -254,6 +270,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-16]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -321,6 +339,7 @@
               fastforward.nn.QuantizerStub()
           )
   
+      @override
       def forward(self, x: torch.Tensor) -> Tensor:
           return quantized_outer_helper(
               x,
@@ -336,6 +355,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-17]
   '''
+  from typing import override
+  
   import fastforward
   import fastforward as ff
   import torch
@@ -448,6 +469,7 @@
           )
           self.quantizer_sqnr_eps: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> Tensor:
           _tmp_27 = quantized_sqnr(
               x,
@@ -477,6 +499,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-18]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -510,6 +534,7 @@
           )
   
       @decorator_on_forward
+      @override
       def forward(self, x: torch.Tensor) -> Tensor:
           return quantized_helper_inside_forward_with_decorator(
               x,
@@ -520,6 +545,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-19]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -535,6 +562,7 @@
           self.quantizer_out: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor | float:
           x = self.quantizer_x(x)
           out = torch.tensor(0)
@@ -550,6 +578,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-20]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -573,6 +603,7 @@
           self.quantizer__self_ref_op_add: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer__self_ref_op_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           return quantized__self_ref_op(
               x,
@@ -583,6 +614,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-21]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -639,6 +672,7 @@
           self.quantizer__recursive_mul_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer__recursive_mul_n: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           return quantized__recursive_mul(
               x,
@@ -653,6 +687,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-8]
   '''
+  from typing import override
+  
   import fastforward
   
   from tests.autoquant.test_autoquant import ExampleModule8, Tensor
@@ -662,6 +698,7 @@
       def __init_quantization__(self) -> None:
           super().__init_quantization__()
   
+      @override
       def forward(self, x: Tensor) -> Tensor:
           h = x.reshape((-1 + 2 // 3, self.num_features))
           h = h.reshape((999 - 12, self.num_features))
@@ -671,6 +708,8 @@
 # ---
 # name: test_autoquant_end_to_end[case-9]
   '''
+  from typing import override
+  
   import fastforward
   
   from tests.autoquant.test_autoquant import ExampleModule9, Tensor, _my_func
@@ -685,6 +724,7 @@
           self.quantizer_x_1: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x_2: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: Tensor) -> Tensor:
           x = self.quantizer_x_2(x)
           for _ in range(3):
@@ -701,6 +741,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-1]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   from torch import Tensor as TensorAlias
@@ -715,6 +757,7 @@
           self.quantizer_relu: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> tuple[TensorAlias, torch.Tensor]:
           x = self.quantizer_x(x)
           y = fastforward.nn.functional.sigmoid(x, output_quantizer=self.quantizer_sigmoid)
@@ -723,6 +766,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-2]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -736,6 +781,7 @@
           self.quantizer_linear: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           y = fastforward.nn.functional.conv2d(x, x, output_quantizer=self.quantizer_conv2d)
@@ -744,6 +790,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-3]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -770,6 +818,7 @@
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_y: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           y = self.quantizer_y(y)
@@ -796,6 +845,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-4]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -810,6 +861,7 @@
           self.quantizer_bitwise_not: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           s = fastforward.nn.functional.positive(x, output_quantizer=self.quantizer_positive)
@@ -820,6 +872,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-5]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -836,6 +890,7 @@
           self.quantizer_mul: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x_3: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x_2(x)
           x = fastforward.nn.functional.relu(x, output_quantizer=self.quantizer_relu)
@@ -852,6 +907,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-6]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   from torch import Tensor
@@ -864,6 +921,7 @@
       def __init_quantization__(self) -> None:
           super().__init_quantization__()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.module(x)
           return x
@@ -873,6 +931,7 @@
       def __init_quantization__(self) -> None:
           super().__init_quantization__()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.module_1(x)
           x = self.module_2(x)
@@ -889,6 +948,8 @@
 # ---
 # name: test_autoquant_introduces_quantization_method[case-7]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -899,6 +960,7 @@
       def __init_quantization__(self) -> None:
           super().__init_quantization__()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.module(x)
           return x
@@ -906,6 +968,8 @@
 # ---
 # name: test_autoquant_multiline_call
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -918,6 +982,7 @@
           self.quantizer_relu: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_y: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor, n: int) -> torch.Tensor:
           _tmp_122 = x.view(-1, 3)
           _tmp_123 = _tmp_122.permute(1, 0)
@@ -929,7 +994,7 @@
 # ---
 # name: test_autoquant_prefers_attribute_name_for_module_alias_resolution[module-alias-primary]
   '''
-  from typing import cast
+  from typing import cast, override
   
   import fastforward
   import torch
@@ -959,6 +1024,7 @@
               fastforward.nn.QuantizerStub()
           )
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           _tmp_6 = quantized__attribute_alias_primary(
               x,
@@ -971,7 +1037,7 @@
 # ---
 # name: test_autoquant_prefers_attribute_name_for_module_alias_resolution[module-alias-public-api]
   '''
-  from typing import cast
+  from typing import cast, override
   
   import fastforward
   import torch
@@ -999,6 +1065,7 @@
           )
           self.quantizer__public_api_impl_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           _tmp_7 = quantized_public_api(
               x,
@@ -1011,7 +1078,7 @@
 # ---
 # name: test_autoquant_prefers_attribute_name_for_module_alias_resolution[module-alias-secondary]
   '''
-  from typing import cast
+  from typing import cast, override
   
   import fastforward
   import torch
@@ -1041,6 +1108,7 @@
               fastforward.nn.QuantizerStub()
           )
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           _tmp_5 = quantized__attribute_alias_secondary(
               x,
@@ -1053,6 +1121,8 @@
 # ---
 # name: test_autoquant_with_overloaded_operator_table[CustomOpLinearModule]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -1069,6 +1139,7 @@
           self.quantizer_self_weight: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           self_weight = self.quantizer_self_weight(self.weight)
@@ -1084,6 +1155,8 @@
 # ---
 # name: test_autoquant_with_overloaded_operator_table[MultiOpModule]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -1102,6 +1175,7 @@
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_weight: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           weight = self.quantizer_weight(weight)
@@ -1119,6 +1193,8 @@
 # ---
 # name: test_autoquant_with_overloaded_operator_table[SimpleLinearModule]
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -1133,6 +1209,7 @@
           self.quantizer_self_weight: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           self_bias = self.quantizer_self_bias(self.bias)
@@ -1145,6 +1222,8 @@
 # ---
 # name: test_autoquant_writes_to_file
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -1158,6 +1237,7 @@
           self.quantizer_linear: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
           self.quantizer_x: fastforward.nn.Quantizer = fastforward.nn.QuantizerStub()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           x = self.quantizer_x(x)
           y = fastforward.nn.functional.conv2d(x, x, output_quantizer=self.quantizer_conv2d)
@@ -1167,6 +1247,8 @@
 # ---
 # name: test_expressions_not_quantized
   '''
+  from typing import override
+  
   import fastforward
   
   from tests.autoquant.test_autoquant import ExampleExpression
@@ -1176,6 +1258,7 @@
       def __init_quantization__(self) -> None:
           super().__init_quantization__()
   
+      @override
       def forward(self) -> None:
           print("This is not a quantized function.")
   '''
@@ -1194,6 +1277,8 @@
 # ---
 # name: test_pattern_based_replacement
   '''
+  from typing import override
+  
   import fastforward
   import torch
   
@@ -1204,6 +1289,7 @@
       def __init_quantization__(self) -> None:
           super().__init_quantization__()
   
+      @override
       def forward(self, x: torch.Tensor) -> torch.Tensor:
           y = my_own.conv2d(x, x)
           return my_own.linear(y, y)

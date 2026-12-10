@@ -1,6 +1,8 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+from typing import override
+
 import fastforward as ff
 import pytest
 import torch
@@ -103,6 +105,7 @@ class _Block(torch.nn.Module):
                 num_bits=3, granularity=ff.granularity.PerChannel(channel_dim=0)
             )
 
+    @override
     def forward(self, x: torch.Tensor, *, gate: torch.Tensor) -> torch.Tensor:
         residual: torch.Tensor = self.down(torch.relu(self.up(x)))
         return x + gate * residual

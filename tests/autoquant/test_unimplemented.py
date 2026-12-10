@@ -1,6 +1,8 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+from typing import override
+
 import libcst
 
 from fastforward._autoquant.cst.quantizer_analysis.unimplemented import NotImplementedMixin
@@ -8,9 +10,11 @@ from fastforward.testing.string import assert_strings_match_verbose, dedent_stri
 
 
 class _TestVisitor(NotImplementedMixin):
+    @override
     def visit_For(self, _node: libcst.For) -> None:
         self.warn_not_implemented("For Loop Warning")
 
+    @override
     def leave_CompFor(
         self, _original_node: libcst.CompFor, updated_node: libcst.CompFor
     ) -> libcst.CompFor:
@@ -19,6 +23,7 @@ class _TestVisitor(NotImplementedMixin):
         self.warn_not_implemented(msg)
         return updated_node
 
+    @override
     def visit_Arg(self, node: libcst.Arg) -> None:
         node_code = libcst.Module([]).code_for_node(node)
         self.warn_not_implemented(f"Arg warning [{node_code}]")

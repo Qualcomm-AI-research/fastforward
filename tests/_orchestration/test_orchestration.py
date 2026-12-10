@@ -10,6 +10,7 @@ import operator
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import override
 
 import fastforward as ff
 import pytest
@@ -33,7 +34,6 @@ from fastforward.orchestration import Offload, _batched
 from fastforward.quantized_tensor import QuantizedTensor
 from packaging.version import Version
 from torch import nn
-from typing_extensions import override
 
 from ._models import (
     KwargForward,

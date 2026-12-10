@@ -4,11 +4,9 @@
 import dataclasses
 
 from collections import abc
-from typing import Any, Callable, Iterable, Iterator, TypeGuard, TypeVar, overload
+from typing import Any, Callable, Iterable, Iterator, Self, TypeGuard, TypeVar, overload, override
 
 import torch
-
-from typing_extensions import Self, override
 
 from . import _parser as mpath_parser
 from . import selector

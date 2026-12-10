@@ -1,6 +1,8 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
+from typing import override
+
 import fastforward as ff
 import pytest
 import torch
@@ -224,6 +226,7 @@ class _MultiOutputModel(torch.nn.Module):
         self.left = ff.nn.QuantizedLinear(10, 10)
         self.right = ff.nn.QuantizedLinear(10, 10)
 
+    @override
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         return self.left(x), self.right(x)
 

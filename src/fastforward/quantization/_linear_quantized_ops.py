@@ -10,7 +10,7 @@ system once that lands.
 
 from collections.abc import Sequence
 from types import EllipsisType
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, TypeAlias, cast, override
 
 import torch
 
@@ -122,11 +122,13 @@ class _ScaleGradient(torch.autograd.Function):
     """Scale the gradient by `scalar` during backward pass."""
 
     @staticmethod
+    @override
     def forward(ctx: Any, input: torch.Tensor, scalar: float) -> torch.Tensor:
         ctx.scalar = scalar
         return input
 
     @staticmethod
+    @override
     def backward(ctx: Any, grad: torch.Tensor) -> tuple[torch.Tensor, None]:
         return grad * ctx.scalar, None
 

@@ -9,7 +9,7 @@ import uuid
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
-from typing import Any, ContextManager
+from typing import Any, ContextManager, override
 from unittest.mock import patch
 
 import attrs
@@ -69,7 +69,6 @@ from fastforward._orchestration.scheduler import (
 )
 from fastforward._orchestration.trace import _MIN_TORCH_VERSION, packed_part, trace
 from packaging.version import Version
-from typing_extensions import override
 
 from ._models import (
     CastingBlockStack,
@@ -966,6 +965,7 @@ class _WithAuxiliaryOutput(torch.nn.Module):
         super().__init__()
         self.model = model
 
+    @override
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Forward pass: (model(x), sum of model(x))."""
         out = self.model(x)
@@ -1139,6 +1139,7 @@ class _LastOfTuple(torch.nn.Module):
         self.pair = ReturnTuple()
         self.fc2 = torch.nn.Linear(8, 4)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: fc2(pair(fc1(x))[-1])."""
         return self.fc2(self.pair(self.fc1(x))[-1])  # type: ignore[no-any-return]

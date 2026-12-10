@@ -3,11 +3,9 @@
 
 import dataclasses
 
-from typing import TYPE_CHECKING, Any, Callable, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, TypeAlias, TypeVar, override
 
 import torch
-
-from typing_extensions import override
 
 import fastforward as ff
 

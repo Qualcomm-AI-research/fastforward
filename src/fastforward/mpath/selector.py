@@ -7,11 +7,9 @@ import functools
 import itertools
 
 from operator import truediv
-from typing import TYPE_CHECKING, Iterator, TypeAlias, TypeVar, overload
+from typing import TYPE_CHECKING, Iterator, Self, TypeAlias, TypeVar, overload, override
 
 import torch
-
-from typing_extensions import Self
 
 if TYPE_CHECKING:
     from .fragments import InvertedFragment
@@ -227,6 +225,7 @@ class Selector(BaseSelector):
 
     fragment: "Fragment"
 
+    @override
     def __invert__(self) -> Self:
         """Invert the selector.
 
@@ -241,6 +240,7 @@ class Selector(BaseSelector):
             raise MPathQueryError(msg)
         return dataclasses.replace(self, fragment=~self.fragment)
 
+    @override
     def __and__(self, rhs: object) -> Self:
         """Combine this selector with another using the '&' operator.
 
@@ -262,6 +262,7 @@ class Selector(BaseSelector):
 
         return type(self)(None, JointFragment(self.fragment, rhs.fragment))
 
+    @override
     def __str__(self) -> str:
         """Return a string representation of the selector.
 
@@ -372,6 +373,7 @@ class MultiSelector(BaseSelector):
 
     selectors: tuple[BaseSelector, ...]
 
+    @override
     def __str__(self) -> str:
         """Return a string representation of the multi-selector.
 
@@ -384,6 +386,7 @@ class MultiSelector(BaseSelector):
             return f"{head}/{str(self.next)}"
         return head
 
+    @override
     def _selectors(self) -> list[BaseSelector]:
         """Return a list of expanded selectors.
 

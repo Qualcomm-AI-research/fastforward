@@ -7,7 +7,7 @@ import uuid
 
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Callable, ContextManager, Iterator
+from typing import Any, Callable, ContextManager, Iterator, override
 
 import pytest
 import syrupy
@@ -61,7 +61,6 @@ from fastforward._orchestration.instruction_engine import (
 )
 from fastforward._orchestration.location import DeviceLocation, DiskLocation, Location
 from fastforward._orchestration.scheduler import ref_load_instructions, schedule
-from typing_extensions import override
 
 from ._models import Add, AddConstant, ReturnTuple
 
@@ -1585,6 +1584,7 @@ class _Block(torch.nn.Module):
         self.first = torch.nn.Linear(4, 4)
         self.second = _Scaled()
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = self.first(x)
         output: torch.Tensor = self.second(h.tanh(), scale=2.0 * x)

@@ -3,11 +3,9 @@
 
 import abc
 
-from typing import Callable, Generic
+from typing import Callable, Generic, override
 
 import torch
-
-from typing_extensions import override
 
 import fastforward.quantization.affine as affine_quant
 

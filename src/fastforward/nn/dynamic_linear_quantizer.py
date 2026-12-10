@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
 
-import torch
+from typing import override
 
-from typing_extensions import override
+import torch
 
 import fastforward.quantization.granularity as granularities
 

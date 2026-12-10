@@ -5,6 +5,8 @@
 
 import textwrap
 
+from typing import override
+
 import fastforward as ff
 import libcst
 import pytest
@@ -13,7 +15,6 @@ from fastforward._autoquant.cst import nodes
 from fastforward._autoquant.cst.passes import WrapAssignments
 from fastforward._autoquant.cst.quantizer_analysis.annotator import QuantizationAnnotationProvider
 from fastforward._quantops.operator import Operator
-from typing_extensions import override
 
 
 def annotated_targets(source: str, *, allows_scalar: bool = True) -> set[str]:

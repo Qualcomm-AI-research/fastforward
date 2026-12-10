@@ -4,7 +4,7 @@
 
 import logging
 
-from typing import Mapping
+from typing import Mapping, override
 
 import libcst
 
@@ -51,6 +51,7 @@ class _AnchorSuperCalls(libcst.CSTTransformer):
         self._self_name = self_name
         self._super_anchors = super_anchors
 
+    @override
     def leave_Call(
         self,
         original_node: libcst.Call,

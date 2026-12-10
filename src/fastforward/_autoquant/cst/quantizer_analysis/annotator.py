@@ -27,7 +27,7 @@ import contextlib
 import dataclasses
 import logging
 
-from typing import Iterator, Sequence, TypeAlias, cast
+from typing import Iterator, Sequence, TypeAlias, cast, overload, override
 
 import libcst
 
@@ -36,7 +36,6 @@ from libcst.metadata.expression_context_provider import (
     ExpressionContextProvider,
     ExpressionContextVisitor,
 )
-from typing_extensions import overload
 
 from fastforward._autoquant.cst import node_processing, nodes
 from fastforward._autoquant.cst.nodes import is_simple_literal
@@ -62,6 +61,7 @@ class _ExpressionContextVisitor(ExpressionContextVisitor):
 class _ExpressionContextProvider(ExpressionContextProvider):
     """Subclass of `ExpressionContextProvider` that uses `_ExpressionContextVisitor`."""
 
+    @override
     def visit_Module(self, node: libcst.Module) -> None:
         node.visit(_ExpressionContextVisitor(self, ExpressionContext.LOAD))
 
@@ -88,6 +88,7 @@ class QuantizationAnnotationProvider(libcst.BatchableMetadataProvider[set[Quanti
 
     METADATA_DEPENDENCIES = (_ExpressionContextProvider,)
 
+    @override
     def visit_Module(self, node: libcst.Module) -> None:
         annotator = _QuantizationAnnotator(self)
         node.visit(annotator)
@@ -357,6 +358,7 @@ class _QuantizationAnnotator(libcst.CSTVisitor):
         finally:
             active_scope.repeated_evaluation = current_repeated_evaluation
 
+    @override
     def on_visit(self, node: libcst.CSTNode) -> bool:
         # Call `evulate_{Node}` if an implementation exists, otherwise default to `visit_{Node}`.
         eval_func = getattr(self, f"evaluate_{type(node).__name__}", None)

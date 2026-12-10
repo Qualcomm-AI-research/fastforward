@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import Any
+from typing import Any, override
 
 import pytest
 import torch
@@ -48,6 +48,7 @@ def test_module_strict_quantization(_seed_prngs: int) -> None:
     strict_results: list[bool] = []
 
     class MockModule(torch.nn.Module):
+        @override
         def forward(self, input: torch.Tensor) -> torch.Tensor:
             strict_results.append(get_strict_quantization())
             return input
@@ -62,6 +63,7 @@ def test_module_strict_quantization(_seed_prngs: int) -> None:
             self.layer5 = MockModule()
             self.layer6 = MockModule()
 
+        @override
         def forward(self, input: torch.Tensor) -> Any:
             h = self.layer1(input)
             h = self.layer2(h)

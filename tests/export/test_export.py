@@ -5,7 +5,7 @@ import pathlib
 import pickle
 import warnings
 
-from typing import Any, Generator, TypeAlias
+from typing import Any, Generator, TypeAlias, override
 
 import fastforward as ff
 import numpy as np
@@ -411,6 +411,7 @@ def test_export_model_with_ctx_manager(
             super().__init__()
             self.linear = torch.nn.Linear(10, 10)
 
+        @override
         def forward(self, x: torch.Tensor) -> Any:
             with ff.strict_quantization(False):
                 return self.linear(x)

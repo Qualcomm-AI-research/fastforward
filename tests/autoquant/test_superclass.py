@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
 
+from typing import override
+
 import fastforward as ff
 import pytest
 import torch
@@ -16,6 +18,7 @@ from fastforward._autoquant.superclass import (
 class _Parent(torch.nn.Module):
     """Plain base module without a hand-written quantized counterpart."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x
 
@@ -28,6 +31,7 @@ class _Parent(torch.nn.Module):
 
 
 class _Child(_Parent):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x)
 
@@ -35,6 +39,7 @@ class _Child(_Parent):
 class _MroSkipChild(_Child):
     """Deliberately skips a level of the MRO by anchoring to an ancestor."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super(_Child, self).forward(x)  # noqa: UP008
 
@@ -42,6 +47,7 @@ class _MroSkipChild(_Child):
 class _MroSkipGrandchild(_MroSkipChild):
     """Deliberately skips two levels of the MRO by anchoring further up."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super(_Child, self).forward(x)  # noqa: UP008
 
@@ -51,11 +57,13 @@ class _Mixin:
 
 
 class _MixinChild(_Mixin, _Parent):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x)
 
 
 class _ModuleChild(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x)  # type: ignore[no-any-return]
 
@@ -63,6 +71,7 @@ class _ModuleChild(torch.nn.Module):
 class _LinearChild(torch.nn.Linear):
     """Subclasses a module that has a hand-written `QuantizedLinear` counterpart."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x)
 

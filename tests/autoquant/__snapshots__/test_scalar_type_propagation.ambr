@@ -2,6 +2,7 @@
 # name: test_autoquant_snapshot[standalone-in_projection_packed]
   '''
   
+  @override
   def forward(self, query: torch.Tensor) -> list[torch.Tensor]:
       return quantized__in_projection_packed(  # type: ignore[attr-defined, no-any-return]
           query,
@@ -42,6 +43,7 @@
 # name: test_autoquant_snapshot[standalone-nameexpr_int_annotated]
   '''
   
+  @override
   def forward(self, q: torch.Tensor) -> int:
       E: int = q.size(-1)
       x = E * 2
@@ -53,6 +55,7 @@
 # name: test_autoquant_snapshot[standalone-num_heads_and_scale]
   '''
   
+  @override
   def forward(self, q: torch.Tensor, _k: torch.Tensor) -> torch.Tensor:
       q = self.quantizer_q(q)
       _r = self.num_heads % 2
@@ -64,6 +67,7 @@
 # name: test_autoquant_snapshot[standalone-num_heads_only]
   '''
   
+  @override
   def forward(self, q: torch.Tensor, _k: torch.Tensor) -> torch.Tensor:
       _r = self.num_heads % 2
       return q
@@ -73,6 +77,7 @@
 # name: test_autoquant_snapshot[standalone-shape_tuple_unpack]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       x, y, z = t.shape
       w = x * y + z
@@ -83,6 +88,7 @@
 # name: test_autoquant_snapshot[standalone-size_dim_scalar]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       n = t.size(0)
       w = n * 2
@@ -93,6 +99,7 @@
 # name: test_autoquant_snapshot[standalone-size_no_args_unpack]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       a, b = t.size()
       w = a * b
@@ -103,6 +110,7 @@
 # name: test_autoquant_snapshot[standalone-torch_size_variable]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       s = t.shape
       x, y = s
@@ -114,6 +122,7 @@
 # name: test_autoquant_snapshot[standalone-typed_local_int]
   '''
   
+  @override
   def forward(self, q: torch.Tensor) -> torch.Tensor:
       q = self.quantizer_q(q)
       num_heads: int = 8
@@ -126,6 +135,7 @@
 # name: test_autoquant_snapshot[standalone-unary_neg_literal]
   '''
   
+  @override
   def forward(self, q: torch.Tensor) -> torch.Tensor:
       q = self.quantizer_q(q)
       # -1 and -2 as dimension indices: the is_simple_literal guard must
@@ -138,6 +148,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-in_projection_packed]
   '''
   
+  @override
   def forward(self, query: torch.Tensor) -> list[torch.Tensor]:
       return quantized__in_projection_packed(  # type: ignore[attr-defined, no-any-return]
           query,
@@ -178,6 +189,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-nameexpr_int_annotated]
   '''
   
+  @override
   def forward(self, q: torch.Tensor) -> int:
       E: int = q.size(-1)
       x = E * 2
@@ -189,6 +201,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-num_heads_and_scale]
   '''
   
+  @override
   def forward(self, q: torch.Tensor, _k: torch.Tensor) -> torch.Tensor:
       q = self.quantizer_q(q)
       _r = self.num_heads % 2
@@ -200,6 +213,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-num_heads_only]
   '''
   
+  @override
   def forward(self, q: torch.Tensor, _k: torch.Tensor) -> torch.Tensor:
       _r = self.num_heads % 2
       return q
@@ -209,6 +223,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-shape_tuple_unpack]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       x, y, z = t.shape
       w = x * y + z
@@ -219,6 +234,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-size_dim_scalar]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       n = t.size(0)
       w = n * 2
@@ -229,6 +245,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-size_no_args_unpack]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       a, b = t.size()
       w = a * b
@@ -239,6 +256,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-torch_size_variable]
   '''
   
+  @override
   def forward(self, t: torch.Tensor) -> int:
       s = t.shape
       x, y = s
@@ -250,6 +268,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-typed_local_int]
   '''
   
+  @override
   def forward(self, q: torch.Tensor) -> torch.Tensor:
       q = self.quantizer_q(q)
       num_heads: int = 8
@@ -262,6 +281,7 @@
 # name: test_autoquant_snapshot[with_nn_functional-unary_neg_literal]
   '''
   
+  @override
   def forward(self, q: torch.Tensor) -> torch.Tensor:
       q = self.quantizer_q(q)
       # -1 and -2 as dimension indices: the is_simple_literal guard must

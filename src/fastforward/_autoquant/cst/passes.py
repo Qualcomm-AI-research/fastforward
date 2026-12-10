@@ -7,7 +7,7 @@ import re
 import types
 
 from collections.abc import Sequence
-from typing import Any, Callable, Protocol, TypeAlias, TypeVar, cast, runtime_checkable
+from typing import Any, Callable, Protocol, TypeAlias, TypeVar, cast, override, runtime_checkable
 
 import libcst
 import libcst.helpers
@@ -15,7 +15,6 @@ import libcst.matchers as m
 
 from libcst.metadata import ParentNodeProvider
 from libcst.metadata.scope_provider import Scope
-from typing_extensions import override
 
 from fastforward._autoquant.bypass import is_bypassed_call_syntax, is_bypassed_callable
 from fastforward._autoquant.cst.node_creation import (
@@ -1173,11 +1172,13 @@ class FoldSimpleTemporaries(libcst.CSTTransformer):
 
         return False
 
+    @override
     def visit_FunctionDef(self, node: libcst.FunctionDef) -> bool:
         del node
         self._tmp_vars_stack.append({})
         return True
 
+    @override
     def leave_FunctionDef(
         self, original_node: libcst.FunctionDef, updated_node: libcst.FunctionDef
     ) -> libcst.FunctionDef:
@@ -1210,6 +1211,7 @@ class _NodeReplacer(libcst.CSTTransformer):
         self.removals = removals
         self.replacements = replacements
 
+    @override
     def on_leave(
         self, original_node: libcst.CSTNodeT, updated_node: libcst.CSTNodeT
     ) -> libcst.CSTNodeT | libcst.RemovalSentinel | libcst.FlattenSentinel[libcst.CSTNodeT]:

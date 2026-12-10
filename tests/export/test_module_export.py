@@ -6,7 +6,7 @@ import json
 import pathlib
 import pickle
 
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, override
 
 import fastforward as ff
 import optree
@@ -72,6 +72,7 @@ def test_module_io_recorder_flattens_structured_output(tmp_path: pathlib.Path) -
     # GIVEN: a module whose forward returns a dict-like dataclass holding a
     # quantized and an unquantized tensor.
     class StructuredOutputModule(torch.nn.Module):
+        @override
         def forward(self, x: torch.Tensor) -> _ModelOutputLike:
             return _ModelOutputLike(logits=ff.random.random_quantized((2, 2)), hidden=x)
 

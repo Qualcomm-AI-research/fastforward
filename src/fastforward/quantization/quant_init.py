@@ -3,11 +3,9 @@
 
 import dataclasses
 
-from typing import Any, Callable, Iterable, Literal, TypeAlias, cast
+from typing import Any, Callable, Iterable, Literal, Self, TypeAlias, cast, override
 
 import torch
-
-from typing_extensions import Self
 
 from fastforward import mpath
 from fastforward.exceptions import QuantizationError
@@ -134,6 +132,7 @@ class QuantizerCollection(mpath.MPathCollection):
             results = (r for r in results if isinstance(r.module, Quantizer))
         super().__init__(root=root, results=results)
 
+    @override
     def append(self, item: FilterResult) -> None:
         """Add `FilterResult` to the collection.
 

@@ -6,6 +6,7 @@ import collections
 import logging
 
 from collections.abc import Sequence
+from typing import override
 
 import libcst
 import torch
@@ -61,10 +62,12 @@ class RenameHelperRefsTransformer(libcst.CSTTransformer):
         self._name_map = name_map
         self._inside_attr: set[int] = set()
 
+    @override
     def visit_Attribute(self, node: libcst.Attribute) -> bool:
         self._inside_attr.add(id(node.attr))
         return True
 
+    @override
     def leave_Attribute(
         self,
         original_node: libcst.Attribute,
@@ -73,6 +76,7 @@ class RenameHelperRefsTransformer(libcst.CSTTransformer):
         self._inside_attr.discard(id(original_node.attr))
         return updated_node
 
+    @override
     def leave_Name(
         self,
         original_node: libcst.Name,

@@ -16,11 +16,9 @@ import dataclasses
 import logging
 
 from math import floor, sqrt
-from typing import Callable, Iterator, Literal, Protocol, TypedDict
+from typing import Callable, Iterator, Literal, NotRequired, Protocol, TypedDict, override
 
 import torch
-
-from typing_extensions import NotRequired
 
 import fastforward as ff
 
@@ -202,6 +200,7 @@ class _MinAvgErrorGridEstimator(SimpleEstimatorStep[SupportsRangeBasedOperator],
             raise ValueError(msg)
         self._chunk_size = chunk_size
 
+    @override
     def setup_estimator(self, data: torch.Tensor) -> None:
         self._estimation_steps = 0
         self._initialize_search_grid(data)

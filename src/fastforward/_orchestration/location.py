@@ -15,12 +15,10 @@ import pathlib
 import tempfile
 import weakref
 
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, override
 
 import torch
 import torch.utils._pytree as pytree
-
-from typing_extensions import override
 
 from fastforward.quantized_tensor import QuantizedTensor
 

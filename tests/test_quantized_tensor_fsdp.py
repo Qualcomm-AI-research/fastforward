@@ -15,6 +15,8 @@ mechanism).
 import os
 import socket
 
+from typing import override
+
 import fastforward as ff
 import pytest
 import torch
@@ -35,6 +37,7 @@ class _Block(torch.nn.Module):
         super().__init__()
         self.lin = torch.nn.Linear(4, 4)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # `x` arrives as a QuantizedTensor. FSDP's pre-forward hook runs
         # `_cast_fp_tensor` -> `torch.is_floating_point(x)` on this input
@@ -50,6 +53,7 @@ class _Model(torch.nn.Module):
         super().__init__()
         self.block = _Block()
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.block(x)  # type: ignore[no-any-return]
 

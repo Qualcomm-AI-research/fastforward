@@ -28,9 +28,7 @@ import types
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Protocol, cast, runtime_checkable
-
-from typing_extensions import override
+from typing import Any, Protocol, cast, override, runtime_checkable
 
 from fastforward.exceptions import ExportError
 

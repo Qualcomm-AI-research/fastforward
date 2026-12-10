@@ -4,13 +4,12 @@
 import dataclasses
 import string
 
-from typing import Any, Sequence, Union, overload
+from typing import Any, Self, Sequence, Union, overload, override
 
 import libcst
 import libcst.matchers as m
 
 from libcst import CSTNode, FlattenSentinel, RemovalSentinel
-from typing_extensions import Self, override
 
 PATTERN_PREFIX = "__FF__CAPTURE__PATTERN_"
 

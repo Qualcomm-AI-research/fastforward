@@ -6,12 +6,12 @@ import copy
 import logging
 
 from types import SimpleNamespace
-from typing import Any, Callable, Iterator, Sequence
+from typing import Any, Callable, Iterator, Self, Sequence
+from typing import override as typing_override
 
 import torch
 
-from typing_extensions import Self, deprecated
-from typing_extensions import override as typing_override
+from typing_extensions import deprecated
 
 from fastforward import forward_override as override
 from fastforward.serialization import yamlable
@@ -297,6 +297,7 @@ class Quantizer(torch.nn.Module):
 
         return factory
 
+    @typing_override
     def __setstate__(self, state: dict[str, Any]) -> None:
         """Restore the state of the Quantizer.
 
@@ -307,6 +308,7 @@ class Quantizer(torch.nn.Module):
         for attr, value in state.items():
             setattr(self, attr, value)
 
+    @typing_override
     def __getstate__(self) -> dict[str, Any]:
         """Return the state of the Quantizer for serialization.
 
@@ -415,6 +417,7 @@ class Quantizer(torch.nn.Module):
         wrapped_quantize = override.apply_overrides(self, self.quantize, self._quantizer_overrides)
         return wrapped_quantize(data)
 
+    @typing_override
     def extra_repr(self) -> str:
         """Extra representation of the quantizer.
 
@@ -511,6 +514,7 @@ class QuantizerStub(Quantizer):
                 **kwargs,
             )
 
+    @typing_override
     def quantize(self, data: torch.Tensor) -> torch.Tensor:
         """Stub quantize method that returns the input data unchanged.
 
@@ -522,6 +526,7 @@ class QuantizerStub(Quantizer):
         """
         return data
 
+    @typing_override
     def is_stub(self) -> bool:
         """Check if this quantizer is a stub.
 

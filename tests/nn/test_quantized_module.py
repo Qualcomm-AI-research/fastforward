@@ -7,6 +7,7 @@ import sys
 import textwrap
 
 from copy import deepcopy
+from typing import override
 
 import fastforward as ff
 import pytest
@@ -27,6 +28,7 @@ class _MockQuantizedModule(ff.nn.QuantizedModule):
         self.other_module3 = torch.nn.Linear(10, 10)
         self.other_module3 = torch.nn.Linear(10, 10)
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         self.quantizer1: ff.nn.Quantizer = QuantizerStub(input_quantizer=True)

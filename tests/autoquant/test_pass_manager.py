@@ -1,6 +1,8 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 #
+from typing import override
+
 import libcst
 import libcst.metadata
 import pytest
@@ -14,6 +16,7 @@ from fastforward._autoquant.pass_manager import (
 
 
 class SimpleTransformer(libcst.CSTTransformer):
+    @override
     def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.Name:
         if original_node.value == "ant":
             return updated_node.with_changes(value="bat")
@@ -21,12 +24,14 @@ class SimpleTransformer(libcst.CSTTransformer):
 
 
 class ErrorTransformer(libcst.CSTTransformer):
+    @override
     def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.Name:
         del original_node, updated_node
         raise ValueError("Test error")
 
 
 class TypeChangingTransformer(libcst.CSTTransformer):
+    @override
     def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.Name:
         del original_node, updated_node
         return libcst.Integer("42")  # type: ignore[return-value]
@@ -35,6 +40,7 @@ class TypeChangingTransformer(libcst.CSTTransformer):
 class MetadataRequiringTransformer(libcst.CSTTransformer):
     METADATA_DEPENDENCIES = (libcst.metadata.ScopeProvider,)
 
+    @override
     def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.Name:
         # Just access metadata to ensure it's available
         self.get_metadata(libcst.metadata.ScopeProvider, original_node)
@@ -74,6 +80,7 @@ def test_pass_manager_multiple_passes() -> None:
 
     # GIVEN a CST node and multiple transformers
     class SecondTransformer(libcst.CSTTransformer):
+        @override
         def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.Name:
             if original_node.value == "bat":
                 return updated_node.with_changes(value="dog")

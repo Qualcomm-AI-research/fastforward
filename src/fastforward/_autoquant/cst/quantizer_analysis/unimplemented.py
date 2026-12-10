@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
 from collections.abc import Sequence
+from typing import override
 
 import libcst
 
@@ -23,12 +24,14 @@ class NotImplementedMixin(libcst.CSTTransformer):
         self._visit_stack: list[libcst.CSTNode] = []
         self._not_implemented_warnings: dict[libcst.CSTNode, list[str]] = {}
 
+    @override
     def on_visit(self, node: libcst.CSTNode) -> bool:
         if hasattr(node, "leading_lines"):
             self._visit_stack.append(node)
             self._not_implemented_warnings[node] = []
         return super().on_visit(node)
 
+    @override
     def on_leave(
         self, original_node: libcst.CSTNodeT, updated_node: libcst.CSTNodeT
     ) -> libcst.CSTNodeT | libcst.RemovalSentinel | libcst.FlattenSentinel[libcst.CSTNodeT]:

@@ -33,6 +33,7 @@ import subprocess
 import textwrap
 
 from collections.abc import Sequence
+from typing import override
 
 import libcst
 import libcst.helpers
@@ -151,10 +152,12 @@ class _StripModule(libcst.CSTTransformer):
     def __init__(self, keep_names: Sequence[str]) -> None:
         self._keep_names = set(keep_names)
 
+    @override
     def visit_ClassDef(self, node: libcst.ClassDef) -> bool | None:
         del node
         return False
 
+    @override
     def leave_ClassDef(
         self, original_node: libcst.ClassDef, updated_node: libcst.ClassDef
     ) -> (
@@ -166,6 +169,7 @@ class _StripModule(libcst.CSTTransformer):
         else:
             return libcst.RemovalSentinel.REMOVE
 
+    @override
     def leave_FunctionDef(
         self, original_node: libcst.FunctionDef, updated_node: libcst.FunctionDef
     ) -> (
@@ -174,6 +178,7 @@ class _StripModule(libcst.CSTTransformer):
         del original_node, updated_node
         return libcst.RemovalSentinel.REMOVE
 
+    @override
     def leave_Module(
         self, original_node: libcst.Module, updated_node: libcst.Module
     ) -> libcst.Module:
@@ -197,10 +202,12 @@ class _RemoveClassDecoratorsAndSuperClass(libcst.CSTTransformer):
     its name, body, and any other attributes.
     """
 
+    @override
     def visit_ClassDef(self, node: libcst.ClassDef) -> bool | None:
         del node
         return False
 
+    @override
     def leave_ClassDef(
         self, original_node: libcst.ClassDef, updated_node: libcst.ClassDef
     ) -> (
@@ -272,6 +279,7 @@ class _InvertAcceptCalls(libcst.CSTTransformer):
         )  # type: ignore[assignment]
         self._visit_impls: list[libcst.BaseCompoundStatement] = []
 
+    @override
     def leave_Module(
         self, original_node: libcst.Module, updated_node: libcst.Module
     ) -> libcst.Module:
@@ -281,6 +289,7 @@ class _InvertAcceptCalls(libcst.CSTTransformer):
         body += self._visit_impls
         return updated_node.with_changes(body=tuple(body))
 
+    @override
     def leave_ClassDef(
         self, original_node: libcst.ClassDef, updated_node: libcst.ClassDef
     ) -> (
@@ -309,6 +318,7 @@ class _InvertAcceptCalls(libcst.CSTTransformer):
 
         return updated_node.with_changes(body=body.with_changes(body=new_body))
 
+    @override
     def leave_FunctionDef(
         self, original_node: libcst.FunctionDef, updated_node: libcst.FunctionDef
     ) -> (
@@ -330,6 +340,7 @@ class _InvertAcceptCalls(libcst.CSTTransformer):
 
         return updated_node
 
+    @override
     def leave_Call(
         self, original_node: libcst.Call, updated_node: libcst.Call
     ) -> libcst.BaseExpression:
@@ -356,6 +367,7 @@ class _InsertImports(libcst.CSTTransformer):
     def __init__(self, imports: Sequence[libcst.Import | libcst.ImportFrom]) -> None:
         self._imports = tuple(imports)
 
+    @override
     def leave_Module(
         self, original_node: libcst.Module, updated_node: libcst.Module
     ) -> libcst.Module:

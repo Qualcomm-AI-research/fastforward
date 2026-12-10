@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import Callable, cast
+from typing import Callable, cast, override
 
 import pytest
 import torch
@@ -20,7 +20,6 @@ from fastforward.range_setting.min_error import (
     mse_error,
     mse_grid,
 )
-from typing_extensions import override
 
 
 @pytest.mark.slow

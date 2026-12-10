@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import Any
+from typing import Any, override
 
 import fastforward as ff
 import pytest
@@ -125,6 +125,7 @@ class _ScaleModule(torch.nn.Module):
         super().__init__()
         self.op = op
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         out: torch.Tensor = self.op(x)
         return out + 1

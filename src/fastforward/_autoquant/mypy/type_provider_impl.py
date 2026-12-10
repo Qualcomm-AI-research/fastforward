@@ -8,7 +8,7 @@ import io
 import sysconfig
 
 from pathlib import Path
-from typing import Iterator, Sequence, TypeAlias
+from typing import Iterator, Sequence, TypeAlias, override
 
 import libcst.metadata
 import mypy.build
@@ -21,8 +21,6 @@ import mypy.nodes
 import mypy.options
 import mypy.subtypes
 import mypy.types
-
-from typing_extensions import override
 
 from fastforward._autoquant.mypy.traverser import TraverserVisitor
 from fastforward._autoquant.tsp.client import StaleSnapshotError, TypeClient
@@ -209,6 +207,7 @@ class _TypeExtractionVisitor(TraverserVisitor):
             CodePosition(node.line, node.column), CodePosition(node.end_line, node.end_column)
         )
 
+    @override
     def visit_func_def(self, o: mypy.nodes.FuncDef, /) -> None:
         with self.expr_checker.chk.scope.push_function(o):
             super().visit_func_def(o)
@@ -313,6 +312,7 @@ class _TypeExtractionVisitor(TraverserVisitor):
 
         return None
 
+    @override
     def enter_node(self, node: mypy.nodes.Node) -> bool:
         if (code_range := self._code_range_for_node(node)) is None:
             return True  # Still try children

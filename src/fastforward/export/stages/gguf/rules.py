@@ -57,11 +57,9 @@ import re
 
 from collections import Counter
 from dataclasses import dataclass, replace
-from typing import Callable, Sequence, TypeAlias
+from typing import Callable, Sequence, TypeAlias, override
 
 import torch
-
-from typing_extensions import override
 
 from fastforward.exceptions import ExportError
 from fastforward.export.stages.gguf._config import GgufSourceConfig

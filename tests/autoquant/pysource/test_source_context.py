@@ -8,7 +8,7 @@ import os
 import sys
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, override
 
 import fastforward as ff
 import libcst
@@ -19,7 +19,6 @@ from fastforward._autoquant import pysource
 from fastforward._autoquant.autoquant import default_preprocessing_passes
 from fastforward._autoquant.pysource import source_context
 from fastforward._autoquant.tsp_provider import TypeInfo, TypeProvider, type_inference_scope
-from typing_extensions import override
 
 
 @pytest.mark.slow

@@ -19,6 +19,7 @@ from typing import (
     Mapping,
     Sequence,
     TypeAlias,
+    override,
 )
 
 import attrs
@@ -26,7 +27,6 @@ import torch
 import torch.utils._pytree as pytree
 
 from torch.utils.data import DataLoader
-from typing_extensions import override
 
 from fastforward._orchestration.graph_module import (
     AttributePath,
@@ -367,6 +367,7 @@ class StoreValue(Instruction):
     def execute(self, register: ActivationRegister) -> None:  # noqa: D102
         register.store(self.target, self.context, self.value)
 
+    @override
     def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
         return iter([self.target])
 
@@ -408,9 +409,11 @@ class LoadAttribute(Instruction):
         """Extract attribute/item from each batch in the dataset."""
         return ActivationDataset([get_attribute(batch, self.attribute) for batch in dataset])
 
+    @override
     def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
         return iter([self.source])
 
+    @override
     def produces(self) -> Iterator[_BaseRef]:  # noqa: D102
         return iter([self.target])
 
@@ -515,10 +518,12 @@ class Call(Instruction):
         """Store the output of each batch in the register."""
         register.store(self.target, self.context, ActivationDataset(outputs))
 
+    @override
     def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
         yield from self.args
         yield from self.kwargs.values()
 
+    @override
     def produces(self) -> Iterator[_BaseRef]:  # noqa: D102
         return iter([self.target])
 
@@ -657,11 +662,13 @@ class RunDelegate(Instruction):
         (batch,) = register.load(ref, context)
         return batch if self.input_location is None else self.input_location.place(batch)
 
+    @override
     def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
         for spec in self.bundles:
             yield from spec.args
             yield from spec.kwargs.values()
 
+    @override
     def produces(self) -> Iterator[_BaseRef]:  # noqa: D102
         for ref, _ in self.targets:
             yield ref
@@ -854,6 +861,7 @@ class ReturnOutputs(Instruction):
 
         return context_datasets
 
+    @override
     def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
         return iter(self.outputs)
 

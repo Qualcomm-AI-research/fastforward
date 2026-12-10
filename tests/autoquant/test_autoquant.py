@@ -17,7 +17,7 @@ import types
 import warnings
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Iterator, TypeAlias, cast
+from typing import Any, Callable, Iterable, Iterator, TypeAlias, cast, override
 from unittest import mock
 from unittest.mock import patch
 
@@ -53,7 +53,6 @@ from fastforward.testing.metrics import sqnr as metric_sqnr
 from fastforward.testing.package_mock import PackageMock
 from fastforward.testing.string import assert_strings_match_verbose
 from torch import Tensor as TensorAlias  # required for tests, do not remove
-from typing_extensions import override
 
 from tests._core_package_version_utils import TORCH_VERSION, is_torch_version_at_least
 
@@ -106,6 +105,7 @@ class ExampleModule1(torch.nn.Module):
         super().__init__()
         self.z = z
 
+    @override
     def forward(self, x: torch.Tensor) -> tuple[TensorAlias, torch.Tensor]:
         y = torch.sigmoid(x)
         return self.z, torch.relu(y)
@@ -116,6 +116,7 @@ class ExampleModule1(torch.nn.Module):
 
 # Example module without __init__ function
 class ExampleModule2(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y = torch.nn.functional.conv2d(x, x)
         return torch.nn.functional.linear(y, y)
@@ -126,6 +127,7 @@ class ExampleModule2(torch.nn.Module):
 
 # Example module with binary operators
 class ExampleModule3(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         s = x + y
         s = x | y
@@ -147,6 +149,7 @@ class ExampleModule3(torch.nn.Module):
 
 # Example module with unary operators
 class ExampleModule4(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         s = +x
         s = -x
@@ -159,6 +162,7 @@ class ExampleModule4(torch.nn.Module):
 
 # Example with local variable re-assignment with non-quantized functions
 class ExampleModule5(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = torch.relu(x)
         x = self.do_something(x)
@@ -180,6 +184,7 @@ class ExampleSubModule6(torch.nn.Module):
         self.module_1 = torch.nn.Identity()
         self.module_2 = torch.nn.Identity()
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.module_1(x)
         x = self.module_2(x)
@@ -191,6 +196,7 @@ class ExampleModule6(torch.nn.Module):
         super().__init__()
         self.module = ExampleSubModule6()
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.module(x)
         return x
@@ -205,6 +211,7 @@ class ExampleModule7(torch.nn.Module):
         super().__init__()
         self.module = torch.nn.Linear(1, 2)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.module(x)
         return x
@@ -220,11 +227,13 @@ _THIS_MODULE = sys.modules[__name__]
 
 
 class ExampleModuleAttributeAlias(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return cast(torch.Tensor, _THIS_MODULE._attribute_alias_secondary(x))
 
 
 class ExampleModuleAttributeAliasPrimary(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return cast(torch.Tensor, _THIS_MODULE._attribute_alias_primary(x))
 
@@ -237,6 +246,7 @@ public_api = _public_api_impl
 
 
 class ExampleModulePublicApiAlias(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return cast(torch.Tensor, _THIS_MODULE.public_api(x))
 
@@ -313,6 +323,7 @@ def test_autoquant_introduces_quantization_method(
 class ExampleModule8(torch.nn.Module):
     num_features: int = 3
 
+    @override
     def forward(self, x: Tensor) -> Tensor:
         h = x.reshape((-1 + 2 // 3, self.num_features))
         h = h.reshape((999 - 12, self.num_features))
@@ -325,6 +336,7 @@ class ExampleModule8(torch.nn.Module):
 
 # Example with loops
 class ExampleModule9(torch.nn.Module):
+    @override
     def forward(self, x: Tensor) -> Tensor:
         for _ in range(3):
             x = torch.sigmoid(x)
@@ -342,6 +354,7 @@ class ExampleModule9(torch.nn.Module):
 
 # Example with quantized loop variables
 class ExampleModule10(torch.nn.Module):
+    @override
     def forward(self, x: Tensor) -> Any:
         for a in x:
             _ = torch.relu(a)
@@ -361,6 +374,7 @@ class ExampleModule10(torch.nn.Module):
 
 # Example with `with` statement
 class ExampleModule11(torch.nn.Module):
+    @override
     def forward(self, x: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:
         with _my_context(x) as xx, _my_context(y) as yy, _my_context(x):
             if True:
@@ -376,6 +390,7 @@ class ExampleModule11(torch.nn.Module):
 
 # Example with docstring and empty assignment
 class FloatModule12(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor, meta: OperatorTable) -> torch.Tensor:
         """I am an important docstring.
 
@@ -392,6 +407,7 @@ class FloatModule12(torch.nn.Module):
 
 # Example with comprehensions
 class ExampleModule13(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> tuple[list[torch.Tensor], list[Any]]:
         return [torch.relu(z) for y in x for z in y], [x + x for x in x if x > 0]
 
@@ -401,6 +417,7 @@ class ExampleModule13(torch.nn.Module):
 
 # Example with branches
 class ExampleModule14(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> Iterable[Tensor]:
         if 0 > 0:
             return {torch.relu(y) for y in x}
@@ -432,6 +449,7 @@ def custom_helper(x: torch.Tensor) -> torch.Tensor:
 
 
 class ExampleModule15(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> Any:
         return custom_helper(x)
 
@@ -451,6 +469,7 @@ def outer_helper(x: torch.Tensor) -> torch.Tensor:
 
 
 class ExampleModule16(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> Tensor:
         return outer_helper(x)
 
@@ -467,6 +486,7 @@ def sqnr(a: torch.Tensor, b: torch.Tensor, flag: bool = True, eps: float = 1e-15
 
 
 class ExampleModule17(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> Tensor:
         return sqnr(x, x) + metric_sqnr(x, x)
 
@@ -492,6 +512,7 @@ def decorator_on_forward(func: Callable[..., Any]) -> Callable[..., Any]:
 
 class ExampleModule18(torch.nn.Module):
     @decorator_on_forward
+    @override
     def forward(self, x: torch.Tensor) -> Tensor:
         return helper_inside_forward_with_decorator(x)
 
@@ -500,6 +521,7 @@ class ExampleModule18(torch.nn.Module):
 
 
 class ExampleModule19(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor | float:
         out = torch.tensor(0)
         try:
@@ -538,6 +560,7 @@ def _two_helper_caller(x: torch.Tensor) -> torch.Tensor:
 
 
 class ExampleModuleTwoHelpersSameQuantizerName(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return _two_helper_caller(x)
 
@@ -561,6 +584,7 @@ def _self_ref_op(x: torch.Tensor) -> torch.Tensor:
 
 
 class ExampleModule20(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return _self_ref_op(x)
 
@@ -581,6 +605,7 @@ def _recursive_mul(x: torch.Tensor, n: int) -> torch.Tensor:
 
 
 class ExampleModule21(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return _recursive_mul(x, 3)
 
@@ -635,6 +660,7 @@ def test_autoquant_end_to_end(
 
 
 class ExampleExpression(torch.nn.Module):
+    @override
     def forward(self) -> None:
         print("This is not a quantized function.")
 
@@ -657,6 +683,7 @@ def test_codeformat() -> None:
 
 
 class ExampleModule1B(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y = torch.nn.functional.conv2d(x, x)
         return torch.nn.functional.linear(y, y)
@@ -667,6 +694,7 @@ class _IssueAHelperRefModule(torch.nn.Module):
         super().__init__()
         self.attn = torch.nn.MultiheadAttention(embed_dim=8, num_heads=2, batch_first=True)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y, _ = self.attn(x, x, x)
         return y  # type: ignore[no-any-return]
@@ -684,6 +712,7 @@ def _issue_b_dispatch_op(
 
 
 class _IssueBDispatchImportModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return _issue_b_external_dispatch(x, x)
 
@@ -1139,6 +1168,7 @@ class SimpleLinearModule(torch.nn.Module):
         self.weight = torch.nn.Parameter(torch.randn(4, 4))
         self.bias = torch.nn.Parameter(torch.randn(4))
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return torch.nn.functional.linear(x, self.weight, self.bias)
 
@@ -1148,11 +1178,13 @@ class CustomOpLinearModule(torch.nn.Module):
         super().__init__()
         self.weight = torch.nn.Parameter(torch.randn(4, 4))
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return torch.nn.functional.linear(x, self.weight)
 
 
 class MultiOpModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
         x = torch.relu(x)
         x = torch.nn.functional.linear(x, weight)
@@ -1214,6 +1246,7 @@ def test_autoquant_with_overloaded_operator_table(
 
 # fmt: off
 class ExampleModuleMultiline(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor, n: int) -> torch.Tensor:
         y = (
             x
@@ -1238,6 +1271,7 @@ def test_autoquant_multiline_call(snapshot: syrupy.assertion.SnapshotAssertion) 
 
 
 class ExampleModuleBuiltinCallableAttr(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         op = operator.add
         call = getattr(op, "__call__")
@@ -1384,11 +1418,13 @@ def test_propagate_quantizers_converges_on_cyclic_trace_growth() -> None:
 
 
 class _AliasModuleTorch(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return torch.relu(x)
 
 
 class _AliasModuleFunctional(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return torch.nn.functional.relu(x)
 
@@ -1503,6 +1539,7 @@ def test_bypass_resolution_reports_unresolvable_entry() -> None:
 
 
 class _BypassCheckpointModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         def inner(t: torch.Tensor) -> torch.Tensor:
             return t + t
@@ -1511,6 +1548,7 @@ class _BypassCheckpointModule(torch.nn.Module):
 
 
 class _BypassCheckpointWithImportModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         from torch.utils.checkpoint import checkpoint
 
@@ -1521,6 +1559,7 @@ class _BypassCheckpointWithImportModule(torch.nn.Module):
 
 
 class _BypassIsExportingModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if torch.compiler.is_exporting():
             return x
@@ -1528,12 +1567,14 @@ class _BypassIsExportingModule(torch.nn.Module):
 
 
 class _BypassCheckWithModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         torch._check_with(RuntimeError, x.numel() > 0, lambda: "x must not be empty")
         return x + x
 
 
 class _BypassHandleTorchFunctionModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if torch.overrides.has_torch_function((x,)):
             out = torch.overrides.handle_torch_function(
@@ -1594,6 +1635,7 @@ def test_autoquant_bypass_preserves_direct_callsites(
 
 
 class _BypassNestedHelperModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return _bypass_helper_using_checkpoint(x)
 
@@ -1632,6 +1674,7 @@ def test_autoquant_bypass_in_nested_helper_context() -> None:
 class _LinearChild(torch.nn.Linear):
     """Subclasses a module with a hand-written QuantizedModule counterpart."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x)
 
@@ -1657,6 +1700,7 @@ def test_autoquant_super_call_to_hand_written_counterpart_reaches_quantized_impl
 
 
 class _SuperBase(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return torch.relu(x)
 
@@ -1664,6 +1708,7 @@ class _SuperBase(torch.nn.Module):
 class _SuperDerived(_SuperBase):
     """Subclasses a plain (non-hand-written) module and delegates via super()."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x) * 2
 
@@ -1671,6 +1716,7 @@ class _SuperDerived(_SuperBase):
 class _ExplicitSuperDerived(_SuperBase):
     """Same as `_SuperDerived`, but with an explicit super(Class, self) call."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super(_ExplicitSuperDerived, self).forward(x) * 2  # noqa: UP008
 
@@ -1719,16 +1765,19 @@ def test_autoquant_explicit_super_call_is_reanchored_to_generated_class() -> Non
 class _MroSkipBase(torch.nn.Module):
     """Root of a four-level chain: Base <- A <- B <- C."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x + 1
 
 
 class _MroSkipA(_MroSkipBase):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x + 1
 
 
 class _MroSkipB(_MroSkipA):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x) + 2
 
@@ -1736,6 +1785,7 @@ class _MroSkipB(_MroSkipA):
 class _MroSkipC1(_MroSkipB):
     """Skips one level: `super(B, self)` resolves to A, not B."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super(_MroSkipB, self).forward(x) + 3  # noqa: UP008
 
@@ -1743,6 +1793,7 @@ class _MroSkipC1(_MroSkipB):
 class _MroSkipC01(_MroSkipB):
     """Call both super() and `super(B, self)` (no skip and skips one level)."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # do not skip, call _MroSkipB.forward()
         b = super().forward(x)
@@ -1754,6 +1805,7 @@ class _MroSkipC01(_MroSkipB):
 class _MroSkipC2(_MroSkipB):
     """Skips two levels: `super(A, self)` resolves to Base, not A, not B."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # skip _MroSkipB and _MroSkipA and call _MroSkipBase.forward()
         return super(_MroSkipA, self).forward(x) + 3
@@ -1875,6 +1927,7 @@ def test_autoquant_mro_double_skip_quantize_anchestor_chain() -> None:
 
 
 class _SkipAnchorBase(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x * 2
 
@@ -1884,6 +1937,7 @@ class _SkipAnchorMiddle(_SkipAnchorBase):
 
 
 class _SkipAnchorChild(_SkipAnchorMiddle):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(x) + 1
 
@@ -1891,6 +1945,7 @@ class _SkipAnchorChild(_SkipAnchorMiddle):
 class _SkipAnchorLeaf(_SkipAnchorChild):
     """Skips the child, anchored at a class that does not define forward."""
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super(_SkipAnchorMiddle, self).forward(x) + 3
 
@@ -2076,6 +2131,7 @@ class _ImportCollisionWrapper(torch.nn.Module):
         self.first = first
         self.second = second
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return cast(torch.Tensor, self.second(self.first(x)))
 

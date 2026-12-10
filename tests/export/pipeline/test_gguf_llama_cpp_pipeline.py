@@ -14,7 +14,7 @@ import re
 
 from dataclasses import replace
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, override
 
 import fastforward as ff
 import gguf
@@ -78,6 +78,7 @@ class _TinyLlama(ff.nn.QuantizedModule):
         self.model = _Inner(vocab, hidden, inter, n_layers)
         self.lm_head = torch.nn.Linear(hidden, vocab, bias=False)
 
+    @override
     def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
         hidden = self.model.embed_tokens(input_ids)
         for layer in self.model.layers:

@@ -6,7 +6,7 @@
 import inspect
 import io
 
-from typing import Any, Generator
+from typing import Any, Generator, override
 from unittest import mock
 
 import fastforward as ff
@@ -76,11 +76,8 @@ def _autoquant_context(request: pytest.FixtureRequest) -> Generator[str, None, N
         binder corruptions that caused spurious quantization of scalar math.
         With the fix, autoquant output must be identical to standalone.
     """
-    preamble = (
-        "import torch\n"
-        if request.param == "standalone"
-        else inspect.getsource(F) + "\nimport torch\n"
-    )
+    imports = "import torch\nfrom typing import override\n"
+    preamble = imports if request.param == "standalone" else inspect.getsource(F) + "\n" + imports
     _real = inspect.getsource
 
     def _patched(obj: Any) -> str:
@@ -101,6 +98,7 @@ def _autoquant_context(request: pytest.FixtureRequest) -> Generator[str, None, N
 
 
 class _NameExprIntModule(torch.nn.Module):
+    @override
     def forward(self, q: torch.Tensor) -> int:
         E: int = q.size(-1)
         x = E * 2
@@ -109,6 +107,7 @@ class _NameExprIntModule(torch.nn.Module):
 
 
 class _TypedLocalsModule(torch.nn.Module):
+    @override
     def forward(self, q: torch.Tensor) -> torch.Tensor:
         num_heads: int = 8
         t = q + q
@@ -122,6 +121,7 @@ class _NumHeadsAndScaleModule(torch.nn.Module):
         self.num_heads: int = 8
         self.scale: float = 0.125
 
+    @override
     def forward(self, q: torch.Tensor, _k: torch.Tensor) -> torch.Tensor:
         _r = self.num_heads % 2
         s = self.scale * 2.0
@@ -133,6 +133,7 @@ class _NumHeadsOnlyModule(torch.nn.Module):
         super().__init__()
         self.num_heads: int = 8
 
+    @override
     def forward(self, q: torch.Tensor, _k: torch.Tensor) -> torch.Tensor:
         _r = self.num_heads % 2
         return q
@@ -142,6 +143,7 @@ class _NumHeadsOnlyModule(torch.nn.Module):
 
 
 class _UnaryNegLiteralModule(torch.nn.Module):
+    @override
     def forward(self, q: torch.Tensor) -> torch.Tensor:
         # -1 and -2 as dimension indices: the is_simple_literal guard must
         # prevent these unary negations from being wrapped in quantizer calls.
@@ -153,6 +155,7 @@ class _UnaryNegLiteralModule(torch.nn.Module):
 
 
 class _ShapeTupleUnpackModule(torch.nn.Module):
+    @override
     def forward(self, t: torch.Tensor) -> int:
         x, y, z = t.shape
         w = x * y + z
@@ -160,6 +163,7 @@ class _ShapeTupleUnpackModule(torch.nn.Module):
 
 
 class _SizeNoArgsUnpackModule(torch.nn.Module):
+    @override
     def forward(self, t: torch.Tensor) -> int:
         a, b = t.size()
         w = a * b
@@ -167,6 +171,7 @@ class _SizeNoArgsUnpackModule(torch.nn.Module):
 
 
 class _SizeDimScalarModule(torch.nn.Module):
+    @override
     def forward(self, t: torch.Tensor) -> int:
         n = t.size(0)
         w = n * 2
@@ -174,6 +179,7 @@ class _SizeDimScalarModule(torch.nn.Module):
 
 
 class _TorchSizeVariableModule(torch.nn.Module):
+    @override
     def forward(self, t: torch.Tensor) -> int:
         s = t.shape
         x, y = s
@@ -190,6 +196,7 @@ class _InProjectionPackedModule(torch.nn.Module):
         self.in_proj_weight = torch.nn.Parameter(torch.zeros(3 * embed_dim, embed_dim))
         self.in_proj_bias = torch.nn.Parameter(torch.zeros(3 * embed_dim))
 
+    @override
     def forward(self, query: torch.Tensor) -> list[torch.Tensor]:
         return F._in_projection_packed(  # type: ignore[attr-defined, no-any-return]
             query,

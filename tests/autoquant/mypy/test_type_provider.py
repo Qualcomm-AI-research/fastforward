@@ -135,7 +135,7 @@ def test_mypy_library_module_preserves_library_stubs(module: ModuleType) -> None
     library, or Autoquant cannot analyze code from those libraries.
     """
     # GIVEN library source that uses a typeshed-provided module
-    code = "from typing_extensions import final\n@final\nclass Example:\n    pass\n"
+    code = "from typing import final\n@final\nclass Example:\n    pass\n"
 
     # WHEN mypy analyzes source under the library module's identity
     with module_context(module.__name__, module.__file__):

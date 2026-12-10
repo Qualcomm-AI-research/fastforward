@@ -13,7 +13,7 @@ fastforward dispatch path.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 from unittest.mock import Mock
 
 import fastforward
@@ -527,5 +527,6 @@ class _ActiveQuantizer(Quantizer):
     though the test's intent is to verify the fallback branch is *skipped*.
     """
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x

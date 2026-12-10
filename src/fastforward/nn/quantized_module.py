@@ -10,7 +10,7 @@ import warnings
 
 from io import TextIOBase
 from types import ModuleType as PyModuleType
-from typing import Any, Iterator, Sequence, TypeAlias, Union, cast
+from typing import Any, Iterator, Sequence, TypeAlias, Union, cast, override
 
 import torch
 
@@ -287,6 +287,7 @@ class QuantizedModule(torch.nn.Module, metaclass=_QuantizedModuleMeta):  # pylin
 
         quantizer.quant_metadata = self._quantizer_metadata[name]
 
+    @override
     def __setattr__(self, name: str, value: torch.Tensor | torch.nn.Module) -> None:
         super().__setattr__(name, value)
         if isinstance(value, Quantizer):

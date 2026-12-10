@@ -7,9 +7,7 @@ import logging
 import pathlib
 import sys
 
-from typing import Any, Protocol, TextIO
-
-from typing_extensions import override
+from typing import Any, Protocol, TextIO, override
 
 logger = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
 
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, override
 
 import fastforward as ff
 import pytest
@@ -24,6 +24,7 @@ def simple_model() -> QuantizedModelFixture:
             self.relu2 = ff.nn.QuantizedRelu()
             self.fc3 = ff.nn.QuantizedLinear(10, 10)
 
+        @override
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             x = self.fc1(x)
             x = self.relu1(x)
@@ -49,6 +50,7 @@ def model_with_kwargs() -> QuantizedModelFixture:
             super().__init__()
             self.output_quantizer = ff.nn.QuantizerStub(output_quantizer=True)
 
+        @override
         def forward(self, input: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
             mul_output = ff.nn.functional.mul(
                 input=input, other=other, output_quantizer=self.output_quantizer
@@ -67,6 +69,7 @@ def model_with_kwargs() -> QuantizedModelFixture:
             self.fc1 = ff.nn.QuantizedLinear(10, 10)
             self.mul_module = CustomQuantMul()
 
+        @override
         def forward(self, input: torch.Tensor, **kwargs: Any) -> torch.Tensor:
             quantized_input = self.first_input_quantizer(input)
             first_kwarg: torch.Tensor = self.first_kwarg_quantizer(kwargs["first_kwarg"])
@@ -100,6 +103,7 @@ def multi_input_output_model() -> QuantizedModelFixture:
             self.fc1 = ff.nn.QuantizedLinear(10, 10)
             self.fc2 = ff.nn.QuantizedLinear(10, 10)
 
+        @override
         def forward(
             self,
             x: torch.Tensor,
@@ -142,6 +146,7 @@ def simple_quant_model_with_non_quant_ops() -> QuantizedModelFixture:
                 torch.rand(size=(net_in_out_dim, net_in_out_dim))
             )
 
+        @override
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             x = self.fc1(x)
             x = torch.reshape(x, (x.shape[1], x.shape[0]))

@@ -35,11 +35,10 @@ import functools
 
 from collections.abc import Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from functools import cached_property
+from typing import override
 
 import attrs
 import torch
-
-from typing_extensions import override
 
 from fastforward._orchestration.data_flow import (
     ANY,

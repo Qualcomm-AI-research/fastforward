@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-from typing import cast
+from typing import cast, override
 
 import fastforward as ff
 import pytest
@@ -27,6 +27,7 @@ class _QuantizerModule(ff.nn.Quantizer):
         super().__init__()
         self.scale = torch.nn.Parameter(torch.tensor(1.0))
 
+    @override
     def quantize(self, data: torch.Tensor) -> torch.Tensor:
         return data
 
@@ -35,6 +36,7 @@ class _HostModule(ff.nn.QuantizedModule):
     def __init__(self) -> None:
         super().__init__()
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         self.used_quantizer = _QuantizerModule()
@@ -46,6 +48,7 @@ class _AliasedQuantizerHost(ff.nn.QuantizedModule):
     def __init__(self) -> None:
         super().__init__()
 
+    @override
     def __init_quantization__(self) -> None:
         super().__init_quantization__()
         shared_quantizer = _QuantizerModule()
@@ -74,16 +77,19 @@ class _DequantizableOutput:
 
 
 class _TensorOutputModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x + 1
 
 
 class _DequantizableOutputModule(torch.nn.Module):
+    @override
     def forward(self, x: torch.Tensor) -> _DequantizableOutput:
         return _DequantizableOutput(x + 2)
 
 
 class _IdentityQuantizedModule(ff.nn.QuantizedModule):
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x
 
@@ -94,6 +100,7 @@ class _LinearProbeQuantizedModule(ff.nn.QuantizedModule):
         self.weight = torch.nn.Parameter(torch.randn(4, 4))
         self.bias = torch.nn.Parameter(torch.randn(4))
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return F.linear(x, self.weight, self.bias)
 

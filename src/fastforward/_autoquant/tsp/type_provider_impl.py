@@ -7,12 +7,11 @@ import contextvars
 import itertools
 
 from pathlib import Path
-from typing import Callable, ClassVar, Iterator
+from typing import Callable, ClassVar, Iterator, override
 
 import libcst
 
 from libcst.metadata import PositionProvider
-from typing_extensions import override
 
 from fastforward._autoquant.tsp.client import TypeClient
 from fastforward._autoquant.tsp.context import current_module

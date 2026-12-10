@@ -4,11 +4,9 @@
 
 import dataclasses
 
-from typing import Generic, Iterator, Literal, TypeAlias, TypeVar
+from typing import Generic, Iterator, Literal, Self, TypeAlias, TypeVar, overload, override
 
 import libcst
-
-from typing_extensions import Self, overload
 
 _MetadataT = TypeVar("_MetadataT")
 
@@ -436,16 +434,19 @@ class QuantizationMetadata:
 
 @dataclasses.dataclass(repr=False)
 class _QuantizedAssignments(_Assignments[QuantizationMetadata]):
+    @override
     def update_metadata(
         self, assignment: _Assignment[QuantizationMetadata], metadata: QuantizationMetadata
     ) -> None:
         assignment.metadata.is_quantized |= metadata.is_quantized
 
+    @override
     def can_overwrite_assignment(
         self, current: _Assignment[QuantizationMetadata], new: _Assignment[QuantizationMetadata]
     ) -> bool:
         return current.metadata == new.metadata
 
+    @override
     def can_merge_assignment(
         self, current: _Assignment[QuantizationMetadata], new: _Assignment[QuantizationMetadata]
     ) -> bool:
