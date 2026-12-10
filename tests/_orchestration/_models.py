@@ -1354,9 +1354,9 @@ class CastsWeightLinear(torch.nn.Linear):
     """
 
     @override
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Forward pass: x @ weight.T, with the weight cast to the dtype of x."""
-        return x @ self.weight.to(x.dtype).T
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        """Multiply input by the transposed weight cast to its dtype."""
+        return input @ self.weight.to(input.dtype).T
 
 
 class SumsWeightOfLinear(torch.nn.Module):

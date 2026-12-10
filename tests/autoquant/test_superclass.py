@@ -72,8 +72,8 @@ class _LinearChild(torch.nn.Linear):
     """Subclasses a module that has a hand-written `QuantizedLinear` counterpart."""
 
     @override
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return super().forward(x)
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        return super().forward(input)
 
 
 # Test: _quantizable_superclass

@@ -37,7 +37,9 @@ class GeneralAssignment(libcst.BaseSmallStatement):
     targets: Sequence[libcst.BaseAssignTargetExpression]
     annotation: libcst.Annotation | None
     value: libcst.BaseExpression | None
-    semicolon: libcst.Semicolon | libcst.MaybeSentinel = libcst.MaybeSentinel.DEFAULT
+    # CSTNode and concrete statements are frozen; BaseSmallStatement declares
+    # this field without repeating the frozen dataclass decorator.
+    semicolon: libcst.Semicolon | libcst.MaybeSentinel = libcst.MaybeSentinel.DEFAULT  # pyrefly: ignore [bad-override]
 
     def _codegen_impl(self, *args: Any, **kwargs: Any) -> None:
         self._validate()

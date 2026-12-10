@@ -215,8 +215,6 @@ class QuantizedModuleBuilder(ClassBuilder):
         required_imports: Sequence of `ImportSymbol`s required for class.
     """
 
-    _origin: type
-
     def __init__(
         self,
         name: str,
@@ -234,6 +232,7 @@ class QuantizedModuleBuilder(ClassBuilder):
     @property
     @override
     def origin(self) -> type:
+        assert isinstance(self._origin, type)
         return self._origin
 
     @property
@@ -397,7 +396,6 @@ class QuantizedFunctionBuilder(FunctionBuilder):
 
     _quantizer_owned_references: list[nodes.QuantizerReference] | None
     _quantizer_parameter_references: list[nodes.QuantizerReference] | None
-    _origin: FunctionContext
 
     def __init__(
         self,
@@ -411,6 +409,7 @@ class QuantizedFunctionBuilder(FunctionBuilder):
     @property
     @override
     def origin(self) -> FunctionContext:
+        assert isinstance(self._origin, FunctionContext)
         return self._origin
 
     @override

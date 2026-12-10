@@ -58,8 +58,8 @@ class _TreeFlattener(libcst.CSTVisitor):
         return True
 
     @override
-    def on_leave(self, original: libcst.CSTNode) -> None:
-        del original
+    def on_leave(self, original_node: libcst.CSTNode) -> None:
+        del original_node
         self.stack.pop()
 
 

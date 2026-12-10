@@ -1762,8 +1762,8 @@ class _LinearChild(torch.nn.Linear):
     """Subclasses a module with a hand-written QuantizedModule counterpart."""
 
     @override
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return super().forward(x)
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        return super().forward(input)
 
 
 @pytest.mark.slow
@@ -1783,7 +1783,7 @@ def test_autoquant_super_call_to_hand_written_counterpart_reaches_quantized_impl
     # THEN the super() call is anchored to the generated class, not the
     # original _LinearChild -- anchoring to _LinearChild would skip
     # QuantizedLinear in the MRO and reach the unquantized nn.Linear.forward
-    assert "super(Quantized_LinearChild, self).forward(x)" in code
+    assert "super(Quantized_LinearChild, self).forward(input)" in code
 
 
 class _SuperBase(torch.nn.Module):

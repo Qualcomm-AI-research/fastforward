@@ -11,13 +11,15 @@ from fastforward.testing.string import assert_strings_match_verbose, dedent_stri
 
 class _TestVisitor(NotImplementedMixin):
     @override
-    def visit_For(self, _node: libcst.For) -> None:
+    def visit_For(self, node: libcst.For) -> None:
+        del node
         self.warn_not_implemented("For Loop Warning")
 
     @override
     def leave_CompFor(
-        self, _original_node: libcst.CompFor, updated_node: libcst.CompFor
+        self, original_node: libcst.CompFor, updated_node: libcst.CompFor
     ) -> libcst.CompFor:
+        del original_node
         node_code = libcst.Module([]).code_for_node(updated_node.iter)
         msg = f"CompFor Loop Warning [{node_code}]"
         self.warn_not_implemented(msg)

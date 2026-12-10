@@ -170,13 +170,11 @@ def test_quantized_tensor_cpu_cuda(_seed_prngs: int) -> None:
 
 
 @ff.flags.context(ff.strict_quantization, False)
-def test_quantized_tensor_to(_seed_prngs: int) -> None:
-    """Test `Tensor.cuda` and `Tensor.cpu`.
-
-    Test if quantized tensor and associated tensor quantization parameters are moved between
-    devices and if quant.
-    """
-    data = torch.randn(10, 10)
+@pytest.mark.parametrize("memory_format", [None, torch.contiguous_format, torch.channels_last])
+def test_quantized_tensor_to(_seed_prngs: int, memory_format: torch.memory_format | None) -> None:
+    """Test device, memory layout, and dtype conversion through `Tensor.to`."""
+    # GIVEN a quantized tensor with tensor-valued quantization parameters
+    data = torch.randn(2, 3, 4, 5)
     scale = torch.tensor(3.0)
     num_bits = 3
     params = StaticAffineQuantParams(
@@ -184,7 +182,9 @@ def test_quantized_tensor_to(_seed_prngs: int) -> None:
     )
     quantized_data = _MockQuantizationFunction.quantize(data, params)
 
-    cuda_tensor = quantized_data.to("cuda")
+    # WHEN moving the tensor and changing its layout
+    cuda_tensor = quantized_data.to("cuda", memory_format=memory_format)
+    # THEN values and quantization parameters survive the device transfer
     assert cuda_tensor.is_cuda, "Quantized tensor should move to cuda"
 
     cuda_tensor_args = cuda_tensor.quant_args()
@@ -203,7 +203,7 @@ def test_quantized_tensor_to(_seed_prngs: int) -> None:
         msg="Cuda transfer should not affect data values",
     )
 
-    cpu_tensor = cuda_tensor.cpu()
+    cpu_tensor = cuda_tensor.to("cpu", memory_format=memory_format)
     assert cpu_tensor.device.type == "cpu", "Quantized tensor should move back to cpu"
     cpu_tensor_args = cpu_tensor.quant_args()
     assert isinstance(cpu_tensor_args, StaticAffineQuantParams)
@@ -220,6 +220,21 @@ def test_quantized_tensor_to(_seed_prngs: int) -> None:
         atol=0,
         msg="CPU transfer should not affect data values",
     )
+
+    # WHEN changing memory layout, with and without a dtype conversion
+    moved = quantized_data.to(memory_format=memory_format)
+    converted = quantized_data.to(torch.float64, memory_format=memory_format)
+
+    # THEN layout changes preserve values and only dtype conversion dequantizes
+    assert isinstance(moved, QuantizedTensor)
+    torch.testing.assert_close(moved.dequantize(), quantized_data.dequantize())
+    assert not isinstance(converted, QuantizedTensor)
+    torch.testing.assert_close(converted, quantized_data.dequantize().to(torch.float64))
+    if memory_format is not None:
+        assert cuda_tensor.raw_data.is_contiguous(memory_format=memory_format)
+        assert cpu_tensor.raw_data.is_contiguous(memory_format=memory_format)
+        assert moved.raw_data.is_contiguous(memory_format=memory_format)
+        assert converted.is_contiguous(memory_format=memory_format)
 
 
 def test_quantized_tensor_grad_backward(_seed_prngs: int) -> None:

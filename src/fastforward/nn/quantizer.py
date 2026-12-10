@@ -487,8 +487,6 @@ class QuantizerStub(Quantizer):
         kwargs: Additional attributes.
     """
 
-    quant_metadata: QuantizerMetadata
-
     def __init__(
         self,
         *tags: str | Tag,

@@ -1596,8 +1596,8 @@ class _Scaled(torch.nn.Linear):
         super().__init__(4, 4)
 
     @override
-    def forward(self, x: torch.Tensor, *, scale: torch.Tensor) -> torch.Tensor:  # type: ignore[override]
-        return super().forward(x) * scale
+    def forward(self, input: torch.Tensor, *, scale: torch.Tensor) -> torch.Tensor:  # type: ignore[override]
+        return super().forward(input) * scale
 
 
 def _vjp_with_captures(
