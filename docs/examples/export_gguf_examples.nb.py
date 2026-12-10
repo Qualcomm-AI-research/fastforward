@@ -284,14 +284,13 @@ def optimize_with_gptq(
     # targets select the same modules and only make the intent explicit.
     targets = ff.mpath.query("**/layers/**/[cls:ff.nn.QuantizedLinear]")
     gptq_fn = functools.partial(ff.algorithms.gptq, perc_damp=0.05)
-    with torch.no_grad(), ff.strict_quantization(False):
-        ff.layerwise_optimize(
-            model,
-            calibration_inputs,
-            gptq_fn,
-            targets=targets,
-            sample_args=(calibration_inputs[0],),
-        )
+    ff.layerwise_optimize(
+        model,
+        calibration_inputs,
+        gptq_fn,
+        targets=targets,
+        sample_args=(calibration_inputs[0],),
+    )
 
 
 def initialize_q4_0_weights(model: torch.nn.Module, pattern: str) -> Any:

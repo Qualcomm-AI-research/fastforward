@@ -205,14 +205,13 @@ def test_layerwise_optimize_with_adaround_beats_nearest_rounding() -> None:
 
     # WHEN we run AdaRound over the same layers through the orchestration framework
     model = _quantized_toy_llama()
-    with torch.no_grad(), ff.strict_quantization(False):
-        ff.layerwise_optimize(
-            model,
-            calibration,
-            functools.partial(ff.algorithms.adaround, num_iterations=400),
-            targets=ff.mpath.query(_TARGETS),
-            sample_args=(calibration[0],),
-        )
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        functools.partial(ff.algorithms.adaround, num_iterations=400),
+        targets=ff.mpath.query(_TARGETS),
+        sample_args=(calibration[0],),
+    )
     adaround_error = _output_error(model, evaluation, reference)
 
     # THEN the model output is closer to the unquantized output than min-max rounding
@@ -228,15 +227,14 @@ def test_layerwise_optimize_with_adaround_runs_under_offloading() -> None:
     cpu = torch.device("cpu")
 
     # WHEN we optimize with offloading enabled
-    with torch.no_grad(), ff.strict_quantization(False):
-        ff.layerwise_optimize(
-            model,
-            calibration,
-            functools.partial(ff.algorithms.adaround, num_iterations=10),
-            targets=ff.mpath.query(_TARGETS),
-            sample_args=(calibration[0],),
-            config=ff.OrchestrationConfig(offloading=Offload(compute=cpu)),
-        )
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        functools.partial(ff.algorithms.adaround, num_iterations=10),
+        targets=ff.mpath.query(_TARGETS),
+        sample_args=(calibration[0],),
+        config=ff.OrchestrationConfig(offloading=Offload(compute=cpu)),
+    )
 
     # THEN the targeted weights were replaced by their AdaRound result
     assert not torch.allclose(initial_weight, _weight(model, _Q_PROJ))
@@ -247,16 +245,14 @@ def test_layerwise_optimize_with_adaround_accepts_a_prebuilt_graph() -> None:
     # GIVEN a quantized toy transformer whose graph we trace ahead of time
     model = _quantized_toy_llama()
     calibration = [torch.randn(2, 8, _DIM) for _ in range(2)]
-    with ff.strict_quantization(False):
-        graph = trace(model, calibration[0])
+    graph = trace(model, calibration[0])
     initial_weight = _weight(model, _DOWN_PROJ).clone()
 
     # WHEN we optimize through the supplied graph
     algorithm: Callable[..., None] = functools.partial(ff.algorithms.adaround, num_iterations=10)
-    with torch.no_grad(), ff.strict_quantization(False):
-        ff.layerwise_optimize(
-            model, calibration, algorithm, targets=ff.mpath.query(_TARGETS), graph=graph
-        )
+    ff.layerwise_optimize(
+        model, calibration, algorithm, targets=ff.mpath.query(_TARGETS), graph=graph
+    )
 
     # THEN every targeted layer, including the last one, was optimized
     assert not torch.allclose(initial_weight, _weight(model, _DOWN_PROJ))
@@ -330,53 +326,50 @@ def test_adaround_layerwise_optimize_perplexity() -> None:
     )
     adaround_targets = ff.mpath.query(_TARGETS)
     adaround_model = _quantized_llama(model_name, num_bits, granularity, symmetric)
-    with torch.no_grad(), ff.strict_quantization(False):
-        ff.layerwise_optimize(
-            adaround_model,
-            calibration_set,
-            adaround_fn,
-            targets=adaround_targets,
-            sample_args=(calibration_set[0],),
-            config=orchestration_config,
-        )
+    ff.layerwise_optimize(
+        adaround_model,
+        calibration_set,
+        adaround_fn,
+        targets=adaround_targets,
+        sample_args=(calibration_set[0],),
+        config=orchestration_config,
+    )
     with ff.strict_quantization(False):
         adaround_perplexity = _evaluate(adaround_model, validation_set, device)
     del adaround_model
 
     # WHEN running the symmetric objective (Eq. 21) by passing the original flow twice
     adaround_sym_model = _quantized_llama(model_name, num_bits, granularity, symmetric)
-    with torch.no_grad(), ff.strict_quantization(False):
-        spec = AlgorithmSpec(
-            fn=adaround_fn,
-            target=ff.mpath.query(_TARGETS),
-            flows=[InputActivations("original"), InputActivations("original")],
-        )
-        ff.layerwise_optimize(
-            adaround_sym_model,
-            calibration_set,
-            spec,
-            sample_args=(calibration_set[0],),
-            config=orchestration_config,
-        )
+    spec = AlgorithmSpec(
+        fn=adaround_fn,
+        target=ff.mpath.query(_TARGETS),
+        flows=[InputActivations("original"), InputActivations("original")],
+    )
+    ff.layerwise_optimize(
+        adaround_sym_model,
+        calibration_set,
+        spec,
+        sample_args=(calibration_set[0],),
+        config=orchestration_config,
+    )
     with ff.strict_quantization(False):
         adaround_sym_perplexity = _evaluate(adaround_sym_model, validation_set, device)
     del adaround_sym_model
 
     # WHEN running the GPTQ-style objective with quantized activations in both flows
     adaround_gptq_model = _quantized_llama(model_name, num_bits, granularity, symmetric)
-    with torch.no_grad(), ff.strict_quantization(False):
-        spec = AlgorithmSpec(
-            fn=adaround_fn,
-            target=ff.mpath.query(_TARGETS),
-            flows=[InputActivations("quantized"), InputActivations("quantized")],
-        )
-        ff.layerwise_optimize(
-            adaround_gptq_model,
-            calibration_set,
-            spec,
-            sample_args=(calibration_set[0],),
-            config=orchestration_config,
-        )
+    spec = AlgorithmSpec(
+        fn=adaround_fn,
+        target=ff.mpath.query(_TARGETS),
+        flows=[InputActivations("quantized"), InputActivations("quantized")],
+    )
+    ff.layerwise_optimize(
+        adaround_gptq_model,
+        calibration_set,
+        spec,
+        sample_args=(calibration_set[0],),
+        config=orchestration_config,
+    )
     with ff.strict_quantization(False):
         adaround_gptq_perplexity = _evaluate(adaround_gptq_model, validation_set, device)
     del adaround_gptq_model

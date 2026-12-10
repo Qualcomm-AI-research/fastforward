@@ -45,6 +45,7 @@ from ._models import (
 )
 
 
+@torch.enable_grad()
 def sgd_step(module: torch.nn.Module, bundle: ActivationBundle, lr: float = 0.1) -> None:
     """Run one SGD step per calibration batch through `module`.
 

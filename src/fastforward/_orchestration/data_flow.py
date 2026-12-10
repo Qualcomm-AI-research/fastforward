@@ -175,11 +175,17 @@ def _disable_quantization(module: torch.nn.Module | None) -> ContextManager[None
 
 
 def _quantized_context(_: torch.nn.Module | None) -> ContextManager[None]:
-    return nullcontext()
+    """Disable strict quantization: the flow does not require that every op is quantized.
+
+    An op without a quantized implementation then dequantizes its inputs. This does not
+    change the values; it only removes the error of strict quantization.
+    """
+    return ff.strict_quantization(False)
 
 
 def _any_context(_: torch.nn.Module | None) -> ContextManager[None]:
-    return nullcontext()
+    """Disable strict quantization, as `_quantized_context` does."""
+    return ff.strict_quantization(False)
 
 
 # Run with quantization disabled; produces baseline (unquantized) activations.

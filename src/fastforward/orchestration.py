@@ -198,6 +198,12 @@ def layerwise_optimize(
     and weights always give the same outputs. Stateful objects, such as a KV cache, break this
     assumption and can silently give wrong results. Disable them before optimization.
 
+    The orchestration runs under `torch.no_grad`. To capture gradients, enable them at the
+    algorithm level with `@torch.enable_grad()`, or at the data level with a data flow that
+    has `torch.enable_grad()` as its context manager, for example
+    `InputActivations(torch.enable_grad())`. The forward passes for that flow then build
+    an autograd graph. See `fastforward._orchestration.data_flow` for data flows.
+
     Args:
         model: The model to optimize.
         data: Calibration data to run through the model.
@@ -278,7 +284,10 @@ def layerwise_optimize(
     if config.offloading is None:
         passes.append(placement_pass(_weight_device(model)))
 
-    with _ExecutionContext(graph, program, passes=passes, offloading=config.offloading):
+    with (
+        torch.no_grad(),
+        _ExecutionContext(graph, program, passes=passes, offloading=config.offloading),
+    ):
         if config.chunk_size is None:
             graph(data)
         else:

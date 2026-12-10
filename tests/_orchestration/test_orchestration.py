@@ -547,14 +547,13 @@ def test_layerwise_optimize_gives_each_spec_on_one_layer_the_result_of_its_flowo
     ]
 
     # WHEN the model is optimized
-    with torch.no_grad():
-        ff.layerwise_optimize(
-            model,
-            calibration,
-            specs,
-            sample_args=(calibration[0],),
-            config=ff.OrchestrationConfig(chunk_size=chunk_size),
-        )
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        specs,
+        sample_args=(calibration[0],),
+        config=ff.OrchestrationConfig(chunk_size=chunk_size),
+    )
 
     # THEN both specs received the result of the op on the weights from before the change
     assert len(received) == 2
@@ -731,14 +730,13 @@ def test_layerwise_optimize_gives_the_algorithm_the_result_of_a_flowop(
     offloading = Offload(compute=cpu, weights=cpu, activations=cpu) if offload else None
 
     # WHEN the model is optimized
-    with torch.no_grad():
-        ff.layerwise_optimize(
-            model,
-            calibration,
-            spec,
-            sample_args=(calibration[0],),
-            config=ff.OrchestrationConfig(offloading=offloading, chunk_size=chunk_size),
-        )
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        spec,
+        sample_args=(calibration[0],),
+        config=ff.OrchestrationConfig(offloading=offloading, chunk_size=chunk_size),
+    )
 
     # THEN each layer received the result of the op over all calibration batches, as a tensor
     hidden = [model.act(model.fc1(batch)) for batch in calibration]
@@ -764,15 +762,14 @@ def test_layerwise_optimize_binds_dict_items_to_the_inputs(chunk_size: int | Non
     )
 
     # WHEN the model is optimized
-    with torch.no_grad():
-        ff.layerwise_optimize(
-            model,
-            calibration,
-            spec,
-            sample_args=(calibration[0]["x"],),
-            sample_kwargs={"scale": calibration[0]["scale"]},
-            config=ff.OrchestrationConfig(chunk_size=chunk_size),
-        )
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        spec,
+        sample_args=(calibration[0]["x"],),
+        sample_kwargs={"scale": calibration[0]["scale"]},
+        config=ff.OrchestrationConfig(chunk_size=chunk_size),
+    )
 
     # THEN the layer read the `x` of every item
     torch.testing.assert_close(received[model.fc], sum(item["x"].sum() for item in calibration))
@@ -893,8 +890,7 @@ def _fc2_inputs(
         seen.extend(args[0] for args, _ in bundle)
 
     spec = AlgorithmSpec(record, [model.fc2], [InputActivations(flow)])
-    with torch.no_grad(), ff.strict_quantization(False):
-        ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
+    ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
     return seen
 
 
@@ -987,9 +983,59 @@ def test_layerwise_optimize_runs_yaqa_on_a_model_that_returns_its_logits_in_an_o
     before = [model.fc1.weight.detach().clone(), model.fc2.weight.detach().clone()]
 
     # WHEN we optimize with the default flow of YAQA
-    with ff.strict_quantization(False):
-        ff.layerwise_optimize(model, calibration, ff.algorithms.yaqa, sample_args=(calibration[0],))
+    ff.layerwise_optimize(model, calibration, ff.algorithms.yaqa, sample_args=(calibration[0],))
 
     # THEN YAQA read the logits from the object and rounded the weight of each layer
     after = [model.fc1.weight, model.fc2.weight]
     assert all(not torch.equal(new, old) for new, old in zip(after, before))
+
+
+def test_layerwise_optimize_gives_the_algorithm_inputs_without_autograd_history(
+    two_linear: TwoLinear,
+) -> None:
+    # GIVEN a spec on fc2 that records the grad mode and the inputs it gets
+    model = two_linear.eval()
+    calibration = [torch.randn(2, 8) for _ in range(2)]
+    grad_modes: list[bool] = []
+    inputs: list[torch.Tensor] = []
+
+    def record(_module: nn.Module, bundle: ActivationBundle) -> None:
+        grad_modes.append(torch.is_grad_enabled())
+        inputs.extend(args[0] for args, _ in bundle)
+
+    spec = AlgorithmSpec(record, [model.fc2], make_flows())
+
+    # WHEN layerwise_optimize runs while the caller enables gradients
+    with torch.enable_grad():
+        ff.layerwise_optimize(model, calibration, spec, sample_args=(calibration[0],))
+
+    # THEN the algorithm runs without gradients, on inputs that fc1 did not link to autograd
+    assert grad_modes == [False]
+    assert len(inputs) == len(calibration)
+    assert all(tensor.grad_fn is None for tensor in inputs)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "algorithm",
+    [ff.algorithms.gptq, functools.partial(ff.algorithms.adaround, num_iterations=2)],
+    ids=["gptq", "adaround"],
+)
+def test_layerwise_optimize_runs_an_algorithm_when_the_caller_enables_gradients(
+    algorithm: registry.Algorithm,
+) -> None:
+    # GIVEN a model with a weight quantizer on each linear layer
+    model = ResidualTwoLinear().eval()
+    ff.quantize_model(model, extra_conversion={ResidualTwoLinear: QuantizedResidualTwoLinear})
+    ff.find_quantizers(model, "**/[quantizer:parameter/weight]").initialize(
+        ff.nn.LinearQuantizer, num_bits=3
+    )
+    calibration = [torch.randn(4, 8) for _ in range(2)]
+    initial_weight = model.fc1.weight.detach().clone()
+
+    # WHEN the algorithm runs while the caller enables gradients
+    with torch.enable_grad():
+        ff.layerwise_optimize(model, calibration, algorithm, sample_args=(calibration[0],))
+
+    # THEN it changes the weights
+    assert not torch.equal(model.fc1.weight, initial_weight)
