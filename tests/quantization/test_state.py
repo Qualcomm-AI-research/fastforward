@@ -26,7 +26,7 @@ def assert_yaml_properties(path: Path, **kwargs: Any) -> None:
     """
     with open(path, "r") as f:
         config = yaml.load(f, yaml.Loader)
-    mismatches = []
+    mismatches: list[str] = []
     for property, expected_value in kwargs.items():
         current_value = config
         for prop in property.split("."):

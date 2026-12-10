@@ -185,7 +185,7 @@ def test_generate_creates_files() -> None:
     """Test that generate function creates both files."""
     # GIVEN: An empty operator table and temporary directory
     operators = Mock()
-    operators.operators.return_value = []
+    operators.operators.return_value = list[operator.Operator]()
 
     with tempfile.TemporaryDirectory() as temp_dir:
         source = pathlib.Path("test_source.py")
@@ -203,7 +203,7 @@ def test_generate_includes_copyright() -> None:
     """Test that generated files include copyright header."""
     # GIVEN: An empty operator table and temporary directory
     operators = Mock()
-    operators.operators.return_value = []
+    operators.operators.return_value = list[operator.Operator]()
 
     with tempfile.TemporaryDirectory() as temp_dir:
         source = pathlib.Path("test_source.py")

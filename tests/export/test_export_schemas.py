@@ -149,7 +149,7 @@ V1_PERBLOCK_1D_EXPECTED = {
             "offset": [-128.0, -128.0, -128.0, -128.0, -128.0, -128.0, -128.0, -128.0],
         }
     ],
-    "activation_encodings": [],
+    "activation_encodings": list[dict[str, Any]](),
     "quantizer_args": dataclasses.asdict(QNNDefaultConfig()),
 }
 

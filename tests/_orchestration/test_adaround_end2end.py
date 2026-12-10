@@ -61,7 +61,7 @@ def _get_c4(model_name: str, sequence_length: int, seed: int) -> list[torch.Tens
     tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=False)
 
     random.seed(seed)
-    loader = []
+    loader: list[torch.Tensor] = []
     for _ in range(128):
         while True:
             i = random.randint(0, len(traindata) - 1)

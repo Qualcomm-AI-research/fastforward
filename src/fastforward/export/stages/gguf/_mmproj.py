@@ -224,7 +224,7 @@ def _qwen3vl_deepstack_indexes(vision_config: Any) -> list[int]:
     """Return the vision blocks whose features feed a deepstack merger, validated."""
     depth = int(_find_param(vision_config, "num_hidden_layers", "depth"))
     raw_indexes = getattr(vision_config, "deepstack_visual_indexes", None)
-    indexes = [] if raw_indexes is None else [int(index) for index in raw_indexes]
+    indexes: list[int] = [] if raw_indexes is None else [int(index) for index in raw_indexes]
     if any(not 0 <= index < depth for index in indexes) or len(set(indexes)) != len(indexes):
         msg = (
             f"Qwen3-VL deepstack_visual_indexes={indexes} must be distinct vision "

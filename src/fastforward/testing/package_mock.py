@@ -151,7 +151,7 @@ class _PackageMockFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
         module.__dict__["__file__"] = filename
         if is_package:
-            module.__dict__["__path__"] = []
+            module.__dict__["__path__"] = list[str]()
             module.__dict__["__package__"] = name
         else:
             module.__dict__["__package__"] = name.rpartition(".")[0]

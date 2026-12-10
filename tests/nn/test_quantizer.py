@@ -138,7 +138,7 @@ def test_quantizer_setstate_with_custom_attributes() -> None:
     quantizer = object.__new__(Quantizer)
     test_tensor = torch.tensor([4, 5, 6])
     state = {
-        "_quantizer_overrides": {},
+        "_quantizer_overrides": dict[int, Any](),
         "quant_metadata": None,
         "string_attr": "test_string",
         "int_attr": 123,

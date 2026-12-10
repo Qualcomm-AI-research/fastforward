@@ -1099,7 +1099,7 @@ class CallVJP(Call):
         differentiable = [idx for idx, leaf in enumerate(leaves) if _is_differentiable(leaf)]
         no_gradient = all(leaf is None for leaf in pytree.tree_leaves(grad_output))
         if not self.captures and (not differentiable or no_gradient):
-            return pytree.tree_unflatten(grads, spec), []
+            return pytree.tree_unflatten(grads, spec), list[Any]()
 
         inputs = list(leaves)
         for idx in differentiable:

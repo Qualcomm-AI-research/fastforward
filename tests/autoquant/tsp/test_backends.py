@@ -8,6 +8,7 @@ import libcst
 import pytest
 
 from fastforward._autoquant import tsp_provider
+from fastforward._autoquant.tsp import types as tsp_types
 
 
 def test_remote_backend_reuses_its_client_in_nested_call_scopes() -> None:
@@ -15,7 +16,7 @@ def test_remote_backend_reuses_its_client_in_nested_call_scopes() -> None:
     # GIVEN a remote backend with a recording client, not a running checker.
     client = Mock()
     client.get_snapshot.return_value = 1
-    client.get_computed_types.return_value = []
+    client.get_computed_types.return_value = list[tsp_types.TypeInfo | None]()
     factory = Mock(return_value=client)
     backend = tsp_provider._tsp_backend(factory)
     factory.assert_not_called()

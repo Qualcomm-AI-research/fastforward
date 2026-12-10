@@ -474,7 +474,7 @@ def test_deep_dequantize_kwargs() -> None:
         "unquantized_tensors_tuple": unquantized_tensors_tuple,
         "list_int": [1, 2, 3],
         "none_val": None,
-        "empty_list": [],
+        "empty_list": list[Any](),
         "boolean": False,
         "string": "sth",
         "float": 0.5,

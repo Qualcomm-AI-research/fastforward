@@ -332,7 +332,7 @@ class ExtendedMarkReplacementCandidates(MarkReplacementCandidates):
     def leave_Call(
         self, original_node: libcst.Call, updated_node: libcst.Call
     ) -> libcst.BaseExpression:
-        type_info = []
+        type_info: list[TypeInfo | None] = []
         for arg in original_node.args:
             type_info.append(self.get_metadata(TypeProvider, arg, None))
 

@@ -325,7 +325,8 @@ def test_linear_quantizer_asymmetric_per_tile(tile_step: int, _seed_prngs: int) 
     tile_num_features = num_features // tile_step
     tile_size = (tile_batch_size, tile_num_features)
 
-    min_values, max_values = [], []
+    min_values: list[torch.Tensor] = []
+    max_values: list[torch.Tensor] = []
 
     expected_output = torch.zeros(data.shape)
     for row_idx in range(tile_step):

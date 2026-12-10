@@ -35,7 +35,7 @@ def connected_client() -> Iterator[tuple[TspClient, Mock]]:
     """Complete the handshake, leaving each test to specify its query responses."""
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
         rpc = _unpipelined(connection.return_value)
-        rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
+        rpc.request.side_effect = [{"capabilities": dict[str, Any]()}, "0.4.1"]
         client = TspClient(("type-server",))
         # The first document resolves the known classes, which this server lacks.
         rpc.request.side_effect = [7, *(None for _ in KNOWN_CLASSES)]
@@ -95,7 +95,7 @@ def test_known_classes_are_resolved_once_beside_the_first_document() -> None:
     # GIVEN a started client.
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
         rpc = _unpipelined(connection.return_value)
-        rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
+        rpc.request.side_effect = [{"capabilities": dict[str, Any]()}, "0.4.1"]
         client = TspClient(("type-server",))
         rpc.request.side_effect = [7, *(None for _ in KNOWN_CLASSES)]
 
@@ -231,7 +231,7 @@ def test_unsupported_protocol_version_closes_the_connection() -> None:
     # GIVEN a server implementing a protocol this client cannot interpret.
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
         rpc = connection.return_value
-        rpc.request.side_effect = [{"capabilities": {}}, "0.3.0"]
+        rpc.request.side_effect = [{"capabilities": dict[str, Any]()}, "0.3.0"]
 
         # WHEN / THEN initialization fails rather than querying incompatible types.
         with pytest.raises(RuntimeError, match="Unsupported Type Server Protocol"):
@@ -248,7 +248,7 @@ def test_shutdown_failure_still_closes_the_connection() -> None:
     # GIVEN an initialized server which reports an error during shutdown.
     with patch("fastforward._autoquant.tsp.client.jsonrpc.JsonRpcConnection") as connection:
         rpc = connection.return_value
-        rpc.request.side_effect = [{"capabilities": {}}, "0.4.1"]
+        rpc.request.side_effect = [{"capabilities": dict[str, Any]()}, "0.4.1"]
         client = TspClient(("type-server",))
         rpc.request.side_effect = JsonRpcError("shutdown failed")
 
