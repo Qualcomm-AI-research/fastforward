@@ -138,12 +138,14 @@ def _ff_obj_yaml_constructor(
     cls = QualifiedNameReference(class_name).import_()
     if not isinstance(cls, type):
         return cls
+    obj: Any = None
     if _has_custom_method(cls, "__new__"):
         obj = cls.__new__(cls, *newargs, **newkwargs)
     if _has_custom_method(cls, "__init__"):
         obj = cls(*initargs, **initkwargs)
     if obj is None:
-        raise RuntimeError("cant deserialise an object")
+        msg = f"Cannot deserialize {class_name}: no constructor produced an object"
+        raise RuntimeError(msg)
     if "state" in values:
         obj.__setstate__(values["state"])
     return obj

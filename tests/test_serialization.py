@@ -55,6 +55,12 @@ def test_class_without_custom_new_inint() -> None:
     with pytest.raises(RuntimeError, match="neither `__initargs_ex__` nor `__newargs_ex__`"):
         yaml.dump(Default())
 
+    # WHEN deserializing the same class
+    # THEN report an unsupported constructor rather than reading an unbound local
+    with patch("fastforward.serialization.QualifiedNameReference.import_", return_value=Default):
+        with pytest.raises(RuntimeError, match="no constructor produced an object"):
+            yaml.load("!ff.obj\nname: Default", Loader=yaml.Loader)
+
 
 def test_class_with_custom_new_init() -> None:
     """Test class with custom __init__ and __new__ methods."""
