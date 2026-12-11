@@ -246,4 +246,6 @@ def test_autoquant_snapshot(
         auto_import=False,
         use_type_inference=True,
     )
-    assert snapshot == generated_forward(buffer.getvalue())
+    forward = generated_forward(buffer.getvalue())
+    assert forward, "Autoquant must generate a forward method"
+    assert snapshot == forward
