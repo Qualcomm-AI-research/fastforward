@@ -204,21 +204,24 @@ def test_context_manager_behavior() -> None:
     collection = QuantizerReferenceCollection()
     context = FunctionContext.from_method(ExampleTorchModule, "instance_method")
 
+    def assert_context(expected: FunctionContext | None) -> None:
+        assert collection._quantization_context == expected
+
     # WHEN using context manager
-    assert collection._quantization_context is None
+    assert_context(None)
 
     with collection.push_context(context):
-        assert collection._quantization_context == context
+        assert_context(context)
 
         # Test nested context
-        other_context = FunctionContext.from_method(ExampleTorchModule, "static_method")  # type: ignore[unreachable]
+        other_context = FunctionContext.from_method(ExampleTorchModule, "static_method")
         with collection.push_context(other_context):
-            assert collection._quantization_context == other_context
+            assert_context(other_context)
 
-        assert collection._quantization_context == context
+        assert_context(context)
 
     # THEN context is properly restored
-    assert collection._quantization_context is None
+    assert_context(None)
 
 
 def test_custom_prefix() -> None:
