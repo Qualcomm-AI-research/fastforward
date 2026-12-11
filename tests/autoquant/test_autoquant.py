@@ -1113,8 +1113,9 @@ def test_auto_import(tmp_path: pathlib.Path) -> None:
     # THEN autoquant extends the system modules and we can import ff_quant
     import ff_quant as ff_quant  # type:ignore[import-not-found] # noqa: I001
 
-    # THEN  `import` from the generated module works, too
-    from ff_quant import (  # noqa: I001
+    # THEN `from ... import` works for the module generated above, which has no
+    # source file available to a static checker.
+    from ff_quant import (  # pyrefly: ignore [missing-import] # noqa: I001
         QuantizedExampleModule1B as QuantizedModule,
     )
 
