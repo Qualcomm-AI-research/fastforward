@@ -4,6 +4,9 @@
 import operator
 import warnings
 
+from collections.abc import Sequence
+from typing import Any
+
 import pytest
 import torch
 
@@ -341,15 +344,15 @@ def create_per_tensor_linear_quantizer(
         ("cumsum", "torch.cumsum", [(1, 10)], [(-1, 1)], (-1, 1), {"dim": 1}),
     ],
 )
-def test_quantized_functionals(  # type: ignore[no-untyped-def]
-    function_name,
-    fallback_func,
-    input_shapes,
-    inputs_min_max,
-    output_min_max,
-    kwargs,
-    num_bits=8,
-):
+def test_quantized_functionals(
+    function_name: str,
+    fallback_func: str,
+    input_shapes: Sequence[tuple[int, ...]],
+    inputs_min_max: Sequence[tuple[float, float]],
+    output_min_max: tuple[float, float],
+    kwargs: dict[str, Any],
+    num_bits: int = 8,
+) -> None:
     print(function_name)
 
     inputs_float = []
