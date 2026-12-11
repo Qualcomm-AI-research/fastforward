@@ -112,7 +112,7 @@ def enable_profiling_fixture() -> None:
     try:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=FutureWarning, module="onnxscript.*")
-            import torch._dynamo  # noqa: F401
+            from torch import _dynamo  # noqa: F401
     except ImportError:
         pass
 
