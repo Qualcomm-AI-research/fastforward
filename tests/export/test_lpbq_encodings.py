@@ -41,8 +41,11 @@ def test_lpbq_invalid_lpbq_processor_creation(lpbq_overrides: dict[str, Any]) ->
         ((64, 128), (1, 1), {}, 4, True),  # Wrong granularity pattern
         ((64, 128), (4, 1), {"compressed_bw": 8, "decompressed_bw": 16}, 4, True),  # Wrong bitwidth
         ((64, 128), (4, 128), {}, 4, True),  # Creates PerBlock without per_channel_dims
+        ((4, 8, 16), (4, 1, 4), {}, 4, True),  # Block dimension outside the supported axes
+        ((4, 8, 16), (4, 2, 1), {}, 4, True),  # Channel dimension outside the supported axes
         # Cases that should pass
         ((16, 32), (4, 1), {}, 4, False),
+        ((16, 32), (1, 4), {}, 4, False),
         ((64, 128), (4, 1), {}, 4, False),
     ],
 )

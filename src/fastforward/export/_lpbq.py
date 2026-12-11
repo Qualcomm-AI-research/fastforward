@@ -110,6 +110,9 @@ class LPBQProcessor:
                 block_grouping = [1, -1]
             case ff.PerBlock(block_dims=(0,), per_channel_dims=(1,)):
                 block_grouping = [-1, 1]
+            case _:
+                msg = f"Unsupported LPBQ granularity: {granularity}"
+                raise ValueError(msg)
 
         # Apply grouped dynamic quantization to compress scales
         per_block_int_scale, per_channel_float_scale = self.grouped_dynamic_quantize(
@@ -194,5 +197,8 @@ class LPBQProcessor:
             case ff.PerBlock(block_dims=(0,), per_channel_dims=(1,)):
                 in_channels, block_dims = data_shape[1], data_shape[0]
                 shape = (block_dims // block_size, in_channels)
+            case _:
+                msg = f"Unsupported LPBQ granularity: {granularity}"
+                raise ValueError(msg)
 
         return shape
