@@ -14,11 +14,12 @@ from tqdm import tqdm
 
 if TYPE_CHECKING:
     import datasets  # type: ignore[import-untyped]
-    import tokenizers  # type: ignore[import-untyped]
+
+    from transformers import PreTrainedTokenizerBase
 
 
 def tokenize_dataset(
-    dataset: datasets.Dataset, tokenizer: tokenizers.Tokenizer, sequence_length: int
+    dataset: datasets.Dataset, tokenizer: PreTrainedTokenizerBase, sequence_length: int
 ) -> datasets.Dataset:
     """Tokenize a text dataset and group tokens into fixed-length chunks.
 
