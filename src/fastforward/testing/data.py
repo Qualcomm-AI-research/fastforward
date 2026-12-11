@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from itertools import chain, islice
-from typing import TYPE_CHECKING, Any, Sized
+from typing import TYPE_CHECKING, Any, Sized, cast
 
 from tqdm import tqdm
 
@@ -78,7 +78,9 @@ def tokenize_dataset(
         num_proc=1,
         desc=f"Grouping texts in chunks of {sequence_length}",
     )
-    return tokenized_datasets
+    # Dataset.map preserves a single Dataset; its format decorator also wraps
+    # methods returning DatasetDict, which broadens the inferred return type.
+    return cast("datasets.Dataset", tokenized_datasets)
 
 
 def sliced_tqdm(iterator: Sized, limit: int | None = None, **kwargs: Any) -> tqdm[Any]:
