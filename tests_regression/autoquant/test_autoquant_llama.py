@@ -4,7 +4,7 @@
 import logging
 import pathlib
 
-from typing import Any, Iterator
+from typing import Any, Iterator, cast
 
 import fastforward as ff
 import pytest
@@ -55,7 +55,8 @@ def tokenizer(model_name: str) -> PreTrainedTokenizerBase:
 def wikitext_valid_loader(tokenizer: PreTrainedTokenizerBase) -> DataLoader[Any]:
     raw_validset = load_dataset("Salesforce/wikitext", "wikitext-2-v1", split="validation")
     tokenized_validset = tokenize_dataset(raw_validset, tokenizer, _SEQ_LEN)
-    return DataLoader(tokenized_validset, batch_size=_BATCH_SIZE, collate_fn=default_data_collator)
+    torch_dataset = cast(torch.utils.data.Dataset[dict[str, Any]], tokenized_validset)
+    return DataLoader(torch_dataset, batch_size=_BATCH_SIZE, collate_fn=default_data_collator)
 
 
 @pytest.fixture(scope="module", params=_SMALLEST_LLAMA_MODELS)
