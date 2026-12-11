@@ -49,7 +49,9 @@ def device() -> torch.device:
 
 @pytest.fixture
 def tokenizer(model_name: str) -> PreTrainedTokenizerBase:
-    return AutoTokenizer.from_pretrained(model_name)
+    loaded_tokenizer = AutoTokenizer.from_pretrained(model_name)
+    assert loaded_tokenizer is not None, f"Failed to load tokenizer for {model_name}"
+    return loaded_tokenizer
 
 
 @pytest.fixture

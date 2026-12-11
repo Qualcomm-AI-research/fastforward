@@ -57,6 +57,7 @@ def _get_c4(model_name: str, sequence_length: int, seed: int) -> list[torch.Tens
     )
 
     tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=False)
+    assert tokenizer is not None, f"Failed to load tokenizer for {model_name}"
 
     random.seed(seed)
     loader: list[torch.Tensor] = []
@@ -87,6 +88,7 @@ def _get_wikitext2(
 
     testdata = datasets.load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=False)
+    assert tokenizer is not None, f"Failed to load tokenizer for {model_name}"
     testenc: _TokenizedData = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
 
     random.seed(seed)
