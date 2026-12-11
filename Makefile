@@ -20,7 +20,7 @@ CONTAINER_NAME ?= fastforward_$(USER)
 SSH_PORT ?= 54320
 OTHER_SSHD_FLAGS ?=
 
-VERIFY_TARGET ?= --lint --format --mypy --tests
+VERIFY_TARGET ?= --lint --format --pyrefly --tests
 
 # for support of "make boot-attached GPUS=2,3" for example
 GPUS ?= all

@@ -7,7 +7,7 @@ set -euo pipefail
 # Example of using this script:
 # $ ./scripts/verify --lint
 # Or verify two things in one call:
-# $ ./scripts/verify --format --mypy
+# $ ./scripts/verify --format --pyrefly
 ###
 # Feel free to extend current script by adding new functions. If a function starts with
 # underscore(_) it is treated as an internal function and should not be used as a command.
@@ -34,9 +34,9 @@ function format ()
   python3 -m ruff format "${COMMAND_ARGS[@]}" .
 }
 
-function mypy ()
+function pyrefly ()
 {
-  python3 -m mypy --soft-error-limit=-1 "${COMMAND_ARGS[@]}" .
+  python3 -m pyrefly check "${COMMAND_ARGS[@]}"
 }
 
 function isort ()

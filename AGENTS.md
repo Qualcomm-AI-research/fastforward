@@ -39,6 +39,6 @@ Never commit secrets, credentials, or company-confidential details; scan your di
 Before considering work done, run:
 
 ```bash
-./scripts/verify --lint --format --mypy
+./scripts/verify --lint --format --pyrefly
 ```
 

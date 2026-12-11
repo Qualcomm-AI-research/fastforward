@@ -192,8 +192,8 @@ jobs:
       fail-fast: false
       matrix:
         JOB:
-          - NAME: mypy
-            PREPARE: "uv pip install --system --no-cache . --group pyproject.toml:docs"
+          - NAME: pyrefly
+            PREPARE: "uv pip install --system --no-cache '.[pyrefly]' --group pyproject.toml:docs"
           - NAME: shell-check
             PREPARE: "apt update && apt install --yes shellcheck"
           - NAME: format

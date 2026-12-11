@@ -10,6 +10,7 @@ dependencies = [
   "torch>=2.8",
   "gguf",
   "libcst",
+  # Autoquant's runtime type-analysis backend.
   "mypy",
   "onnx",
   "onnxruntime",
@@ -36,6 +37,7 @@ dev = [
   # and the rest
   "isort",
   "notebook",
+  "pyrefly>=1.5",
 ]
 
 
@@ -114,34 +116,14 @@ filterwarnings = [
   'ignore:.*torch.jit.script_method. is deprecated:DeprecationWarning',
 ]
 
-[tool.mypy]
-mypy_path = "src:$MYPY_CONFIG_FILE_DIR/build/stubs"
-exclude = ['build/', 'docs/examples', 'tests/autoquant/test_data']
-python_version = "3.12"
-warn_unused_configs = true
-strict = true
-show_error_codes = true
-namespace_packages = true
-explicit_package_bases = true
-enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-warn_unreachable = true
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-disallow_untyped_calls = false
+[tool.pyrefly]
+preset = "strict"
+python-version = "3.12"
+project-excludes = ["**/build/**", "**/docs/examples/**", "**/tests/autoquant/test_data/**"]
+search-path = ["src", ".", "tests/_orchestration", "tests/nn/functional_custom"]
 
-[[tool.mypy.overrides]]
-module = "docs.*"
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-
-[[tool.mypy.overrides]]
-module = ["torch.*"]
-ignore_missing_imports = true
-implicit_reexport = true
-
-[[tool.mypy.overrides]]
-module = ["gguf.*"]
-ignore_missing_imports = true
+[tool.pyrefly.errors]
+implicit-any-lambda = false
 
 [tool.ruff]
 line-length = 100
