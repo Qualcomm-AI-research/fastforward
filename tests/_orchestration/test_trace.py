@@ -1569,7 +1569,12 @@ def test_split_flattens_an_output_without_key_paths_once() -> None:
     # THEN the graph of the model flattens the output once, and reads each field at its index
     graph = split.graphs[root]
     (leaves,) = [node for node in graph.nodes if node.target is pytree.tree_leaves]
-    assert sorted(user.args[1] for user in leaves.users) == [0, 1]
+    indices: list[int] = []
+    for user in leaves.users:
+        index = user.args[1]
+        assert isinstance(index, int)
+        indices.append(index)
+    assert sorted(indices) == [0, 1]
 
 
 @pytest.mark.parametrize(

@@ -176,7 +176,7 @@ class _NonLocalBranchScope:
         self._block = block
         self._children: list[_NonLocalBranchScope] = []
         self._recorded_nodes: dict[str, list[libcst.BaseExpression]] = collections.defaultdict(list)
-        self._active_scope = self
+        self._active_scope: _NonLocalBranchScope = self
 
     @contextlib.contextmanager
     def inner_scope(self, block: _BranchBlock) -> Iterator[None]:

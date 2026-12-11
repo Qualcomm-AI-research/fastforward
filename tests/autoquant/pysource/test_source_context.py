@@ -210,7 +210,9 @@ class _CaptureAssignmentTypes(libcst.CSTTransformer):
 
     @override
     def visit_Assign(self, node: libcst.Assign) -> None:
-        self.types.append(self.get_metadata(TypeProvider, node.value))
+        type_info = self.get_metadata(TypeProvider, node.value)
+        assert isinstance(type_info, TypeInfo)
+        self.types.append(type_info)
 
 
 @pytest.mark.slow

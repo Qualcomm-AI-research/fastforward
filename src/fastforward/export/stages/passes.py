@@ -93,7 +93,9 @@ class PropagateFFQuantSpecs:
         while queue:
             node = queue.popleft()
             if isinstance(node.target, torch._ops.OpOverload) and node.target.is_view:
-                self._annotate_same_input_output_quant_spec(node, node.args[0], queue)
+                input_node = node.args[0]
+                assert isinstance(input_node, torch.fx.Node)
+                self._annotate_same_input_output_quant_spec(node, input_node, queue)
 
         return PassResult(module, True)
 

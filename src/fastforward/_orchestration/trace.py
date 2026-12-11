@@ -1170,6 +1170,7 @@ class _GraphBuilder:
                     self._values[node] = self._add_call(node)
                 case "call_function" if self._is_part(node):
                     base, key = node.args
+                    assert isinstance(base, torch.fx.Node)
                     self._values[node] = self._values[base][key]
                     self._parts.add(node)
                 case "call_function":

@@ -179,7 +179,7 @@ def test_register_by_partial_keys_on_base_function() -> None:
     # one registration -- and the stored fn is the partial, with its args intact.
     spec = registry_[_dummy_algorithm_with_args]
     assert spec.fn is bound
-    assert spec.fn.keywords == {"_arg": 1}
+    assert bound.keywords == {"_arg": 1}
 
 
 def test_resolve_keeps_arguments_of_a_partial(tiny_model: TinyModel) -> None:

@@ -264,7 +264,9 @@ def test_stage_capture_impl_ff_returns_exported_program_with_valid_sample_inputs
 
     # THEN: The stage should return an ExportedProgram containing the captured sample inputs.
     assert isinstance(exported_program, torch.export.ExportedProgram)
-    captured_args, captured_kwargs = exported_program.example_inputs
+    example_inputs = exported_program.example_inputs
+    assert example_inputs is not None
+    captured_args, captured_kwargs = example_inputs
     expected_args, expected_kwargs = sample_inputs[0]
     assert len(captured_args) == len(expected_args)
     assert torch.equal(captured_args[0], expected_args[0])

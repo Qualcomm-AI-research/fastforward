@@ -190,7 +190,8 @@ def _literal_facts(typ: dict[str, Any]) -> TypeFacts | None:
     flags = TypeFlags(typ.get("flags", 0))
     if TypeFlags.INSTANCE | TypeFlags.LITERAL not in flags:
         return None
-    name = {bool: "bool", int: "int", float: "float", str: "str"}.get(type(typ.get("literalValue")))
+    literal_names: dict[type, str] = {bool: "bool", int: "int", float: "float", str: "str"}
+    name = literal_names.get(type(typ.get("literalValue")))
     if name is None:
         return None
     names = _with_known_bases({f"builtins.{name}"})

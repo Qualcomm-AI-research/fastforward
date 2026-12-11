@@ -441,6 +441,7 @@ def scaled_dot_product_attention_mem_efficient(
                     causal_diagonal=causal_diagonal,
                     **shared_kwargs,
                 )
+            assert isinstance(attn_out, torch.Tensor)
             chunk_outputs.append(attn_out)
         head_outputs.append(torch.cat(chunk_outputs, dim=-2))
 

@@ -112,10 +112,12 @@ def test_ff_model_to_onnx_export(
     # compute ONNX Runtime output prediction
     ort_inputs = {ort_session.get_inputs()[0].name: data.detach().cpu().numpy()}
     ort_outs = ort_session.run(None, ort_inputs)
+    ort_output = ort_outs[0]
+    assert isinstance(ort_output, np.ndarray)
 
     # THEN the ONNX inference should match the model with QDQ-fused weights
     np.testing.assert_allclose(
-        non_quantized_result.detach().cpu().numpy(), ort_outs[0], rtol=1e-03, atol=1e-05
+        non_quantized_result.detach().cpu().numpy(), ort_output, rtol=1e-03, atol=1e-05
     )
 
 
@@ -228,6 +230,8 @@ def test_ff_model_to_onnx_qdq_export_matches_torch(
     )
     ort_inputs = {ort_session.get_inputs()[0].name: data.detach().cpu().numpy()}
     ort_outs = ort_session.run(None, ort_inputs)
+    ort_output = ort_outs[0]
+    assert isinstance(ort_output, np.ndarray)
 
     # THEN ONNX output should match the FastForward quantized model output.
     # The output activation quantizer places results on a grid whose step is its
@@ -237,7 +241,7 @@ def test_ff_model_to_onnx_qdq_export_matches_torch(
     effective_atol = atol + output_lsb_tol * output_step
     np.testing.assert_allclose(
         ff_output.dequantize().detach().cpu().numpy(),
-        ort_outs[0],
+        ort_output,
         rtol=rtol,
         atol=effective_atol,
     )

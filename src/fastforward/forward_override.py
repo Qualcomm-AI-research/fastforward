@@ -3,7 +3,7 @@
 
 import weakref
 
-from typing import TYPE_CHECKING, Any, Callable, Generic, Mapping, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Generic, Mapping, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from fastforward.nn.quantizer import Quantizer
@@ -49,7 +49,7 @@ class OverrideHandle:
     """
 
     handle_id: int
-    global_handles: int = 0
+    global_handles: ClassVar[int] = 0
 
     def __init__(self, quantizer: "Quantizer") -> None:
         self._quantizer = weakref.ref(quantizer)

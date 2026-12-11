@@ -499,7 +499,7 @@ class Call(Instruction):
         module = self.caller if isinstance(self.caller, torch.nn.Module) else None
         with self.context(module):
             for stored in self._batches(bundle):
-                placed = stored
+                placed: tuple[tuple[Any, ...], dict[str, Any]] = stored
                 if self.input_location is not None:
                     placed = self.input_location.place(stored)
                 originals = _originals(stored, placed)

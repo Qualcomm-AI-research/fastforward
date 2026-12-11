@@ -274,9 +274,9 @@ class _InvertAcceptCalls(libcst.CSTTransformer):
     """).strip()
 
     def __init__(self) -> None:
-        self._dispatch_method_cst: libcst.BaseCompoundStatement = libcst.parse_statement(
-            self._visit_dispatch_src
-        )  # type: ignore[assignment]
+        dispatch_method = libcst.parse_statement(self._visit_dispatch_src)
+        assert isinstance(dispatch_method, libcst.FunctionDef)
+        self._dispatch_method_cst = dispatch_method
         self._visit_impls: list[libcst.BaseCompoundStatement] = []
 
     @override

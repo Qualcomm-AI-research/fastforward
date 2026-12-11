@@ -238,7 +238,7 @@ def _make_full_config() -> Any:
         rms_norm_eps = 1e-5
         vocab_size = 64
         tie_word_embeddings = False
-        rope_scaling = None
+        rope_scaling: dict[str, Any] | None = None
 
     return C()
 

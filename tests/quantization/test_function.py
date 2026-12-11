@@ -148,6 +148,6 @@ def test_create_quantization_function() -> None:
 
     # THEN the quantization arguments must be represented in the tensor's quant_args
     quant_args = quantized.quant_args()  # type: ignore[unreachable]
-    assert isinstance(quantized.quant_args(), CustomQuantizerParams)
-    assert quant_args.scale == scale
-    assert quant_args.rescale == rescale
+    assert isinstance(quant_args, CustomQuantizerParams)
+    assert getattr(quant_args, "scale") == scale
+    assert getattr(quant_args, "rescale") == rescale
