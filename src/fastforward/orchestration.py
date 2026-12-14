@@ -113,11 +113,6 @@ def layerwise_optimize(
         msg = "Cannot combine graph= with sample_args/sample_kwargs."
         raise TypeError(msg)
 
-    if config.chunk_size is not None and isinstance(data, torch.Tensor):
-        # Without chunks a tensor is one batch, so chunking it along its rows would differ.
-        msg = "Cannot chunk one tensor. Pass an iterable of batches, or do not set chunk_size."
-        raise TypeError(msg)
-
     sample_kwargs = sample_kwargs or {}
 
     # Resolve the targets on the module tree first, so that a target without regions fails
@@ -134,6 +129,7 @@ def layerwise_optimize(
 
     # (2) Reduce graph to the targets
     graph, optimization_specs = reduce_resolution(graph, optimization_specs)
+    config = config.resolve(model, graph, optimization_specs, data)
 
     # (3) Schedule the program, and run it
     run(
