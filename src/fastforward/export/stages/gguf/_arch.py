@@ -93,7 +93,7 @@ def _rope_permute_row_index(n_rows: int, n_head: int) -> torch.Tensor:
     if n_rows % (n_head * 2) != 0:
         msg = (
             f"Cannot apply RoPE permute: row count {n_rows} is not divisible by "
-            f"2 * n_head ({2 * n_head})"
+            + f"2 * n_head ({2 * n_head})"
         )
         raise ExportError(msg)
     index = torch.arange(n_rows).reshape(n_head, 2, n_rows // n_head // 2)
@@ -109,7 +109,7 @@ def _apply_row_permute(
     if tensor.cols % block_size != 0:
         msg = (
             f"Cannot apply row permute to '{tensor.hf_name}': column count "
-            f"{tensor.cols} is not divisible by block_size {block_size}"
+            + f"{tensor.cols} is not divisible by block_size {block_size}"
         )
         raise ExportError(msg)
     blocks_per_row = tensor.cols // block_size
