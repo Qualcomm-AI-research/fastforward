@@ -26,6 +26,9 @@ import torch
 import torch.utils._pytree as pytree
 
 from fastforward._orchestration import registry
+from fastforward._orchestration.algorithm import algorithm as algorithm
+from fastforward._orchestration.algorithm import data as data
+from fastforward._orchestration.algorithm import target as target
 from fastforward._orchestration.data_flow import FlowOp as FlowOp
 from fastforward._orchestration.data_flow import Gradient as Gradient
 from fastforward._orchestration.data_flow import InputActivations as InputActivations
