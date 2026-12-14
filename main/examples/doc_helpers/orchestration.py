@@ -5,6 +5,8 @@
 
 import html
 
+from typing import override
+
 import torch
 
 from fastforward._orchestration import registry
@@ -25,7 +27,6 @@ from fastforward._orchestration.instruction_engine import (
     lifetime_management_pass,
 )
 from fastforward._orchestration.scheduler import schedule
-from typing_extensions import override
 
 
 def ref_name(ref: object) -> str:

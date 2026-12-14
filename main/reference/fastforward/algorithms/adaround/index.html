@@ -3793,7 +3793,7 @@
 
 
 <h4 id="fastforward.algorithms.adaround.adaround" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="o">.</span><span class="n">adaround</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">original_inputs</span><span class="p">,</span> <span class="n">quantized_inputs</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span> <span class="n">reg_param</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">beta_range</span><span class="o">=</span><span class="p">(</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">warm_start</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="o">.</span><span class="n">adaround</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">original_inputs</span><span class="p">,</span> <span class="n">quantized_inputs</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span> <span class="n">reg_param</span><span class="o">=</span><span class="mf">1000000.0</span><span class="p">,</span> <span class="n">beta_range</span><span class="o">=</span><span class="p">(</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">warm_start</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_batches</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">log_losses</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
 
 <a href="#fastforward.algorithms.adaround.adaround" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -3812,6 +3812,14 @@ the activations that the layer receives once the layers before it are quantized,
 <code>W~x^</code>. Because the target stays clean, the layer corrects the error that the layers
 before it introduce. Pass the same activations in both arguments to get the symmetric
 layer-wise objective of Eq. 21 instead.</p>
+<p>The loss of each optimization step is</p>
+<div class="highlight"><pre><span></span><code>||Wx - W~x^||^2 + reg_param * L_rtn * mean(f_reg(V))
+</code></pre></div>
+<p>with <code>L_rtn</code> the reconstruction loss of round-to-nearest. Eq. 25 of the paper uses
+<code>lambda * sum(f_reg(V))</code> as the second term instead. That sum, compared with the
+reconstruction loss, changes with the layer shape and with the activation scale, thus one
+lambda cannot fit every layer. With the mean and the scale <code>L_rtn</code>, one <code>reg_param</code> fits
+every layer.</p>
 <p>The weight quantization grid comes from <code>range_estimator</code>, or from an earlier calibration
 when <code>range_estimator</code> is <code>None</code>. AdaRound calibrates the grid one time, before the
 optimization, and then holds it fixed. The layer output is produced by the module's own
@@ -3923,14 +3931,12 @@ uses these. Pass <code>original_inputs</code> again for the objective of Eq. 21.
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Weight of the rounding regularizer, lambda in the paper. Both loss terms
-are normalized per element, thus one value fits every layer shape and sequence
-length. The paper compares the two sums directly, so its lambda equals this
-value times <code>in_features / tokens_per_sample</code>.</p>
+                <p>Weight of the rounding regularizer, relative to the reconstruction loss of
+round-to-nearest, <code>L_rtn</code>. It takes the place of lambda in the paper.</p>
               </div>
             </td>
             <td>
-                  <code>0.01</code>
+                  <code>1000000.0</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -3985,6 +3991,26 @@ disabled, so that <code>h(V)</code> can move freely before it is pushed to 0 or 
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>scale_batches</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Number of batches, from the first batch on, for the estimate of <code>L_rtn</code>.
+<code>L_rtn</code> is the mean of the round-to-nearest loss over these batches. Increase the
+value if a batch holds only a few samples, for example for a large model. Each
+batch costs one more forward pass for the target and one for round-to-nearest.
+A value above the number of batches uses all batches.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>range_estimator</code>
             </td>
             <td>
@@ -4024,6 +4050,26 @@ calibration of the complete model.</p>
                   <code>&#39;&#39;</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>log_losses</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Log the reconstruction loss of the soft and of the hard rounding after the
+optimization, averaged over all batches. This costs one more pass over all batches
+for each rounding, thus it is off by default. A soft loss that stays high means the
+optimization itself does not converge. A hard loss above the soft loss means the
+optimization does converge, but the hard rounding gives the gain back.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4044,8 +4090,8 @@ calibration of the complete model.</p>
             <td>
               <div class="doc-md-description">
                 <p>If <code>weight_quantizer</code> is not a <code>LinearQuantizer</code>, if <code>warm_start</code> is
-outside <code>[0, 1)</code>, or if <code>range_estimator</code> is <code>None</code> while the weight quantizer has
-no grid yet.</p>
+outside <code>[0, 1)</code>, if <code>scale_batches</code> is below 1, or if <code>range_estimator</code> is <code>None</code>
+while the weight quantizer has no grid yet.</p>
               </div>
             </td>
           </tr>

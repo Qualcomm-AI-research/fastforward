@@ -80,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#fastforward.orchestration-attributes" class="md-skip">
+        <a href="#fastforward.orchestration--not-supported" class="md-skip">
           Skip to content
         </a>
       
@@ -2487,6 +2487,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#fastforward.orchestration--not-supported" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not supported
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fastforward.orchestration-attributes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3691,6 +3702,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#fastforward.orchestration--not-supported" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not supported
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fastforward.orchestration-attributes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3803,6 +3825,17 @@
 
     <div class="doc doc-contents first">
 
+        <p>Layer-wise optimization of a model with <code>layerwise_optimize</code>.</p>
+<p>The orchestration schedules the data that each algorithm reads, and runs the program. It
+also places the data: each run has one compute device, the <code>compute</code> device of <code>Offload</code>,
+else the first non-CPU device of a parameter of the model.</p>
+<h4 id="fastforward.orchestration--not-supported">Not supported<a class="headerlink" href="#fastforward.orchestration--not-supported" title="Permanent link">#</a></h4>
+<ul>
+<li>Multi-GPU: a model with weights on more than one GPU, for example one loaded with a
+  <code>device_map</code>. All calls of a run go to one compute device.</li>
+<li>Transforms, for example rotations such as Hadamard.</li>
+</ul>
+
 
 
 
@@ -3883,8 +3916,9 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Where weights and activations rest between uses. <code>None</code> keeps them
-where they are at runtime. See also <code>Offload</code>.</p>
+                <p>Where weights and activations rest between uses. <code>None</code> keeps the
+weights where they are, and runs each call on the device of the weights: the
+first non-CPU device of a parameter, else CPU. See also <code>Offload</code>.</p>
               </div>
             </td>
             <td>
@@ -3963,7 +3997,7 @@ once after all groups have been processed.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L122" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L141" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4069,6 +4103,11 @@ schedules an instruction program, applies passes, and executes with optional off
 <p>The orchestration assumes that a forward of the model has no side effects: the same inputs
 and weights always give the same outputs. Stateful objects, such as a KV cache, break this
 assumption and can silently give wrong results. Disable them before optimization.</p>
+<p>The orchestration runs under <code>torch.no_grad</code>. To capture gradients, enable them at the
+algorithm level with <code>@torch.enable_grad()</code>, or at the data level with a data flow that
+has <code>torch.enable_grad()</code> as its context manager, for example
+<code>InputActivations(torch.enable_grad())</code>. The forward passes for that flow then build
+an autograd graph. See <code>fastforward._orchestration.data_flow</code> for data flows.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4263,7 +4302,7 @@ region.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L155" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L181" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

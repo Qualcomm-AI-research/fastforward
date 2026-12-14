@@ -3829,7 +3829,7 @@
 
 
 <h4 id="fastforward.quantization.affine.dynamic.quantization_context" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantization_context</span><span class="p">(</span><span class="n">granularity</span><span class="p">,</span> <span class="n">num_bits</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">quantized_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dequantize_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantization_context</span><span class="p">(</span><span class="n">granularity</span><span class="p">,</span> <span class="n">num_bits</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">quantized_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dequantize_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">round_offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
 <a href="#fastforward.quantization.affine.dynamic.quantization_context" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -3948,6 +3948,23 @@ the datatype of the input tensor is used</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>round_offset</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to round the inferred offset to the nearest integer. If False,
+the offset is used as-is, which allows a non-integer quantization grid.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -3967,7 +3984,7 @@ the datatype of the input tensor is used</p>
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
       &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;fastforward.quantization.function.QuantizationContext&lt;/code&gt;)" href="../../function/#fastforward.quantization.function.QuantizationContext">QuantizationContext</a>[<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;              &lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;fastforward&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;quantization&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;affine&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;function&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;DynamicAffineQuantParams&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;num_bits&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;granularity&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;symmetric&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;False&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;allow_one_sided&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;True&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;quantized_dtype&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;dequantize_dtype&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;parameter_inference_fn&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;)&lt;/span&gt;&lt;/code&gt;
+  &lt;/span&gt; (&lt;code&gt;fastforward.quantization.function.QuantizationContext&lt;/code&gt;)" href="../../function/#fastforward.quantization.function.QuantizationContext">QuantizationContext</a>[<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;              &lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;fastforward&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;quantization&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;affine&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;function&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;DynamicAffineQuantParams&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;num_bits&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;granularity&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;symmetric&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;False&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;allow_one_sided&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;True&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;quantized_dtype&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;dequantize_dtype&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;parameter_inference_fn&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;round_offset&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;True&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;)&lt;/span&gt;&lt;/code&gt;
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
       &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
@@ -3992,7 +4009,7 @@ the datatype of the input tensor is used</p>
 
 
 <h4 id="fastforward.quantization.affine.dynamic.quantize" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">granularity</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">granularity</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">round_offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
 <a href="#fastforward.quantization.affine.dynamic.quantize" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4110,6 +4127,23 @@ one-sided quantization when all tiles are non-negative.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>round_offset</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to round the inferred offset to the nearest integer.
+If False, the offset is used as-is, which allows a non-integer quantization grid.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4137,7 +4171,7 @@ one-sided quantization when all tiles are non-negative.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L55" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L59" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4146,7 +4180,7 @@ one-sided quantization when all tiles are non-negative.</p>
 
 
 <h4 id="fastforward.quantization.affine.dynamic.quantize_per_block" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_block</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">channel_axis</span><span class="p">,</span> <span class="n">block_axis</span><span class="p">,</span> <span class="n">block_size</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_block</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">channel_axis</span><span class="p">,</span> <span class="n">block_axis</span><span class="p">,</span> <span class="n">block_size</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">round_offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
 <a href="#fastforward.quantization.affine.dynamic.quantize_per_block" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4296,6 +4330,23 @@ one-sided quantization when all tiles are non-negative.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>round_offset</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to round the inferred offset to the nearest integer. If False,
+the offset is used as-is, which allows a non-integer quantization grid.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4323,7 +4374,7 @@ one-sided quantization when all tiles are non-negative.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L163" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L186" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4332,7 +4383,7 @@ one-sided quantization when all tiles are non-negative.</p>
 
 
 <h4 id="fastforward.quantization.affine.dynamic.quantize_per_channel" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_channel</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_channel</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">round_offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
 <a href="#fastforward.quantization.affine.dynamic.quantize_per_channel" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4450,6 +4501,23 @@ one-sided quantization when all tiles are non-negative.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>round_offset</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to round the inferred offset to the nearest integer. If False,
+the offset is used as-is, which allows a non-integer quantization grid.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4477,7 +4545,7 @@ one-sided quantization when all tiles are non-negative.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L137" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L155" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4486,7 +4554,7 @@ one-sided quantization when all tiles are non-negative.</p>
 
 
 <h4 id="fastforward.quantization.affine.dynamic.quantize_per_tensor" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_tensor</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_tensor</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">round_offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
 <a href="#fastforward.quantization.affine.dynamic.quantize_per_tensor" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4588,6 +4656,23 @@ one-sided quantization when all tiles are non-negative.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>round_offset</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to round the inferred offset to the nearest integer. If False,
+the offset is used as-is, which allows a non-integer quantization grid.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4615,7 +4700,7 @@ one-sided quantization when all tiles are non-negative.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L113" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L126" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4624,7 +4709,7 @@ one-sided quantization when all tiles are non-negative.</p>
 
 
 <h4 id="fastforward.quantization.affine.dynamic.quantize_per_tile" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_tile</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">tile_size</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">quantization</span><span class="o">.</span><span class="n">affine</span><span class="o">.</span><span class="n">dynamic</span><span class="o">.</span><span class="n">quantize_per_tile</span><span class="p">(</span><span class="nb">input</span><span class="p">,</span> <span class="n">tile_size</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">symmetric</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_one_sided</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">output_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">round_offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
 <a href="#fastforward.quantization.affine.dynamic.quantize_per_tile" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4742,6 +4827,23 @@ one-sided quantization when all tiles are non-negative.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>round_offset</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to round the inferred offset to the nearest integer. If False,
+the offset is used as-is, which allows a non-integer quantization grid.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4769,7 +4871,7 @@ one-sided quantization when all tiles are non-negative.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L87" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantization/affine/dynamic.py#L95" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

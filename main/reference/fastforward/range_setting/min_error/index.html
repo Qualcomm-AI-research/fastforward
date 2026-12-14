@@ -4102,7 +4102,11 @@ every step.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Callable that defines search grid</p>
+                <p>Callable that defines search grid. The
+default <code>uniform_search_grid()</code> is for weight range estimation
+and never searches outside the data range. See
+<code>uniform_search_grid</code> for other settings, for example for
+activations.</p>
               </div>
             </td>
             <td>
@@ -4173,7 +4177,7 @@ encountered.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L416" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L491" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4202,7 +4206,7 @@ encountered.</p>
         <p>Cleanup <code>module</code> after min error range estimation.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L451" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L526" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4221,7 +4225,7 @@ encountered.</p>
         <p>Prepare <code>module</code> for min error range estimation.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L432" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L507" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4241,7 +4245,7 @@ encountered.</p>
 <p>Each is set up for min error range estimation separately.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L456" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L531" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4339,7 +4343,7 @@ encountered.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L66" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L67" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4348,7 +4352,7 @@ encountered.</p>
 
 
 <h4 id="fastforward.range_setting.min_error.uniform_search_grid" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">range_setting</span><span class="o">.</span><span class="n">min_error</span><span class="o">.</span><span class="n">uniform_search_grid</span><span class="p">(</span><span class="n">absolute_margin</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">relative_margin</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">range_setting</span><span class="o">.</span><span class="n">min_error</span><span class="o">.</span><span class="n">uniform_search_grid</span><span class="p">(</span><span class="n">min_fraction_of_data_range</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">max_fraction_of_data_range</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span></code>
 
 <a href="#fastforward.range_setting.min_error.uniform_search_grid" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4356,11 +4360,45 @@ encountered.</p>
     <div class="doc doc-contents ">
 
         <p>Uniform search grid generator.</p>
-<p>Generates a search grid with a margin based on the provided data.</p>
-<p>The search grid will contain ranges within <code>(r * min + a, r * max + a)</code>
-where <code>r</code> denotes <code>relative_margin</code>, <code>a</code> denotes <code>absolute_margin</code> and
-<code>min</code> and <code>max</code> denote    the minimum an maximum value of the observed
-batch.</p>
+<p>Generates a search grid relative to the observed batch. Each end of a
+candidate range lies at <code>anchor + f * (data_end - anchor)</code>, where <code>f</code> is
+a fraction in <code>[min_fraction_of_data_range, max_fraction_of_data_range]</code>
+and <code>data_end</code> is the minimum or maximum value of the observed batch. The
+anchor depends on the quantizer:</p>
+<ul>
+<li>Symmetric: the anchor is 0 and the ranges are <code>(-t, t)</code> with
+  <code>t = f * max(|data|)</code>.</li>
+<li>Symmetric, one-sided (the quantizer may fall back to one-sided and the
+  data is non-negative): the anchor is 0 and the ranges are <code>(0, t)</code> with
+  <code>t = f * max(data)</code>.</li>
+<li>Asymmetric: the anchor is the center of the data range. The lower and
+  the upper end each take their own fraction, and every lower end is
+  paired with every upper end.</li>
+</ul>
+<p><code>f = 0</code> is the anchor, which gives an empty range. <code>f = 1</code> is the data
+end, which gives the min-max range. <code>f &gt; 1</code> goes outside the data range.</p>
+<p>The defaults are for weight range estimation. The weights are known in
+full, so a range wider than the data only spends quantization levels on
+values that do not occur. Thus the defaults search from just above the
+anchor (<code>0.01</code>) up to the min-max range (<code>1.0</code>), and never outside it.</p>
+<p>For a different search, set one or both fractions and pass the grid as
+<code>search_grid_generator</code> to <code>mse_grid</code>. See the examples below.</p>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <p>Activations: the calibration batches may not contain all values that
+occur later, so also search ranges up to 10% outside the data range:</p>
+<div class="highlight"><pre><span></span><code><span class="n">grid</span> <span class="o">=</span> <span class="n">uniform_search_grid</span><span class="p">(</span><span class="n">max_fraction_of_data_range</span><span class="o">=</span><span class="mf">1.1</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">estimate_ranges</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">mse_grid</span><span class="p">,</span> <span class="n">search_grid_generator</span><span class="o">=</span><span class="n">grid</span><span class="p">):</span>
+    <span class="n">model</span><span class="p">(</span><span class="n">calibration_batch</span><span class="p">)</span>
+</code></pre></div>
+<p>Closer candidates near the min-max range, when ranges that clip much
+of the data are not useful: search only from 50% to 100% of the data
+range:</p>
+<div class="highlight"><pre><span></span><code><span class="n">grid</span> <span class="o">=</span> <span class="n">uniform_search_grid</span><span class="p">(</span><span class="n">min_fraction_of_data_range</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">estimate_ranges</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">mse_grid</span><span class="p">,</span> <span class="n">search_grid_generator</span><span class="o">=</span><span class="n">grid</span><span class="p">):</span>
+    <span class="n">model</span><span class="p">(</span><span class="n">calibration_batch</span><span class="p">)</span>
+</code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4376,30 +4414,35 @@ batch.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                <code>absolute_margin</code>
+                <code>min_fraction_of_data_range</code>
             </td>
             <td>
                   <code><span title="float">float</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The absolute margin to use</p>
+                <p>The smallest fraction <code>f</code> of the distance
+from the anchor to the data end that a range end can have. Must be
+larger than 0, because <code>f = 0</code> gives an empty range.</p>
               </div>
             </td>
             <td>
-                  <code>0.5</code>
+                  <code>0.01</code>
             </td>
           </tr>
           <tr class="doc-section-item">
             <td>
-                <code>relative_margin</code>
+                <code>max_fraction_of_data_range</code>
             </td>
             <td>
                   <code><span title="float">float</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The absolute margin to use</p>
+                <p>The largest fraction <code>f</code> of the distance
+from the anchor to the data end that a range end can have. <code>1.0</code>
+is the min-max range, values above <code>1.0</code> go outside the data
+range. Must not be smaller than <code>min_fraction_of_data_range</code>.</p>
               </div>
             </td>
             <td>
@@ -4415,7 +4458,7 @@ batch.</p>
   <p>Instance of <code>_UniformSearchGrid</code>.</p>
 </details>
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L151" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/range_setting/min_error.py#L167" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
