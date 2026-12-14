@@ -24,13 +24,14 @@ from fastforward._orchestration.data_flow import (
     ModelOutputs,
     OutputActivations,
 )
+from fastforward._orchestration.execution import _batched
 from fastforward._orchestration.graph_module import Span
 from fastforward._orchestration.instruction_engine import ActivationBundle
 from fastforward._orchestration.location import BudgetLocation, DiskLocation, LocationLike
 from fastforward._orchestration.targets import TargetType
 from fastforward._orchestration.trace import _MIN_TORCH_VERSION, trace
 from fastforward.nn import QuantizerStub
-from fastforward.orchestration import Offload, _batched
+from fastforward.orchestration import Offload
 from fastforward.quantized_tensor import QuantizedTensor
 from packaging.version import Version
 from torch import nn

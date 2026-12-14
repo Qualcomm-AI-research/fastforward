@@ -15,11 +15,7 @@ else the first non-CPU device of a parameter of the model.
 
 from __future__ import annotations
 
-import dataclasses
-import logging
-
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from itertools import islice
+from collections.abc import Mapping
 from typing import Any
 
 import torch
@@ -30,150 +26,20 @@ from fastforward._orchestration.algorithm import AlgorithmGroup as AlgorithmGrou
 from fastforward._orchestration.algorithm import algorithm as algorithm
 from fastforward._orchestration.algorithm import data as data
 from fastforward._orchestration.algorithm import target as target
+from fastforward._orchestration.config import OrchestrationConfig as OrchestrationConfig
 from fastforward._orchestration.data_flow import FlowOp as FlowOp
 from fastforward._orchestration.data_flow import Gradient as Gradient
 from fastforward._orchestration.data_flow import InputActivations as InputActivations
 from fastforward._orchestration.data_flow import ModelOutputs as ModelOutputs
 from fastforward._orchestration.data_flow import OutputActivations as OutputActivations
-from fastforward._orchestration.graph_module import (
-    GraphModule,
-    _sanitize_inputs,
-    reduce_resolution,
-)
+from fastforward._orchestration.execution import run, weight_device
+from fastforward._orchestration.graph_module import GraphModule, reduce_resolution
 from fastforward._orchestration.instruction_engine import ActivationBundle as ActivationBundle
-from fastforward._orchestration.instruction_engine import (
-    InstructionEngine,
-    InstructionPass,
-    InstructionPasses,
-    InstructionProgram,
-    OffloadingStrategy,
-    ProgramInputs,
-    lifetime_management_pass,
-    placement_pass,
-)
 from fastforward._orchestration.instruction_engine import Offload as Offload
-from fastforward._orchestration.location import DeviceLocation
-from fastforward._orchestration.scheduler import schedule
-from fastforward._orchestration.targets import ModuleTargets, modules_of
 from fastforward._orchestration.targets import NoTargetsFound as NoTargetsFound
 from fastforward._orchestration.trace import trace
 
 __all__ = ["layerwise_optimize"]
-
-logger = logging.getLogger(__name__)
-
-
-def _batched(data: Iterable[Any], chunk_size: int) -> Iterator[tuple[Any, ...]]:
-    """Lazily batch data, based on itertools.batched (Python 3.12+ only)."""
-    chunk = iter(data)
-    while batch := tuple(islice(chunk, chunk_size)):
-        yield batch
-
-
-def _chunked_inputs(
-    data: Iterable[Any],
-    chunk_size: int,
-    input_names: Sequence[str],
-) -> Iterator[ProgramInputs]:
-    """Yield each group of calibration items as one program input.
-
-    Each group goes through `_sanitize_inputs`, so items such as dicts bind to the inputs
-    of the graph the same way as in a run without chunks.
-    """
-    for chunk in _batched(data, chunk_size):
-        args, kwargs = _sanitize_inputs(input_names, (list(chunk),), {})
-        yield ProgramInputs(args=args, kwargs=kwargs)
-
-
-class _GraphExecutionContext:
-    """Context manager that temporarily swaps a graph's execution program and engine.
-
-    On enter, the graph's `_program` and `_engine` are replaced with the provided
-    values. On exit, the original state is restored.
-
-    Args:
-        graph: The GraphModule whose execution state will be temporarily replaced.
-        program: The program to install for the duration of the context.
-        engine: The engine to install for the duration of the context.
-    """
-
-    def __init__(
-        self,
-        graph: GraphModule,
-        program: InstructionProgram,
-        engine: InstructionEngine,
-    ) -> None:
-        self._graph = graph
-        self._original_program = graph._program
-        self._original_engine = graph._engine
-        graph._program = program
-        graph._engine = engine
-
-    def __enter__(self) -> GraphModule:
-        return self._graph
-
-    def __exit__(self, *args: Any) -> None:
-        self._graph._program = self._original_program
-        self._graph._engine = self._original_engine
-
-
-class _ExecutionContext(_GraphExecutionContext):
-    """Execution context that applies passes and executes the resulting program."""
-
-    def __init__(
-        self,
-        graph: GraphModule,
-        program: InstructionProgram,
-        passes: list[InstructionPass] | None = None,
-        offloading: OffloadingStrategy | None = None,
-    ) -> None:
-        all_passes = list(passes or [])
-        if offloading is not None:
-            all_passes.append(offloading.create_instruction_pass(graph))
-
-        program = InstructionPasses.apply(program, all_passes)
-
-        super().__init__(graph, program, InstructionEngine())
-
-
-@dataclasses.dataclass(frozen=True, kw_only=True)
-class OrchestrationConfig:
-    """How `layerwise_optimize` configures any orchestration optimization.
-
-    Args:
-        offloading: Where weights and activations rest between uses. `None` keeps the
-            weights where they are, and runs each call on the device of the weights: the
-            first non-CPU device of a parameter, else CPU. See also `Offload`.
-
-        grad_checkpoint: The modules for which gradient checkpointing is active: a module
-            type, a module instance, an mpath query such as `ff.mpath.query("**/layers/*")`,
-            or a sequence of them. A module that encloses no target is ignored.
-
-        chunk_size: The number of calibration items grouped into each model input.
-            When set, `data` is consumed lazily and the chunk-wise part of the
-            instruction program runs once for each group. The same register is retained
-            between groups, allowing operations to accumulate results across the full
-            dataset. The remaining instructions, including the final optimization, run
-            once after all groups have been processed.
-
-    Raises:
-        ValueError: If `chunk_size` is less than one.
-    """
-
-    offloading: OffloadingStrategy | None = None
-    grad_checkpoint: ModuleTargets | None = None
-    chunk_size: int | None = None
-
-    def __post_init__(self) -> None:
-        if self.chunk_size is not None and self.chunk_size < 1:
-            msg = f"chunk_size must be at least one, got {self.chunk_size}."
-            raise ValueError(msg)
-
-
-def _weight_device(model: torch.nn.Module) -> DeviceLocation:
-    """Return the first non-CPU device of a parameter of `model`, else CPU."""
-    devices = (param.device for param in model.parameters() if param.device.type != "cpu")
-    return DeviceLocation(next(devices, torch.device("cpu")))
 
 
 def layerwise_optimize(
@@ -260,7 +126,7 @@ def layerwise_optimize(
 
     if graph is None:
         # Export runs the model on the example input, so it must be where the weights are.
-        device = _weight_device(model).device
+        device = weight_device(model).device
         sample_args, sample_kwargs = pytree.tree_map_only(
             torch.Tensor, lambda tensor: tensor.to(device), (sample_args, dict(sample_kwargs))
         )
@@ -269,25 +135,13 @@ def layerwise_optimize(
     # (2) Reduce graph to the targets
     graph, optimization_specs = reduce_resolution(graph, optimization_specs)
 
-    # (3) Schedule instruction program
-    grad_checkpoint: list[torch.nn.Module] = []
-    if config.grad_checkpoint is not None:
-        grad_checkpoint = modules_of(config.grad_checkpoint)(model)
-    program = schedule(
-        graph, optimization_specs, checkpoint=grad_checkpoint, chunked=config.chunk_size is not None
+    # (3) Schedule the program, and run it
+    run(
+        model,
+        graph,
+        optimization_specs,
+        data,
+        offloading=config.offloading,
+        grad_checkpoint=config.grad_checkpoint,
+        chunk_size=config.chunk_size,
     )
-
-    # (4) Execute
-    passes: list[InstructionPass] = [lifetime_management_pass]
-    if config.offloading is None:
-        passes.append(placement_pass(_weight_device(model)))
-
-    with (
-        torch.no_grad(),
-        _ExecutionContext(graph, program, passes=passes, offloading=config.offloading),
-    ):
-        if config.chunk_size is None:
-            graph(data)
-        else:
-            inputs = _chunked_inputs(data, config.chunk_size, graph.input_names)
-            InstructionEngine().run_incrementally(graph._program, inputs)
