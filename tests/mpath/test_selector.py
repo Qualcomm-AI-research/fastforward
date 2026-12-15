@@ -28,9 +28,10 @@ def test_selector_creation() -> None:
 
     assert len(s1 / s2 / s3) == 3
     assert len(s1 / s2 / s3 / s1) == 4
-    assert (s1 / s2 / s3)[0].fragment is s1.fragment  # type: ignore[attr-defined]
-    assert (s1 / s2 / s3)[1].fragment is s2.fragment  # type: ignore[attr-defined]
-    assert (s1 / s2 / s3)[2].fragment is s3.fragment  # type: ignore[attr-defined]
+    for index, expected in enumerate((s1, s2, s3)):
+        selected = (s1 / s2 / s3)[index]
+        assert isinstance(selected, mpath.Selector)
+        assert selected.fragment is expected.fragment
 
     observed = mpath.root / "abc" / "[cls:dict]" / "**"
     assert isinstance(observed_0 := observed[0], mpath.Selector)

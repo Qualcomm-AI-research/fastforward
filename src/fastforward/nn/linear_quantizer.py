@@ -223,10 +223,14 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
             offset_shape = scale_shape if self.offset is not None else None
 
             with torch.no_grad():
-                self.scale.materialize(scale_shape)  # type: ignore[union-attr]
+                assert isinstance(self.scale, torch.nn.UninitializedParameter)
+                self.scale.materialize(scale_shape)
                 self.scale.fill_(1.0)
                 if offset_shape and self.offset is not None:
-                    self.offset.materialize(offset_shape)  # type: ignore[attr-defined]
+                    assert isinstance(
+                        self.offset, (torch.nn.UninitializedParameter, torch.nn.UninitializedBuffer)
+                    )
+                    self.offset.materialize(offset_shape)
                     self.offset.fill_(0.0)
 
     @override

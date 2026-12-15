@@ -6,6 +6,7 @@ import torch
 from fastforward.nn.linear_quantizer import LinearQuantizer
 from fastforward.quantization import granularity
 from fastforward.range_setting import estimate_ranges, running_minmax, smoothed_minmax
+from fastforward.range_setting.minmax import RunningMinMaxEstimator, SmoothedMinMaxEstimator
 
 
 def test_smoothed_minmax_range_setting_per_tensor(_seed_prngs: int) -> None:
@@ -16,10 +17,11 @@ def test_smoothed_minmax_range_setting_per_tensor(_seed_prngs: int) -> None:
 
     with estimate_ranges(quantizer, smoothed_minmax):
         estimator = list(quantizer._quantizer_overrides.values())[0]
+        assert isinstance(estimator, SmoothedMinMaxEstimator)
         quantizer(data)
 
-    assert estimator.min == data_min  # type: ignore[attr-defined]
-    assert estimator.max == data_max  # type: ignore[attr-defined]
+    assert estimator.min == data_min
+    assert estimator.max == data_max
 
 
 def test_smoothed_minmax_range_setting_per_channel(_seed_prngs: int) -> None:
@@ -30,10 +32,11 @@ def test_smoothed_minmax_range_setting_per_channel(_seed_prngs: int) -> None:
 
     with estimate_ranges(quantizer, smoothed_minmax):
         estimator = list(quantizer._quantizer_overrides.values())[0]
+        assert isinstance(estimator, SmoothedMinMaxEstimator)
         quantizer(data)
 
-    estimator_min = estimator.min  # type: ignore[attr-defined]
-    estimator_max = estimator.max  # type: ignore[attr-defined]
+    estimator_min = estimator.min
+    estimator_max = estimator.max
     torch.testing.assert_close(estimator_min, data_min)
     torch.testing.assert_close(estimator_max, data_max)
 
@@ -54,11 +57,12 @@ def test_running_minmax_range_setting_per_tensor(_seed_prngs: int) -> None:
 
     with estimate_ranges(quantizer, running_minmax):
         estimator = list(quantizer._quantizer_overrides.values())[0]
+        assert isinstance(estimator, RunningMinMaxEstimator)
         for batch in batches:
             quantizer(batch)
 
-    assert estimator.min == data_min  # type: ignore[attr-defined]
-    assert estimator.max == data_max  # type: ignore[attr-defined]
+    assert estimator.min == data_min
+    assert estimator.max == data_max
 
 
 def test_running_minmax_range_setting_per_channel(_seed_prngs: int) -> None:
@@ -78,10 +82,11 @@ def test_running_minmax_range_setting_per_channel(_seed_prngs: int) -> None:
 
     with estimate_ranges(quantizer, running_minmax):
         estimator = list(quantizer._quantizer_overrides.values())[0]
+        assert isinstance(estimator, RunningMinMaxEstimator)
         for batch in batches:
             quantizer(batch)
 
-    estimator_min = estimator.min  # type: ignore[attr-defined]
-    estimator_max = estimator.max  # type: ignore[attr-defined]
+    estimator_min = estimator.min
+    estimator_max = estimator.max
     torch.testing.assert_close(estimator_min, data_min)
     torch.testing.assert_close(estimator_max, data_max)

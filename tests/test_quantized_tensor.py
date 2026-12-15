@@ -393,12 +393,19 @@ def test_contiguous(_seed_prngs: int) -> None:
     )
 
     assert not quantized_tensor.is_contiguous()
-    assert not quantized_tensor.quant_args().scale.is_contiguous()  # type: ignore[attr-defined]
+    quant_args = quantized_tensor.quant_args()
+    assert isinstance(quant_args, StaticAffineQuantParams)
+    assert isinstance(quant_args.scale, torch.Tensor)
+    assert not quant_args.scale.is_contiguous()
 
     contiguous_tensor = quantized_tensor.contiguous()
     assert contiguous_tensor.is_contiguous()
-    assert contiguous_tensor.quant_args().scale.is_contiguous()  # type: ignore[attr-defined]
-    assert contiguous_tensor.quant_args().offset.is_contiguous()  # type: ignore[attr-defined]
+    contiguous_args = contiguous_tensor.quant_args()
+    assert isinstance(contiguous_args, StaticAffineQuantParams)
+    assert isinstance(contiguous_args.scale, torch.Tensor)
+    assert isinstance(contiguous_args.offset, torch.Tensor)
+    assert contiguous_args.scale.is_contiguous()
+    assert contiguous_args.offset.is_contiguous()
 
 
 def test_not_implemented_registration() -> None:

@@ -7,6 +7,7 @@ import fastforward as ff
 import pytest
 import torch
 
+from fastforward.quantization.affine import StaticAffineQuantParams
 from fastforward.quantized_tensor import QuantizedTensor
 
 
@@ -84,7 +85,10 @@ def test_dynamic_linear_quantizer_round_offset(round_offset: bool) -> None:
 
     # WHEN quantizing the data
     quantized = quantizer(data)
-    quant_args = quantized.quant_args()  # type: ignore[attr-defined]
+    assert isinstance(quantized, QuantizedTensor)
+    quant_args = quantized.quant_args()
+    assert isinstance(quant_args, StaticAffineQuantParams)
+    assert isinstance(quant_args.offset, torch.Tensor)
 
     # THEN the inferred offset is an integer iff it is rounded
     assert torch.equal(quant_args.offset, quant_args.offset.round()) == round_offset

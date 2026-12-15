@@ -714,7 +714,10 @@ def test_weight_offloading_pass_offloads_all_and_wraps_each_call() -> None:
     # THEN the stream starts by offloading every module to storage
     pre_offload = result[:2]
     assert all(isinstance(i, MoveModule) and i.location == storage for i in pre_offload)
-    assert {i.module for i in pre_offload} == {m1, m2}  # type: ignore[attr-defined]
+    first, second = pre_offload
+    assert isinstance(first, MoveModule)
+    assert isinstance(second, MoveModule)
+    assert {first.module, second.module} == {m1, m2}
 
     # AND every module call is wrapped: load to compute before, offload to storage after
     for idx, instruction in enumerate(result):

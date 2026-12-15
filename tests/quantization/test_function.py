@@ -49,7 +49,9 @@ def test_quantization_parameter_apply(
     assert quant_params is not new_quant_params
 
     # THEN the returned parameter attributes are references to the original
-    assert quant_params.scale is new_quant_params.scale  # type: ignore[attr-defined]
+    assert isinstance(quant_params, StaticAffineQuantParams)
+    assert isinstance(new_quant_params, StaticAffineQuantParams)
+    assert quant_params.scale is new_quant_params.scale
 
 
 def test_quantization_function_attach(

@@ -11,6 +11,8 @@ import fastforward.quantization.affine.dynamic as dynamic_quant
 import pytest
 import torch
 
+from fastforward.quantization.affine import StaticAffineQuantParams
+
 # Functions that produce tensors that should be treated as linearly quantized.
 LINEAR_QUANT_GENERATORS = (ff.random.random_quantized,)
 
@@ -68,7 +70,9 @@ def test_getitem(
 def test_scalar_multiply(quantfunc: Callable[..., ff.QuantizedTensor]) -> None:
     # Given: a per-tensor quantized tensor and a scalar scale_factor
     qx = quantfunc((3, 3), requires_grad=True)
-    scale = qx.quant_args().scale  # type: ignore[attr-defined]
+    quant_args = qx.quant_args()
+    assert isinstance(quant_args, StaticAffineQuantParams)
+    scale = quant_args.scale
     scale_factor = 0.25
 
     # When: a quantized tensor is multiplied by a scalar scale factor
@@ -78,7 +82,9 @@ def test_scalar_multiply(quantfunc: Callable[..., ff.QuantizedTensor]) -> None:
     assert isinstance(observed, ff.QuantizedTensor)
 
     # Then: only the scale parameter is affected
-    assert observed.quant_args().scale == scale * scale_factor  # type: ignore[attr-defined]
+    observed_args = observed.quant_args()
+    assert isinstance(observed_args, StaticAffineQuantParams)
+    assert observed_args.scale == scale * scale_factor
 
     # Then: the scale_factor has effect on the dequantized tensor
     expected = qx.dequantize() * scale_factor
@@ -89,7 +95,8 @@ def test_scalar_multiply(quantfunc: Callable[..., ff.QuantizedTensor]) -> None:
         expected.sum().backward()
 
     # Then: the scale correctly affects the gradient
-    assert (qx.grad == scale_factor).all()  # type: ignore[union-attr]
+    assert qx.grad is not None
+    assert (qx.grad == scale_factor).all()
 
 
 @pytest.mark.parametrize(
