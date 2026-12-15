@@ -190,7 +190,9 @@ class ClassBuilder(NodeBuilder[libcst.ClassDef]):
     ) -> libcst.ClassDef:
         """Create ClassDef from collected metadata."""
         bases = ", ".join(bases)
-        base_def: libcst.ClassDef = libcst.parse_statement(f"class {self._name}({bases}): pass")  # type: ignore[assignment]
+        base_def = libcst.ensure_type(
+            libcst.parse_statement(f"class {self._name}({bases}): pass"), libcst.ClassDef
+        )
 
         class_def = base_def.with_changes(
             body=libcst.IndentedBlock([func.build(quantizer_refs) for func in methods])

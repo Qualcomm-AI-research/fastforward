@@ -37,7 +37,8 @@ def combine_indented_blocks(
     if len(body) == 0:
         return block1
 
-    root_elem: libcst.SimpleStatementLine | libcst.BaseCompoundStatement = body[0]  # type: ignore[assignment]
+    root_elem = body[0]
+    assert isinstance(root_elem, (libcst.SimpleStatementLine, libcst.BaseCompoundStatement))
     root_elem = root_elem.with_changes(
         leading_lines=(*midway_lines, *root_elem.leading_lines),
     )

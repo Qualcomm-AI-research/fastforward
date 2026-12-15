@@ -312,7 +312,9 @@ def _quantizer_list_param_quantization_guard(
     loop_param = operator.Parameter(list_type, elem_name, None)
     loop_body = _single_param_quantization_guard(loop_param)
     loop_body.append(libcst.parse_statement(f"elems__.append({elem_name})"))
-    loop_node: libcst.For = libcst.parse_statement(f"for {elem_name} in {param.name}: pass")  # type: ignore[assignment]
+    loop_node = libcst.ensure_type(
+        libcst.parse_statement(f"for {elem_name} in {param.name}: pass"), libcst.For
+    )
     loop_node = loop_node.with_changes(body=libcst.IndentedBlock(loop_body))
 
     result_list = libcst.parse_statement("elems__: list[torch.Tensor] = []")
