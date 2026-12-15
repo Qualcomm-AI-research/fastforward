@@ -3880,7 +3880,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 </style>
 <div class="jupyter-wrapper">
 <div class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=30abd917">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=17c5733d">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -3906,7 +3906,7 @@ third-party modules.</li>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=75a00ea4">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8437baea">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -3925,7 +3925,7 @@ you are curious please refer to
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=e3c9707b">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=fd524ba0">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -3965,14 +3965,14 @@ data</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[1]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>tensor([[ 0.0010,  0.0661, -0.2638,  0.4280]])</pre>
+<pre>tensor([[-0.1846, -0.1721, -0.1992,  0.1296]])</pre>
 </div>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e237af43">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=2a393188">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -3984,7 +3984,7 @@ data</div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=7c0b5847">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=49bb6667">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4028,7 +4028,7 @@ quantized_data</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[2]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>QuantizedTensor([[ 0.,  1., -3.,  4.]],
+<pre>QuantizedTensor([[-2., -2., -2.,  1.]],
                 quant_func=AffineQuantizationFunction, quant_args=StaticAffineQuantParams(scale=tensor([0.1000]), offset=None, num_bits=8, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))</pre>
 </div>
 </div>
@@ -4036,7 +4036,7 @@ quantized_data</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=d96c55b0">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=bcdadc3a">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4054,7 +4054,7 @@ floating point representation we dequantize the tensor.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=21e038eb">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=d85ef800">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4086,14 +4086,14 @@ floating point representation we dequantize the tensor.</p>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[3]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>tensor([[ 0.0000,  0.1000, -0.3000,  0.4000]])</pre>
+<pre>tensor([[-0.2000, -0.2000, -0.2000,  0.1000]])</pre>
 </div>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=653368e6">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1fec44f1">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4110,7 +4110,7 @@ data. Let's create a <code>LinearQuantizer</code>:</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9ef9f986">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=347ae7e9">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4151,7 +4151,7 @@ quantizer</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=92bff3a3">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=fda954f1">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4165,7 +4165,7 @@ quantizer parameters are not initialized.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b0c5219d">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c9c47793">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4220,7 +4220,7 @@ quantizer.quantization_range=(None, None)
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=bceaacb4">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8d4c6535">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4234,7 +4234,7 @@ to know the desired <code>(min, max)</code> up front. A more common approach is 
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=17f2e7bf">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=a2c00b48">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4277,8 +4277,8 @@ print(f"{data.min()=} {data.max()=}")</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>quantizer.has_uninitialized_params=False
-quantizer.quantization_range=(tensor([-0.8560], grad_fn=&lt;MulBackward0&gt;), tensor([0.4280], grad_fn=&lt;MulBackward0&gt;))
-data.min()=tensor(-0.2638) data.max()=tensor(0.4280)
+quantizer.quantization_range=(tensor([-0.2591], grad_fn=&lt;MulBackward0&gt;), tensor([0.1296], grad_fn=&lt;MulBackward0&gt;))
+data.min()=tensor(-0.1992) data.max()=tensor(0.1296)
 </pre>
 </div>
 </div>
@@ -4286,7 +4286,7 @@ data.min()=tensor(-0.2638) data.max()=tensor(0.4280)
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=6d2102ee">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=fdc7a770">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4299,7 +4299,7 @@ range of the data batch. We can use it to quantize the data.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=30c804f3">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=41656c01">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4333,16 +4333,16 @@ quantized_data</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[7]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>QuantizedTensor([[ 0.,  0., -1.,  1.]], grad_fn=&lt;AliasBackward0&gt;,
+<pre>QuantizedTensor([[-1., -1., -2.,  1.]], grad_fn=&lt;AliasBackward0&gt;,
                 quant_func=AffineQuantizationFunction, quant_args=StaticAffineQuantParams(scale=Parameter containing:
-tensor([0.4280], requires_grad=True), offset=tensor([0.]), num_bits=2, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))</pre>
+tensor([0.1296], requires_grad=True), offset=tensor([0.]), num_bits=2, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))</pre>
 </div>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0b17ba28">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=08c87013">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4358,7 +4358,7 @@ section introduces convenience methods for larger models.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=36bacc25">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=83712216">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4404,7 +4404,7 @@ print(unquantized_linear)</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=aa94b5bd">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8df07899">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4429,7 +4429,7 @@ start out identical.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=53ecd2bd">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b92c97c4">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4483,7 +4483,7 @@ print(quantized_linear)</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=23262a93">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b1d6a86a">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4498,7 +4498,7 @@ no-op placeholder that can be replaced with a real quantizer when needed.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=2483bdb7">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c27578d3">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4545,7 +4545,7 @@ except ff.exceptions.QuantizationError as e:
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b37fe061">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=6f9fc5a1">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4562,7 +4562,7 @@ a floating point layer, which strict mode does not allow.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=8341598d">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=894482a0">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4606,9 +4606,9 @@ print(f"{quantized_output=}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>unquantized_output=tensor([[ 0.4943, -0.2159,  0.4791,  0.1012, -0.2872,  0.2537, -0.4231, -0.2364]],
+<pre>unquantized_output=tensor([[ 0.1316,  0.0156,  0.0074, -0.3123,  0.0872,  0.4726, -0.2857, -0.2664]],
        grad_fn=&lt;AddmmBackward0&gt;)
-quantized_output=tensor([[ 0.4943, -0.2159,  0.4791,  0.1012, -0.2872,  0.2537, -0.4231, -0.2364]],
+quantized_output=tensor([[ 0.1316,  0.0156,  0.0074, -0.3123,  0.0872,  0.4726, -0.2857, -0.2664]],
        grad_fn=&lt;AddmmBackward0&gt;)
 </pre>
 </div>
@@ -4617,7 +4617,7 @@ quantized_output=tensor([[ 0.4943, -0.2159,  0.4791,  0.1012, -0.2872,  0.2537, 
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=5b171f60">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=fc42bad0">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4631,7 +4631,7 @@ quantizer field.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=4ead433d">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c8cc46b4">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4683,7 +4683,7 @@ print(quantized_linear)</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=f99ac6d1">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=6c775370">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4696,7 +4696,7 @@ through them.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=92c7d389">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=4496fd84">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4758,9 +4758,9 @@ quantized_linear.weight_quantizer.quantization_range=(None, None)
 quantized_linear.output_quantizer.quantization_range=(None, None)
 
 After range estimation
-quantized_linear.input_quantizer.quantization_range=(tensor([-0.8560], grad_fn=&lt;MulBackward0&gt;), tensor([0.4280], grad_fn=&lt;MulBackward0&gt;))
-quantized_linear.weight_quantizer.quantization_range=(tensor([-0.9518], grad_fn=&lt;MulBackward0&gt;), tensor([0.4759], grad_fn=&lt;MulBackward0&gt;))
-quantized_linear.output_quantizer.quantization_range=(tensor([-1.2481], grad_fn=&lt;MulBackward0&gt;), tensor([0.6240], grad_fn=&lt;MulBackward0&gt;))
+quantized_linear.input_quantizer.quantization_range=(tensor([-0.2591], grad_fn=&lt;MulBackward0&gt;), tensor([0.1296], grad_fn=&lt;MulBackward0&gt;))
+quantized_linear.weight_quantizer.quantization_range=(tensor([-0.9677], grad_fn=&lt;MulBackward0&gt;), tensor([0.4839], grad_fn=&lt;MulBackward0&gt;))
+quantized_linear.output_quantizer.quantization_range=(tensor([-1.0565], grad_fn=&lt;MulBackward0&gt;), tensor([0.5283], grad_fn=&lt;MulBackward0&gt;))
 </pre>
 </div>
 </div>
@@ -4768,7 +4768,7 @@ quantized_linear.output_quantizer.quantization_range=(tensor([-1.2481], grad_fn=
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=611e4732">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=226ed7c1">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4780,7 +4780,7 @@ quantized_linear.output_quantizer.quantization_range=(tensor([-1.2481], grad_fn=
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=0c60810b">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=5cfd1982">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4826,15 +4826,15 @@ print(f"{quantized_output.dequantize()=}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>unquantized_output=tensor([[ 0.4943, -0.2159,  0.4791,  0.1012, -0.2872,  0.2537, -0.4231, -0.2364]],
+<pre>unquantized_output=tensor([[ 0.1316,  0.0156,  0.0074, -0.3123,  0.0872,  0.4726, -0.2857, -0.2664]],
        grad_fn=&lt;AddmmBackward0&gt;)
 
-quantized_output=QuantizedTensor([[ 1., -0.,  1.,  0., -1.,  0., -1., -0.]],
+quantized_output=QuantizedTensor([[ 0., -0.,  0., -1.,  0.,  1., -1., -1.]],
                 grad_fn=&lt;AliasBackward0&gt;,
                 quant_func=AffineQuantizationFunction, quant_args=StaticAffineQuantParams(scale=Parameter containing:
-tensor([0.6240], requires_grad=True), offset=tensor([0.]), num_bits=2, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))
+tensor([0.5283], requires_grad=True), offset=tensor([0.]), num_bits=2, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))
 
-quantized_output.dequantize()=tensor([[ 0.6240,  0.0000,  0.6240,  0.0000, -0.6240,  0.0000, -0.6240,  0.0000]],
+quantized_output.dequantize()=tensor([[ 0.0000,  0.0000,  0.0000, -0.5283,  0.0000,  0.5283, -0.5283, -0.5283]],
        grad_fn=&lt;AffineDequantizeFnBackward&gt;)
 </pre>
 </div>
@@ -4843,7 +4843,7 @@ quantized_output.dequantize()=tensor([[ 0.6240,  0.0000,  0.6240,  0.0000, -0.62
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=832f6f27">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=7b5e350d">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4859,7 +4859,7 @@ differs slightly due to quantization error.</li>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=f93982bf">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e04d6a32">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4880,7 +4880,7 @@ next.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=5ab999e5">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=e97b1b1f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4948,7 +4948,7 @@ unquantized_model</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=5604c1bc">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=6fa4725d">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4963,7 +4963,7 @@ equivalents. Let's inspect it.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=05beb829">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=bec77e44">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5013,7 +5013,7 @@ equivalents. Let's inspect it.</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=34d842bd">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e66ffbcf">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5026,7 +5026,7 @@ floating point model first so we can still compare against it later.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=327d0a53">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=03ac3bff">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5107,7 +5107,7 @@ quantized_model</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=4da0afdd">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=cc31aaf7">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5121,7 +5121,7 @@ like the unquantized one.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=60a02e4f">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=41162ddc">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5165,9 +5165,9 @@ print(f"{quantized_output=}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>unquantized_output=tensor([[0.3375, 0.0000, 0.4543, 0.6954, 0.1698, 0.5522, 0.0000, 0.0225]],
+<pre>unquantized_output=tensor([[0.0000, 0.0000, 0.0000, 0.2798, 0.0000, 0.0000, 0.0900, 0.0000]],
        grad_fn=&lt;ReluBackward0&gt;)
-quantized_output=tensor([[0.3375, 0.0000, 0.4543, 0.6954, 0.1698, 0.5522, 0.0000, 0.0225]],
+quantized_output=tensor([[0.0000, 0.0000, 0.0000, 0.2798, 0.0000, 0.0000, 0.0900, 0.0000]],
        grad_fn=&lt;ReluBackward0&gt;)
 </pre>
 </div>
@@ -5176,7 +5176,7 @@ quantized_output=tensor([[0.3375, 0.0000, 0.4543, 0.6954, 0.1698, 0.5522, 0.0000
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=120c5ff1">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=debc35ff">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5200,7 +5200,7 @@ and is expected to return an initialized quantizer.</li>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ec6a769c">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b69c7633">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5303,7 +5303,7 @@ config</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=81a89ad9">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=5373daf6">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5319,7 +5319,7 @@ location (either an initialized quantizer or a <code>QuantizerStub</code>).</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=0a2664a4">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c381bc33">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5394,7 +5394,7 @@ quantized_model</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1f8e4ef8">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=fa0dfdf0">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5407,7 +5407,7 @@ their ranges, and the model is ready to use.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9126abac">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=cc86be99">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5445,17 +5445,17 @@ quantized_model(data)</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[21]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>QuantizedTensor([[  -3., -128.,   38.,  127.,  -65.,   75., -128., -121.]],
+<pre>QuantizedTensor([[-128., -128., -128.,  127., -128., -128.,  -47., -128.]],
                 grad_fn=&lt;AliasBackward0&gt;,
                 quant_func=AffineQuantizationFunction, quant_args=StaticAffineQuantParams(scale=Parameter containing:
-tensor([0.0027], requires_grad=True), offset=tensor([128.], grad_fn=&lt;STEAutogradFuncBackward&gt;), num_bits=8, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))</pre>
+tensor([0.0011], requires_grad=True), offset=tensor([128.], grad_fn=&lt;STEAutogradFuncBackward&gt;), num_bits=8, granularity=PerTensor(), quantized_dtype=None, dequantize_dtype=torch.float32))</pre>
 </div>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c420baaf">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=962b7e5d">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5475,7 +5475,7 @@ this step for you.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=4034b4b3">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=92fc844f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5566,7 +5566,7 @@ class MySelfAttentionLayer(torch.nn.Module):
 </div>
 </div>
 </div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=24b0184e">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9ce11989">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5620,7 +5620,7 @@ my_unquantized_layer</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=35de2700">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=37e73f48">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5633,7 +5633,7 @@ because there is no mapping for <code>MySelfAttentionLayer</code>.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=7f9f516d">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=4ca75614">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5690,10 +5690,10 @@ exists, but have not been imported."
 
 ff.quantized_module_map():
 {&lt;class 'torch.nn.modules.activation.SiLU'&gt;: &lt;class 'fastforward.nn.activations.QuantizedSilu'&gt;,
- &lt;class 'torch.nn.modules.activation.ReLU'&gt;: &lt;class 'fastforward.nn.activations.QuantizedRelu'&gt;,
  &lt;class 'torch.nn.modules.container.Sequential'&gt;: &lt;class 'fastforward.nn.container.QuantizedSequential'&gt;,
- &lt;class 'torch.nn.modules.linear.Linear'&gt;: &lt;class 'fastforward.nn.linear.QuantizedLinear'&gt;,
  &lt;class 'torch.nn.modules.container.ModuleList'&gt;: &lt;class 'fastforward.nn.container.QuantizedModuleList'&gt;,
+ &lt;class 'torch.nn.modules.activation.ReLU'&gt;: &lt;class 'fastforward.nn.activations.QuantizedRelu'&gt;,
+ &lt;class 'torch.nn.modules.linear.Linear'&gt;: &lt;class 'fastforward.nn.linear.QuantizedLinear'&gt;,
  &lt;class 'torch.nn.modules.container.ModuleDict'&gt;: &lt;class 'fastforward.nn.container.QuantizedModuleDict'&gt;,
  &lt;class 'torch.nn.modules.container.ParameterList'&gt;: &lt;class 'fastforward.nn.container.QuantizedParameterList'&gt;,
  &lt;class 'torch.nn.modules.container.ParameterDict'&gt;: &lt;class 'fastforward.nn.container.QuantizedParameterDict'&gt;,
@@ -5708,7 +5708,7 @@ ff.quantized_module_map():
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=2dfde1bf">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b2ea8cc7">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5721,7 +5721,7 @@ ff.quantized_module_map():
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=4f0da71e">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=92300efc">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5830,7 +5830,7 @@ ff.quantized_module_map():
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=33fb1722">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=76b774fc">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5867,7 +5867,7 @@ from scratch.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=76a722ab">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=e496849f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5923,7 +5923,7 @@ Calling MyQuantizedSelfAttentionLayer.__init_quantization__
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1f57b8d4">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0fa7f186">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5947,7 +5947,7 @@ again.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9690d1f8">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=d96f444a">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5990,7 +5990,7 @@ pprint(ff.quantized_module_map()[MySelfAttentionLayer])</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e17ac3b1">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=841e1aab">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -6007,7 +6007,7 @@ use the <code>extra_conversion</code> argument to override entries in
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=8374cf48">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=01e68850">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -6085,7 +6085,7 @@ Calling MyQuantizedSelfAttentionLayer.quantize_children
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=70e49b8b">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=4eaa95bd">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
