@@ -4,7 +4,7 @@
 import dataclasses
 import string
 
-from typing import Any, Self, Sequence, Union, overload, override
+from typing import Any, Self, Sequence, Union, cast, overload, override
 
 import libcst
 import libcst.matchers as m
@@ -61,7 +61,9 @@ class PatternRule:
                 msg = f"Capture '{key}' is used multiple times. This is not supported."
                 raise ValueError(msg)
 
-        replacement = self.replacement.visit(_CaptureTransformer(captures))  # type: ignore[arg-type]
+        replacement = self.replacement.visit(
+            _CaptureTransformer(cast(dict[str, libcst.CSTNode], captures))
+        )
         assert isinstance(replacement, libcst.CSTNode)
 
         if isinstance(cst, libcst.BaseSmallStatement):
