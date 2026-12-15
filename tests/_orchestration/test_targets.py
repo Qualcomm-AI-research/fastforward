@@ -44,7 +44,7 @@ def test_normalize_module_targets(
     resolved = [instance(t) for t in target] if isinstance(target, list) else instance(target)
 
     # WHEN normalizing the target and resolving it against the model
-    regions = normalize(resolved)(tiny_model)  # type: ignore[arg-type]
+    regions = list(normalize(resolved)(tiny_model))  # type: ignore[arg-type]
 
     # THEN each expected module is selected once
     assert len(regions) == len(expected_attrs)

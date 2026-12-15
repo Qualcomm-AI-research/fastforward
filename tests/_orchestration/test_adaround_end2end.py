@@ -14,13 +14,12 @@ perplexity, with the same recipe as
 `benchmark` mark, so it is deselected unless you give `--include-benchmark`.
 """
 
-import functools
 import importlib.util
 import logging
 import math
 import random
 
-from typing import Callable, Protocol, cast
+from typing import Protocol, cast
 
 import fastforward as ff
 import pytest
@@ -28,7 +27,6 @@ import torch
 
 from fastforward._orchestration.data_flow import InputActivations
 from fastforward._orchestration.instruction_engine import Offload
-from fastforward._orchestration.registry import AlgorithmSpec
 from fastforward._orchestration.trace import _MIN_TORCH_VERSION, trace
 from packaging.version import Version
 
@@ -208,8 +206,7 @@ def test_layerwise_optimize_with_adaround_beats_nearest_rounding() -> None:
     ff.layerwise_optimize(
         model,
         calibration,
-        functools.partial(ff.algorithms.adaround, num_iterations=400),
-        targets=ff.mpath.query(_TARGETS),
+        ff.algorithms.adaround(num_iterations=400).orchestrate(module=ff.mpath.query(_TARGETS)),
         sample_args=(calibration[0],),
     )
     adaround_error = _output_error(model, evaluation, reference)
@@ -230,8 +227,7 @@ def test_layerwise_optimize_with_adaround_runs_under_offloading() -> None:
     ff.layerwise_optimize(
         model,
         calibration,
-        functools.partial(ff.algorithms.adaround, num_iterations=10),
-        targets=ff.mpath.query(_TARGETS),
+        ff.algorithms.adaround(num_iterations=10).orchestrate(module=ff.mpath.query(_TARGETS)),
         sample_args=(calibration[0],),
         config=ff.OrchestrationConfig(offloading=Offload(compute=cpu)),
     )
@@ -249,10 +245,10 @@ def test_layerwise_optimize_with_adaround_accepts_a_prebuilt_graph() -> None:
     initial_weight = _weight(model, _DOWN_PROJ).clone()
 
     # WHEN we optimize through the supplied graph
-    algorithm: Callable[..., None] = functools.partial(ff.algorithms.adaround, num_iterations=10)
-    ff.layerwise_optimize(
-        model, calibration, algorithm, targets=ff.mpath.query(_TARGETS), graph=graph
+    algorithm = ff.algorithms.adaround(num_iterations=10).orchestrate(
+        module=ff.mpath.query(_TARGETS)
     )
+    ff.layerwise_optimize(model, calibration, algorithm, graph=graph)
 
     # THEN every targeted layer, including the last one, was optimized
     assert not torch.allclose(initial_weight, _weight(model, _DOWN_PROJ))
@@ -321,16 +317,14 @@ def test_adaround_layerwise_optimize_perplexity() -> None:
     calibration_set = _get_c4(model_name, sequence_length=2048, seed=0)
 
     # WHEN running AdaRound with the asymmetric objective (Eq. 25)
-    adaround_fn: Callable[..., None] = functools.partial(
-        ff.algorithms.adaround, num_iterations=num_iterations
+    adaround = ff.algorithms.adaround(num_iterations=num_iterations).orchestrate(
+        module=ff.mpath.query(_TARGETS)
     )
-    adaround_targets = ff.mpath.query(_TARGETS)
     adaround_model = _quantized_llama(model_name, num_bits, granularity, symmetric)
     ff.layerwise_optimize(
         adaround_model,
         calibration_set,
-        adaround_fn,
-        targets=adaround_targets,
+        adaround,
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )
@@ -340,15 +334,14 @@ def test_adaround_layerwise_optimize_perplexity() -> None:
 
     # WHEN running the symmetric objective (Eq. 21) by passing the original flow twice
     adaround_sym_model = _quantized_llama(model_name, num_bits, granularity, symmetric)
-    spec = AlgorithmSpec(
-        fn=adaround_fn,
-        target=ff.mpath.query(_TARGETS),
-        flows=[InputActivations("original"), InputActivations("original")],
+    symmetric_adaround = adaround.orchestrate(
+        original_inputs=InputActivations("original"),
+        quantized_inputs=InputActivations("original"),
     )
     ff.layerwise_optimize(
         adaround_sym_model,
         calibration_set,
-        spec,
+        symmetric_adaround,
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )
@@ -358,15 +351,14 @@ def test_adaround_layerwise_optimize_perplexity() -> None:
 
     # WHEN running the GPTQ-style objective with quantized activations in both flows
     adaround_gptq_model = _quantized_llama(model_name, num_bits, granularity, symmetric)
-    spec = AlgorithmSpec(
-        fn=adaround_fn,
-        target=ff.mpath.query(_TARGETS),
-        flows=[InputActivations("quantized"), InputActivations("quantized")],
+    quantized_adaround = adaround.orchestrate(
+        original_inputs=InputActivations("quantized"),
+        quantized_inputs=InputActivations("quantized"),
     )
     ff.layerwise_optimize(
         adaround_gptq_model,
         calibration_set,
-        spec,
+        quantized_adaround,
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )

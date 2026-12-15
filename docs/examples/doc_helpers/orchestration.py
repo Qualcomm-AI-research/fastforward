@@ -24,6 +24,7 @@ from fastforward._orchestration.instruction_engine import (
     EndOfChunk,
     InstructionPasses,
     RunDelegate,
+    _fmt_callable,
     lifetime_management_pass,
 )
 from fastforward._orchestration.scheduler import schedule
@@ -67,8 +68,7 @@ def describe(instruction: object, names: dict[torch.nn.Module, str]) -> tuple[st
             if instruction.module is None:
                 target = ", ".join(sorted({ref_name(ref) for ref, _ in instruction.targets}))
             else:
-                name = getattr(instruction.fn, "__name__", "algorithm")
-                target = f"{name}({names[instruction.module]})"
+                target = f"{_fmt_callable(instruction.fn)}({names[instruction.module]})"
             models = ", ".join(sorted({stream(bundle.context) for bundle in instruction.bundles}))
             return kind, target, reads, models
         case DeleteRegisterEntries():

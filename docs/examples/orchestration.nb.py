@@ -454,7 +454,7 @@ ff.layerwise_optimize(model, data, chunked_mean_spec, graph=graph, config=chunks
 #     ff.algorithms.adascale,
 #     ff.algorithms.adascale_hessian,
 # ]:
-#     ff.layerwise_optimize(model, data, algorithm)
+#     ff.layerwise_optimize(model, data, algorithm, sample_args=(data[0],))
 # ```
 #
 # Each algorithm is made in the same way as `shift`: a function that changes a layer, a target

@@ -144,7 +144,7 @@ def test_adascale_reduces_the_block_output_error_over_nearest_rounding() -> None
     block = _Block()
     batches = _block_batches(activations)
     with torch.no_grad():
-        adascale(block, batches, batches, num_iterations=200)
+        adascale(num_iterations=200)(block, batches, batches)
 
     # THEN the error at the block output is below the round-to-nearest error
     assert _block_error(block, original, activations) < nearest_error
@@ -168,12 +168,8 @@ def test_adascale_on_quantized_inputs_reduces_the_error_against_the_original_lay
     # WHEN we quantize the same layer with AdaScale on the quantized inputs only
     module = _quantized_linear(granularity, num_bits=3)
     with torch.no_grad():
-        adascale(
-            module,
-            _batches(activations),
-            _batches(quantized),
-            num_iterations=200,
-            quantized_input_ratio=1.0,
+        adascale(num_iterations=200, quantized_input_ratio=1.0)(
+            module, _batches(activations), _batches(quantized)
         )
 
     # THEN the error against the original layer is below the round-to-nearest error
@@ -187,7 +183,7 @@ def test_adascale_weight_lands_on_the_learned_grid(symmetric: bool) -> None:
     scale = _nearest_scale(module)
     batches = _batches(_activations())
     with torch.no_grad():
-        adascale(module, batches, batches, num_iterations=20)
+        adascale(num_iterations=20)(module, batches, batches)
 
     # WHEN we quantize the stored weight again with the stored quantizer
     with ff.strict_quantization(False), torch.no_grad():
@@ -211,7 +207,7 @@ def test_adascale_without_optimization_matches_nearest_rounding(
     module = _quantized_linear(granularity, symmetric=symmetric)
     batches = _batches(_activations())
     with torch.no_grad():
-        adascale(module, batches, batches, num_iterations=0)
+        adascale(num_iterations=0)(module, batches, batches)
 
     # THEN the stored weight is exactly the round-to-nearest weight, for every granularity
     torch.testing.assert_close(module.weight.data, nearest)
@@ -227,7 +223,7 @@ def test_adascale_respects_the_round_offset_of_the_weight_quantizer(round_offset
 
     # WHEN we run AdaScale without optimization steps
     with torch.no_grad():
-        adascale(module, batches, batches, num_iterations=0)
+        adascale(num_iterations=0)(module, batches, batches)
 
     # THEN the weight is the round-to-nearest weight of that quantizer
     torch.testing.assert_close(module.weight.data, nearest)
@@ -241,7 +237,7 @@ def test_adascale_respects_the_round_offset_of_the_weight_quantizer(round_offset
     # WHEN we run AdaScale with optimization steps
     module = _quantized_linear(granularity, round_offset=round_offset)
     with torch.no_grad():
-        adascale(module, batches, batches, num_iterations=20)
+        adascale(num_iterations=20)(module, batches, batches)
     with ff.strict_quantization(False), torch.no_grad():
         requantized = module.weight_quantizer(module.weight).dequantize()
 
@@ -263,7 +259,7 @@ def test_adascale_keeps_the_existing_grid_for_a_none_range_estimator() -> None:
 
     # WHEN we run AdaScale without optimization steps and without a range estimator
     with torch.no_grad():
-        adascale(module, batches, batches, num_iterations=0, range_estimator=None)
+        adascale(num_iterations=0, range_estimator=None)(module, batches, batches)
 
     # THEN the grid is untouched
     torch.testing.assert_close(quantizer.scale.detach(), scale)
@@ -283,9 +279,9 @@ def test_adascale_with_a_zero_ratio_ignores_the_quantized_inputs() -> None:
     reference = _quantized_linear(granularity, num_bits=3)
     with torch.no_grad():
         torch.manual_seed(0)
-        adascale(module, originals, quantized, num_iterations=20, quantized_input_ratio=0.0)
+        adascale(num_iterations=20, quantized_input_ratio=0.0)(module, originals, quantized)
         torch.manual_seed(0)
-        adascale(reference, originals, originals, num_iterations=20, quantized_input_ratio=0.0)
+        adascale(num_iterations=20, quantized_input_ratio=0.0)(reference, originals, originals)
 
     # THEN both runs store the same weight
     torch.testing.assert_close(module.weight.data, reference.weight.data)
@@ -303,9 +299,9 @@ def test_adascale_with_a_zero_ratio_ignores_the_quantized_keyword_inputs() -> No
     block, reference = _Block(), _Block()
     with torch.no_grad():
         torch.manual_seed(0)
-        adascale(block, originals, quantized, num_iterations=20, quantized_input_ratio=0.0)
+        adascale(num_iterations=20, quantized_input_ratio=0.0)(block, originals, quantized)
         torch.manual_seed(0)
-        adascale(reference, originals, originals, num_iterations=20, quantized_input_ratio=0.0)
+        adascale(num_iterations=20, quantized_input_ratio=0.0)(reference, originals, originals)
 
     # THEN both runs store the same weights
     for layer, reference_layer in ((block.up, reference.up), (block.down, reference.down)):
@@ -342,18 +338,16 @@ def test_adascale_mixes_quantized_tensor_inputs_under_strict_quantization(
     reference = _quantized_linear(granularity, num_bits=3)
     with torch.no_grad(), ff.strict_quantization(True):
         torch.manual_seed(0)
-        adascale(
+        adascale(num_iterations=20)(
             module,
             quantized if original_is_quantized else plain,
             quantized if quantized_is_quantized else plain,
-            num_iterations=20,
         )
         torch.manual_seed(0)
-        adascale(
+        adascale(num_iterations=20)(
             reference,
             dequantized if original_is_quantized else plain,
             dequantized if quantized_is_quantized else plain,
-            num_iterations=20,
         )
 
     # THEN both runs store the same weight
@@ -369,7 +363,7 @@ def test_adascale_leaves_the_biases_and_the_gradient_state_unchanged() -> None:
     batches = _block_batches(_activations())
 
     # WHEN we run AdaScale on the block
-    adascale(block, batches, batches, num_iterations=2)
+    adascale(num_iterations=2)(block, batches, batches)
 
     # THEN the biases are untouched, no parameter has a gradient, and each keeps its
     # requires_grad flag
@@ -386,7 +380,7 @@ def test_adascale_rejects_a_none_range_estimator_without_a_grid() -> None:
 
     # WHEN we run AdaScale without a range estimator, THEN it reports the missing grid
     with pytest.raises(ValueError, match="uninitialized"), torch.no_grad():
-        adascale(module, batches, batches, num_iterations=1, range_estimator=None)
+        adascale(num_iterations=1, range_estimator=None)(module, batches, batches)
 
 
 def test_adascale_rejects_a_non_linear_weight_quantizer() -> None:
@@ -396,7 +390,7 @@ def test_adascale_rejects_a_non_linear_weight_quantizer() -> None:
 
     # WHEN we run AdaScale, THEN it reports the unsupported quantizer
     with pytest.raises(ValueError, match="LinearQuantizer"), torch.no_grad():
-        adascale(module, batches, batches, num_iterations=1)
+        adascale(num_iterations=1)(module, batches, batches)
 
 
 def test_adascale_rejects_a_module_without_quantized_linear_layers() -> None:
@@ -406,7 +400,7 @@ def test_adascale_rejects_a_module_without_quantized_linear_layers() -> None:
 
     # WHEN we run AdaScale on the block, THEN it reports the missing layers
     with pytest.raises(ValueError, match="QuantizedLinear layers"), torch.no_grad():
-        adascale(block, batches, batches, num_iterations=1)
+        adascale(num_iterations=1)(block, batches, batches)
 
 
 @pytest.mark.parametrize("num_quantized", [0, 3], ids=["empty", "mismatched"])
@@ -420,7 +414,7 @@ def test_adascale_rejects_inputs_without_matching_batches(num_quantized: int) ->
     # WHEN we run AdaScale, THEN it reports the number of batches
     with pytest.raises(ValueError, match="number of original and quantized batches"):
         with torch.no_grad():
-            adascale(module, originals, quantized, num_iterations=1)
+            adascale(num_iterations=1)(module, originals, quantized)
 
 
 @pytest.mark.parametrize("ratio", [-0.1, 1.1])
@@ -432,7 +426,7 @@ def test_adascale_rejects_a_ratio_outside_the_unit_interval(ratio: float) -> Non
     # WHEN we run AdaScale with an invalid ratio, THEN it reports the valid range
     with pytest.raises(ValueError, match=r"quantized_input_ratio must be in \[0, 1\]"):
         with torch.no_grad():
-            adascale(module, batches, batches, num_iterations=1, quantized_input_ratio=ratio)
+            adascale(num_iterations=1, quantized_input_ratio=ratio)(module, batches, batches)
 
 
 def test_adascale_raises_under_inference_mode() -> None:
@@ -442,11 +436,11 @@ def test_adascale_raises_under_inference_mode() -> None:
 
     # WHEN we run AdaScale on the block, THEN it reports that inference mode cannot be used
     with torch.inference_mode(), pytest.raises(RuntimeError, match="inference_mode"):
-        adascale(block, batches, batches, num_iterations=1)
+        adascale(num_iterations=1)(block, batches, batches)
 
 
 def _hessian(activations: torch.Tensor) -> torch.Tensor:
-    """Return the Hessian of `activations` as the `hessian_original` flow gives it."""
+    """Return the Hessian of `activations` as the `hessian` flow gives it."""
     state = hessian_sum_and_count([((activations,), {})])
     return finalize_hessian(state)
 
@@ -467,7 +461,7 @@ def test_adascale_hessian_reduces_the_output_error_over_nearest_rounding(symmetr
     # WHEN we quantize the same layer with AdaScale on the Hessian of the activations
     module = _quantized_linear(granularity, num_bits=3, symmetric=symmetric)
     with torch.no_grad():
-        adascale_hessian(module, _hessian(activations), num_iterations=500)
+        adascale_hessian(num_iterations=500)(module, _hessian(activations))
 
     # THEN the output error is far below the round-to-nearest error
     assert output_error(module.weight.data) < 0.2 * nearest_error

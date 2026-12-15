@@ -107,7 +107,7 @@ def test_adaround_without_optimization_matches_nearest_rounding(
     # initial value
     module = _quantized_linear(granularity)
     with torch.no_grad():
-        adaround(module, *_symmetric_batches(), num_iterations=0)
+        adaround(num_iterations=0)(module, *_symmetric_batches())
 
     # THEN the baked weight is exactly the round-to-nearest weight, for every granularity
     torch.testing.assert_close(module.weight.data, nearest)
@@ -145,7 +145,7 @@ def test_soft_rounding_hard_weight_lands_on_the_quantization_grid() -> None:
     # GIVEN a layer whose weight was replaced by an AdaRound result
     module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0))
     with torch.no_grad():
-        adaround(module, *_symmetric_batches(), num_iterations=20)
+        adaround(num_iterations=20)(module, *_symmetric_batches())
 
     # WHEN we quantize the baked weight again
     with ff.strict_quantization(False), torch.no_grad():
@@ -174,7 +174,7 @@ def test_adaround_reduces_the_output_error_over_nearest_rounding() -> None:
     # undecided, and then the hard rounding of the result throws the reconstruction away.
     module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
     with torch.no_grad():
-        adaround(module, batches, batches, num_iterations=2_000)
+        adaround(num_iterations=2_000)(module, batches, batches)
     with ff.strict_quantization(False), torch.no_grad():
         adaround_error = (module(activation) - reference).pow(2).mean()
 
@@ -193,9 +193,9 @@ def test_adaround_rounding_does_not_depend_on_the_activation_scale() -> None:
     scaled_module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
     with torch.no_grad():
         torch.manual_seed(2)
-        adaround(module, batches, batches, num_iterations=1_000)
+        adaround(num_iterations=1_000)(module, batches, batches)
         torch.manual_seed(2)
-        adaround(scaled_module, scaled_batches, scaled_batches, num_iterations=1_000)
+        adaround(num_iterations=1_000)(scaled_module, scaled_batches, scaled_batches)
 
     # THEN both learn the same rounding, thus the regularizer has the same strength relative
     # to the reconstruction loss at every activation scale
@@ -217,8 +217,8 @@ def test_adaround_reconstructs_the_original_output_from_the_quantized_input() ->
     asymmetric = _quantized_linear(granularity, num_bits=3)
     symmetric = _quantized_linear(granularity, num_bits=3)
     with torch.no_grad():
-        adaround(asymmetric, original, quantized, num_iterations=500)
-        adaround(symmetric, original, original, num_iterations=500)
+        adaround(num_iterations=500)(asymmetric, original, quantized)
+        adaround(num_iterations=500)(symmetric, original, original)
 
     # THEN the asymmetric run reconstructs the target from the quantized activations better
     # than the symmetric run, thus the quantized activations reach the reconstruction and
@@ -249,7 +249,7 @@ def test_adaround_leaves_the_module_unchanged_apart_from_the_weight() -> None:
 
     # WHEN we run AdaRound
     with torch.no_grad():
-        adaround(module, *_symmetric_batches(), num_iterations=20)
+        adaround(num_iterations=20)(module, *_symmetric_batches())
 
     # THEN the bias is untouched, the gradient flags are restored, no gradient is left on
     # any parameter and the soft rounding override is removed again
@@ -287,7 +287,7 @@ def test_adaround_optimizes_through_a_calibrated_output_quantizer() -> None:
     # WHEN we run AdaRound, thus the reconstruction runs through the output quantizer while the
     # target does not
     with torch.no_grad():
-        adaround(module, original_inputs, quantized_inputs, num_iterations=20)
+        adaround(num_iterations=20)(module, original_inputs, quantized_inputs)
 
     # THEN AdaRound learns a rounding and leaves the grid of the output quantizer alone
     assert not torch.allclose(module.weight.data, original_weight)
@@ -302,7 +302,7 @@ def test_adaround_reports_an_uninitialized_activation_quantizer() -> None:
     # THEN the quantizer reports that it is uninitialized. The lazy parameters of that quantizer
     # must not fail earlier, for example in the parameter freeze.
     with pytest.raises(ValueError, match="uninitialized quantizer"), torch.no_grad():
-        adaround(module, *_symmetric_batches(), num_iterations=20)
+        adaround(num_iterations=20)(module, *_symmetric_batches())
 
 
 def test_adaround_logs_the_undecided_fraction(caplog: pytest.LogCaptureFixture) -> None:
@@ -311,7 +311,7 @@ def test_adaround_logs_the_undecided_fraction(caplog: pytest.LogCaptureFixture) 
 
     # WHEN we run AdaRound and capture the log
     with caplog.at_level(logging.INFO), torch.no_grad():
-        adaround(module, *_symmetric_batches(), num_iterations=20, layer_name="layer")
+        adaround(num_iterations=20, layer_name="layer")(module, *_symmetric_batches())
 
     # THEN the log holds one line for the layer with the undecided fraction
     messages = [message for message in caplog.messages if message.startswith("[AdaRound]")]
@@ -329,7 +329,7 @@ def test_adaround_logs_the_soft_and_the_hard_loss(caplog: pytest.LogCaptureFixtu
 
     # WHEN we run AdaRound with the loss log enabled and capture the log
     with caplog.at_level(logging.INFO), torch.no_grad():
-        adaround(module, original_inputs, quantized_inputs, num_iterations=20, log_losses=True)
+        adaround(num_iterations=20, log_losses=True)(module, original_inputs, quantized_inputs)
 
     # THEN the log holds one line with both losses
     messages = [message for message in caplog.messages if "soft_loss=" in message]
@@ -359,7 +359,7 @@ def test_adaround_runs_with_the_gradient_mode_enabled() -> None:
     # WHEN we run AdaRound without `torch.no_grad`, thus the write-back of the weight is an
     # in-place operation on a leaf that requires a gradient
     assert torch.is_grad_enabled()
-    adaround(module, *_symmetric_batches(), num_iterations=20)
+    adaround(num_iterations=20)(module, *_symmetric_batches())
 
     # THEN the weight holds the AdaRound result and its gradient flag is unchanged
     assert not torch.allclose(module.weight.data, original_weight)
@@ -374,12 +374,9 @@ def test_adaround_uses_the_given_range_estimator() -> None:
 
     # WHEN we run AdaRound with the default estimator and with the MSE grid estimator
     with torch.no_grad():
-        adaround(default_module, *_symmetric_batches(), num_iterations=20)
-        adaround(
-            mse_module,
-            *_symmetric_batches(),
-            num_iterations=20,
-            range_estimator=ff.range_setting.mse_grid,
+        adaround(num_iterations=20)(default_module, *_symmetric_batches())
+        adaround(num_iterations=20, range_estimator=ff.range_setting.mse_grid)(
+            mse_module, *_symmetric_batches()
         )
 
     # THEN the two runs work on a different grid, thus range_estimator takes effect
@@ -397,7 +394,7 @@ def test_adaround_keeps_the_existing_grid_for_a_none_range_estimator() -> None:
 
     # WHEN we run AdaRound without a range estimator
     with torch.no_grad():
-        adaround(module, *_symmetric_batches(), num_iterations=20, range_estimator=None)
+        adaround(num_iterations=20, range_estimator=None)(module, *_symmetric_batches())
 
     # THEN the grid is untouched and the weight lands on that grid
     torch.testing.assert_close(_weight_quantizer(module).scale, scale)
@@ -413,7 +410,7 @@ def test_adaround_rejects_a_none_range_estimator_without_a_grid() -> None:
 
     # WHEN we run AdaRound without a range estimator, THEN it reports the missing grid
     with pytest.raises(ValueError, match="uninitialized"):
-        adaround(module, *_symmetric_batches(), num_iterations=1, range_estimator=None)
+        adaround(num_iterations=1, range_estimator=None)(module, *_symmetric_batches())
 
 
 def test_adaround_raises_under_inference_mode() -> None:
@@ -422,7 +419,7 @@ def test_adaround_raises_under_inference_mode() -> None:
 
     # WHEN we run AdaRound, THEN it reports that inference mode cannot be used
     with torch.inference_mode(), pytest.raises(RuntimeError, match="inference_mode"):
-        adaround(module, *_symmetric_batches(), num_iterations=1)
+        adaround(num_iterations=1)(module, *_symmetric_batches())
 
 
 def test_adaround_rejects_a_non_linear_weight_quantizer() -> None:
@@ -432,7 +429,7 @@ def test_adaround_rejects_a_non_linear_weight_quantizer() -> None:
 
     # WHEN we run AdaRound, THEN it reports the unsupported quantizer
     with pytest.raises(ValueError, match="LinearQuantizer"):
-        adaround(module, *_symmetric_batches(), num_iterations=1)
+        adaround(num_iterations=1)(module, *_symmetric_batches())
 
 
 def test_adaround_scale_batches_above_the_number_of_batches_uses_all_batches() -> None:
@@ -445,10 +442,10 @@ def test_adaround_scale_batches_above_the_number_of_batches_uses_all_batches() -
     clipped_module = _quantized_linear(ff.granularity.PerChannel(channel_dim=0), num_bits=3)
     with torch.no_grad():
         torch.manual_seed(2)
-        adaround(module, original_inputs, quantized_inputs, num_iterations=100, scale_batches=2)
+        adaround(num_iterations=100, scale_batches=2)(module, original_inputs, quantized_inputs)
         torch.manual_seed(2)
-        adaround(
-            clipped_module, original_inputs, quantized_inputs, num_iterations=100, scale_batches=8
+        adaround(num_iterations=100, scale_batches=8)(
+            clipped_module, original_inputs, quantized_inputs
         )
 
     # THEN both learn the same rounding
@@ -461,7 +458,7 @@ def test_adaround_rejects_a_scale_batches_below_one() -> None:
 
     # WHEN we run AdaRound, THEN it reports the invalid number of scale batches
     with pytest.raises(ValueError, match="scale_batches"):
-        adaround(module, *_symmetric_batches(), num_iterations=1, scale_batches=0)
+        adaround(num_iterations=1, scale_batches=0)(module, *_symmetric_batches())
 
 
 def test_adaround_rejects_an_out_of_range_warm_start() -> None:
@@ -470,7 +467,7 @@ def test_adaround_rejects_an_out_of_range_warm_start() -> None:
 
     # WHEN we run AdaRound, THEN it reports the invalid warm start
     with pytest.raises(ValueError, match="warm_start"):
-        adaround(module, *_symmetric_batches(), num_iterations=1, warm_start=1.0)
+        adaround(num_iterations=1, warm_start=1.0)(module, *_symmetric_batches())
 
 
 def test_beta_schedule_runs_from_the_start_to_the_end_of_its_range() -> None:

@@ -25,7 +25,8 @@ from typing import Any
 import torch
 import torch.utils._pytree as pytree
 
-from fastforward._orchestration import registry
+from fastforward._orchestration.algorithm import Algorithm, not_an_algorithm, subgraph_specs
+from fastforward._orchestration.algorithm import AlgorithmGroup as AlgorithmGroup
 from fastforward._orchestration.algorithm import algorithm as algorithm
 from fastforward._orchestration.algorithm import data as data
 from fastforward._orchestration.algorithm import target as target
@@ -52,12 +53,9 @@ from fastforward._orchestration.instruction_engine import (
 )
 from fastforward._orchestration.instruction_engine import Offload as Offload
 from fastforward._orchestration.location import DeviceLocation
-from fastforward._orchestration.registry import Algorithm as Algorithm
-from fastforward._orchestration.registry import AlgorithmSpec as AlgorithmSpec
-from fastforward._orchestration.registry import register as register
-from fastforward._orchestration.registry import resolve as resolve
 from fastforward._orchestration.scheduler import schedule
-from fastforward._orchestration.targets import ModuleTargets, TargetType, modules_of
+from fastforward._orchestration.targets import ModuleTargets, modules_of
+from fastforward._orchestration.targets import NoTargetsFound as NoTargetsFound
 from fastforward._orchestration.trace import trace
 
 __all__ = ["layerwise_optimize"]
@@ -181,9 +179,8 @@ def _weight_device(model: torch.nn.Module) -> DeviceLocation:
 def layerwise_optimize(
     model: torch.nn.Module,
     data: Any,
-    algorithm: registry.Algorithm | registry.AlgorithmSpec | list[registry.AlgorithmSpec],
+    algorithm: Algorithm | AlgorithmGroup,
     *,
-    targets: TargetType | None = None,
     config: OrchestrationConfig = OrchestrationConfig(),
     graph: GraphModule | None = None,
     sample_args: tuple[Any, ...] = (),
@@ -210,25 +207,34 @@ def layerwise_optimize(
     Args:
         model: The model to optimize.
         data: Calibration data to run through the model.
-        algorithm: The optimization algorithm. Accepts a callable (looked up in the
-            registry), a single `AlgorithmSpec`, or a list of specs. The specs on one region
-            run one after the other, in list order. Two specs must target equal or
-            disjoint regions.
-        targets: Override which modules to target. If None, uses the default targets the
-            algorithm was registered with. Cannot be combined with explicit AlgorithmSpec(s).
+        algorithm: The algorithm to run, see `ff.Algorithm` and `ff.orchestration.algorithm`,
+            or a group of algorithms that `|` joins. The algorithms on one region run one after
+            the other, in group order. Two algorithms must target equal or disjoint regions.
+            Each algorithm must target at least one region of `model`, else the run stops
+            before it traces the model or changes a weight. `algorithm.orchestrate` changes
+            the target and the data flows.
         config: Orchestration settings (offloading strategy, gradient checkpointing, chunk size).
         graph: Pre-built GraphModule (traces model if None).
         sample_args: Positional example inputs for tracing.
         sample_kwargs: Keyword example inputs for tracing.
 
     Raises:
-        TypeError: If `graph` is None and no example input is given, if `graph` and an
-            example input are both given, or if `config.chunk_size` is set and `data` is
-            one tensor.
+        TypeError: If `algorithm` is not an `Algorithm` or an `AlgorithmGroup`, if `graph` is
+            None and no example input is given, if `graph` and an example input are both
+            given, or if `config.chunk_size` is set and `data` is one tensor.
         ValueError: If `config.chunk_size` is set and an algorithm cannot run on chunks of
-            the data, or no algorithm reads any data. Also if two specs share part of a
+            the data, or no algorithm reads any data. Also if two algorithms share part of a
             region.
+        NoTargetsFound: If the target of an algorithm matches no regions of `model`.
     """
+    match algorithm:
+        case AlgorithmGroup():
+            algorithms = algorithm.algorithms
+        case Algorithm():
+            algorithms = (algorithm,)
+        case _:
+            raise not_an_algorithm(algorithm, "an Algorithm or an AlgorithmGroup")
+
     # (1) Trace if no static graph provided
     has_sample = bool(sample_args) or bool(sample_kwargs)
     if graph is None and not has_sample:
@@ -248,6 +254,10 @@ def layerwise_optimize(
 
     sample_kwargs = sample_kwargs or {}
 
+    # Resolve the targets on the module tree first, so that a target without regions fails
+    # before the trace.
+    optimization_specs = subgraph_specs(model, algorithms)
+
     if graph is None:
         # Export runs the model on the example input, so it must be where the weights are.
         device = _weight_device(model).device
@@ -256,22 +266,7 @@ def layerwise_optimize(
         )
         graph = trace(model, *sample_args, **sample_kwargs)
 
-    # (2) Resolve targets and reduce graph
-    match algorithm:
-        case registry.AlgorithmSpec() | [*_] if targets is not None:
-            msg = "Cannot combine targets= with explicit AlgorithmSpec(s)."
-            raise TypeError(msg)
-        case [*specs]:
-            optimization_specs = registry.resolve(model, specs=specs)
-        case registry.AlgorithmSpec():
-            optimization_specs = registry.resolve(model, specs=[algorithm])
-        case algorithm if callable(algorithm):
-            with registry.override(algorithm, targets):
-                optimization_specs = registry.resolve(model, algorithm=algorithm)
-        case _:
-            msg = f"Expected an Algorithm, AlgorithmSpec, or list of AlgorithmSpec; got {type(algorithm).__name__}."  # type: ignore[unreachable]
-            raise TypeError(msg)
-
+    # (2) Reduce graph to the targets
     graph, optimization_specs = reduce_resolution(graph, optimization_specs)
 
     # (3) Schedule instruction program

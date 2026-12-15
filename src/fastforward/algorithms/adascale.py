@@ -19,6 +19,9 @@ import torch.utils._pytree as pytree
 
 import fastforward as ff
 
+from fastforward import mpath
+from fastforward._orchestration.data_flow import InputActivations
+from fastforward.algorithms.hessian_calculation import hessian as input_hessian
 from fastforward.quantization import affine, tiled_tensor
 from fastforward.quantization.ste import round_ste
 from fastforward.range_setting import RangeEstimator, smoothed_minmax
@@ -36,10 +39,17 @@ _Batch: TypeAlias = tuple[tuple[Any, ...], dict[str, Any]]
 _NUM_LOGGED_STEPS = 16
 
 
+# Every decoder layer of a Hugging Face causal language model.
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(mpath.query("model/layers/*")),
+    original_inputs=ff.orchestration.data(InputActivations("original")),
+    quantized_inputs=ff.orchestration.data(InputActivations("quantized")),
+)
 def adascale(
     module: torch.nn.Module,
     original_inputs: Iterable[_Batch],
     quantized_inputs: Iterable[_Batch],
+    *,
     num_iterations: int = 1500,
     clip_learning_rate: float = 1e-3,
     scale_learning_rate: float = 5e-4,
@@ -154,9 +164,14 @@ def adascale(
     _log_losses("AdaScale", len(layers), layer_name, losses)
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    hessian=ff.orchestration.data(input_hessian),
+)
 def adascale_hessian(
     module: ff.nn.QuantizedLinear,
     hessian: torch.Tensor,
+    *,
     num_iterations: int = 1500,
     clip_learning_rate: float = 1e-3,
     scale_learning_rate: float = 5e-4,

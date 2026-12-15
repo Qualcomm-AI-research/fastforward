@@ -1850,9 +1850,11 @@ class Offload(OffloadingStrategy):
         ff.layerwise_optimize(
             model,
             data,
-            gptq,
+            ff.algorithms.gptq(),
             sample_args=(data[0],),
-            offloading=Offload(compute="cuda:0", weights="cpu", activations=where),
+            config=ff.OrchestrationConfig(
+                offloading=Offload(compute="cuda:0", weights="cpu", activations=where)
+            ),
         )
         ```
 

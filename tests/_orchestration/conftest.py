@@ -6,18 +6,20 @@
 Model classes live in `_models.py`; this module wraps them in function-scoped
 fixtures (fresh instances per test, since several tests mutate weights) and
 provides the canonical `sgd_step` / `noop` optimization delegates plus the
-`make_spec` / `make_flows` helpers for tests that need a spec but do not assert
-on its data flows.
+`make_algorithm` / `make_spec` / `make_flows` helpers for tests that need an
+algorithm or a spec but do not assert on its data flows.
 """
 
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
+import fastforward as ff
 import pytest
 import torch
 
-from fastforward._orchestration.data_flow import DataFlow, InputActivations
+from fastforward._orchestration.data_flow import DataFlow, FlowInput, InputActivations
 from fastforward._orchestration.graph_module import Region, SubgraphSpec
 from fastforward._orchestration.instruction_engine import ActivationBundle
+from fastforward._orchestration.targets import TargetType
 
 from ._models import (
     BufferCounter,
@@ -79,6 +81,37 @@ def make_flows() -> list[DataFlow]:
     return [InputActivations("original")]
 
 
+def make_algorithm(
+    fn: Callable[..., None], module: TargetType, flows: Sequence[FlowInput]
+) -> ff.Algorithm:
+    """An algorithm that calls `fn(module)`, or `fn(module, data)` for one flow.
+
+    `fn` can take its data in any form, for example `*data`, so the test does not have to
+    follow the signature convention of `ff.orchestration.algorithm`.
+    """
+    target = ff.orchestration.target(module)
+    name = getattr(fn, "__name__", type(fn).__name__)
+    match flows:
+        case []:
+
+            def without_data(module: torch.nn.Module) -> None:
+                fn(module)
+
+            without_data.__name__ = without_data.__qualname__ = name
+            return ff.orchestration.algorithm(module=target)(without_data)()
+        case [flow]:
+
+            def with_data(module: torch.nn.Module, data: object) -> None:
+                fn(module, data)
+
+            with_data.__name__ = with_data.__qualname__ = name
+            tags = {"module": target, "data": ff.orchestration.data(flow)}
+            return ff.orchestration.algorithm(**tags)(with_data)()
+        case _:
+            msg = f"make_algorithm takes zero or one flow, got {len(flows)}."
+            raise ValueError(msg)
+
+
 def make_spec(region: Region, fn: Callable[..., None] = noop, **kwargs: Any) -> SubgraphSpec:
     """A `SubgraphSpec` with placeholder flows, for tests not about data flows.
 
@@ -129,7 +162,7 @@ def two_linear_fixture() -> TwoLinear:
 
 @pytest.fixture(name="tiny_model")
 def tiny_model_fixture() -> TinyModel:
-    """Fresh `TinyModel` (two Linear leaves + Conv2d) for registry resolution."""
+    """Fresh `TinyModel` (two Linear leaves + Conv2d) for target resolution."""
     return TinyModel()
 
 

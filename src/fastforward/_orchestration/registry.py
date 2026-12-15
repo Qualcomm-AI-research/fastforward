@@ -1,16 +1,12 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
-"""Maps algorithms to the torch modules they target.
-
-We provide some default mappings at the end of this file.
-"""
+"""Maps algorithms to the torch modules they target."""
 
 from __future__ import annotations
 
 import contextlib
 import dataclasses
 import functools
-import operator
 
 from collections.abc import Callable, Generator, Sequence
 from typing import Any, Iterator, Mapping, TypeAlias
@@ -19,32 +15,9 @@ import torch
 
 import fastforward as ff
 
-from fastforward import mpath
-from fastforward._orchestration.data_flow import (
-    FlowInput,
-    FlowOp,
-    Gradient,
-    InputActivations,
-    ModelOutputs,
-)
+from fastforward._orchestration.data_flow import FlowInput
 from fastforward._orchestration.graph_module import SubgraphSpec
 from fastforward._orchestration.targets import RegionsOf, TargetType, normalize
-from fastforward.algorithms.adaround import adaround
-from fastforward.algorithms.adascale import adascale, adascale_hessian
-from fastforward.algorithms.gptq import gptq
-from fastforward.algorithms.hessian_calculation import (
-    combine_hessians,
-    finalize_hessian,
-    hessian_settings,
-    hessian_sum_and_count,
-)
-from fastforward.algorithms.yaqa import (
-    calculate_kronecker_factors,
-    combine_kronecker_factors,
-    finalize_kronecker_factors,
-    sampled_nll,
-    yaqa,
-)
 
 Algorithm: TypeAlias = Callable[..., Any]
 
@@ -240,45 +213,3 @@ def override(algorithm: Algorithm, targets: TargetType | None) -> Generator[None
         yield
     finally:
         _registry._specs[key] = previous
-
-
-# We pre-register baseline methods with expected Algorithm-Target-Flow triples.
-hessian_original = FlowOp(
-    hessian_sum_and_count,
-    from_module=hessian_settings,
-    combine=combine_hessians,
-    finalize=finalize_hessian,
-    activations=InputActivations("original"),
-)
-register(
-    gptq,
-    (ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[hessian_original],
-)
-register(
-    adaround,
-    (ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("original"), InputActivations("quantized")],
-)
-register(
-    yaqa,
-    ff.nn.QuantizedLinear,
-    flows=[
-        FlowOp(
-            calculate_kronecker_factors,
-            combine=combine_kronecker_factors,
-            finalize=finalize_kronecker_factors,
-            inputs=InputActivations("original"),
-            gradients=Gradient(
-                sampled_nll, logits=ModelOutputs("original", select=operator.attrgetter("logits"))
-            ),
-        )
-    ],
-)
-register(adascale_hessian, ff.nn.QuantizedLinear, flows=[hessian_original])
-# Every decoder layer of a Hugging Face causal language model.
-register(
-    adascale,
-    mpath.query("model/layers/*"),
-    flows=[InputActivations("original"), InputActivations("quantized")],
-)

@@ -63,8 +63,7 @@ instance returns a new instance with other values for its tags, and `|` joins al
 one after the other.
 
 For example, take a model with five layers, `model.layers[0]` to `model.layers[4]`. Optimize the
-first two layers with `f`, two times in order, and the last three layers with `g`, another
-algorithm that you registered in the same way:
+first two layers with `f`, two times in order, and the last three layers with GPTQ:
 
 ```python
 first_layers = [model.layers[0], model.layers[1]]
@@ -76,11 +75,13 @@ algorithm1 = f(alpha=0.1).orchestrate(module=first_layers)
 # When algorithm 1 completes, optimize the same layers again with the output Hessian.
 algorithm2 = f(alpha=0.1).orchestrate(module=first_layers, tensor=output_hessian)
 
-# Optimize the last layers with `g` only.
-algorithm3 = g().orchestrate(module=last_layers)
+# Optimize the last layers with GPTQ only.
+algorithm3 = gptq(block_size=128).orchestrate(module=last_layers)
 
-# Bundle these together, so that they run one after the other.
+# Bundle these together: run a single layer-wise optimization with the setup above.
 algorithms = algorithm1 | algorithm2 | algorithm3
+
+ff.layerwise_optimize(model, data, algorithms, sample_args=(data[0],))
 ```
 
 A direct call runs the algorithm on a module and its data, without orchestration:
@@ -90,14 +91,18 @@ f(alpha=0.1)(model.layers[0], data_loader, tensor)
 ```
 
 A subclass keeps the tags and the hyperparameters of its parent, and can change each.
+
+We have a range of orchestration-compatible algorithms available in `fastforward.algorithms`.
+See how you can modify them for your needs.
 """
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import inspect
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -114,7 +119,8 @@ from typing import (
 import torch
 
 from fastforward._orchestration.data_flow import DataFlow, FlowInput, FlowOp
-from fastforward._orchestration.targets import RegionsOf, TargetType, normalize
+from fastforward._orchestration.graph_module import SubgraphSpec
+from fastforward._orchestration.targets import NoTargetsFound, RegionsOf, TargetType, normalize
 
 _MAX_DATA = 2  # The most data parameters that the types of the decorator cover.
 
@@ -367,15 +373,36 @@ class FunctionAlgorithm[**OrchestrationParameters](Algorithm):
             """Run the function on a module and its data, without orchestration."""
 
 
+def not_an_algorithm(value: object, expected: str) -> TypeError:
+    """Return the error for a value that is not an algorithm, with a hint if it is a class."""
+    got = type(value).__name__
+    if isinstance(value, type) and issubclass(value, Algorithm):
+        got = f"the class {value.__name__}. Make an instance: {value.__name__}()"
+    msg = f"Expected {expected}, got {got}."
+    return TypeError(msg)
+
+
 @dataclasses.dataclass(frozen=True)
 class AlgorithmGroup:
     """Algorithms that run one after the other, in order. Make one with `|`.
 
     Args:
         algorithms: The algorithms, in the order that they run.
+
+    Raises:
+        ValueError: If `algorithms` is empty.
+        TypeError: If a member of `algorithms` is not an `Algorithm`.
     """
 
     algorithms: tuple[Algorithm, ...]
+
+    def __post_init__(self) -> None:
+        if not self.algorithms:
+            msg = "An AlgorithmGroup must have at least one algorithm."
+            raise ValueError(msg)
+        for member in self.algorithms:
+            if not isinstance(member, Algorithm):
+                raise not_an_algorithm(member, "an Algorithm in the AlgorithmGroup")
 
     def __or__(self, other: Algorithm | AlgorithmGroup) -> AlgorithmGroup:
         match other:
@@ -387,6 +414,14 @@ class AlgorithmGroup:
                 return NotImplemented
 
 
+class _AlgorithmClass[**Hyperparameters, **OrchestrationParameters](Protocol):
+    """The class that the decorator makes. Its constructor takes the hyperparameters."""
+
+    def __call__(
+        self, *args: Hyperparameters.args, **kwargs: Hyperparameters.kwargs
+    ) -> FunctionAlgorithm[OrchestrationParameters]: ...
+
+
 class _Decorator(Protocol):
     # The decorator path is more restrictive in orchestration arguments.
     # This is primarily due to typing and allowing for pylance etc to give proper
@@ -396,19 +431,19 @@ class _Decorator(Protocol):
     @overload
     def __call__[Target, Data1, Data2, **Hyperparameters](
         self, fn: Callable[Concatenate[Target, Data1, Data2, Hyperparameters], None]
-    ) -> Callable[Hyperparameters, FunctionAlgorithm[[Target, Data1, Data2]]]: ...
+    ) -> _AlgorithmClass[Hyperparameters, [Target, Data1, Data2]]: ...
 
     # An algorithm can be: single module, single data, optional Hparams.
     @overload
     def __call__[Target, Data1, **Hyperparameters](
         self, fn: Callable[Concatenate[Target, Data1, Hyperparameters], None]
-    ) -> Callable[Hyperparameters, FunctionAlgorithm[[Target, Data1]]]: ...
+    ) -> _AlgorithmClass[Hyperparameters, [Target, Data1]]: ...
 
     # An algorithm can be: single module, no data, optional Hparams.
     @overload
     def __call__[Target, **Hyperparameters](
         self, fn: Callable[Concatenate[Target, Hyperparameters], None]
-    ) -> Callable[Hyperparameters, FunctionAlgorithm[[Target]]]: ...
+    ) -> _AlgorithmClass[Hyperparameters, [Target]]: ...
 
 
 def algorithm(**tags: _Tag) -> _Decorator:
@@ -480,3 +515,43 @@ def algorithm(**tags: _Tag) -> _Decorator:
         return type(fn.__name__, (FunctionAlgorithm,), namespace)
 
     return cast(_Decorator, decorate)
+
+
+def as_delegate(algorithm: Algorithm) -> tuple[Callable[..., None], list[FlowInput]]:
+    """Return the algorithm as a function `fn(module, *data, layer_name)`, and its data flows.
+
+    The engine gives the module and then the data by position. The function gives each to the
+    parameter of its tag, by name. If the algorithm has a hyperparameter `layer_name` that is not
+    set, the function sets it to the `layer_name` of the call.
+    """
+    names = [name for name in algorithm._parameters if name != algorithm._target]
+    flows = [cast(FlowInput, algorithm.tags[name]) for name in names]
+    hyperparameters = {field.name for field in dataclasses.fields(algorithm)}
+    needs_layer_name = "layer_name" in hyperparameters and not getattr(algorithm, "layer_name")
+
+    def run(module: torch.nn.Module, *values: Any, layer_name: str) -> None:
+        instance = algorithm
+        if needs_layer_name:
+            # Not `dataclasses.replace`, which loses the `_overrides` of `orchestrate`.
+            instance = copy.copy(algorithm)
+            object.__setattr__(instance, "layer_name", layer_name)
+        instance(**{algorithm._target: module, **dict(zip(names, values, strict=True))})
+
+    run.__name__ = type(algorithm).__name__  # For the instructions in debug output.
+    return run, flows
+
+
+def subgraph_specs(model: torch.nn.Module, algorithms: Sequence[Algorithm]) -> list[SubgraphSpec]:
+    """Return one spec for each region that each algorithm targets, in the order given.
+
+    Raises:
+        NoTargetsFound: If the target of an algorithm matches no regions of `model`.
+    """
+    specs: list[SubgraphSpec] = []
+    for member in algorithms:  # Not `algorithm`, which is the decorator of this module.
+        if not (regions := list(member.regions_of(model))):
+            msg = f"The target of {member!r} matched no regions on {type(model).__name__}."
+            raise NoTargetsFound(msg)
+        fn, flows = as_delegate(member)
+        specs.extend(SubgraphSpec(region=region, fn=fn, flows=flows) for region in regions)
+    return specs

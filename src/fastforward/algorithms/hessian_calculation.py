@@ -10,6 +10,8 @@ from typing import Any, Iterable, cast
 
 import torch
 
+from fastforward._orchestration.data_flow import FlowOp, InputActivations
+
 _Size = int | tuple[int, int]
 
 
@@ -217,3 +219,14 @@ def invert_hessian(hessian: torch.Tensor, perc_damp: float) -> torch.Tensor:
     hessian = torch.cholesky_inverse(hessian)
     hessian = torch.linalg.cholesky(hessian, upper=True)
     return hessian
+
+
+# The Hessian of the original inputs of a layer. It can run on chunks of the data, and layers
+# with the same input and the same settings share one result.
+hessian = FlowOp(
+    hessian_sum_and_count,
+    from_module=hessian_settings,
+    combine=combine_hessians,
+    finalize=finalize_hessian,
+    activations=InputActivations("original"),
+)

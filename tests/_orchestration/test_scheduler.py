@@ -3,13 +3,14 @@
 
 import copy
 import dataclasses
+import functools
 import operator
 import pathlib
 import uuid
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
-from typing import Any, ContextManager, override
+from typing import Any, ContextManager, cast, override
 from unittest.mock import patch
 
 import attrs
@@ -96,7 +97,7 @@ def _traced_two_linear(model: TwoLinear) -> GraphModule:
     return trace(model.eval(), torch.randn(2, 8))
 
 
-def _noop(module: torch.nn.Module, *bundles: object) -> None:
+def _noop(module: torch.nn.Module, *bundles: object, **_kwargs: object) -> None:
     """An intervention that changes nothing; these tests read the schedule, not weights."""
 
 
@@ -122,7 +123,7 @@ def _named_optimize(name: str) -> Callable[..., None]:
     them apart.
     """
 
-    def optimize(module: torch.nn.Module, *bundles: object) -> None:
+    def optimize(module: torch.nn.Module, *bundles: object, **_kwargs: object) -> None:
         pass
 
     optimize.__name__ = f"optimize<{name}>"
@@ -727,7 +728,7 @@ def test_output_activations_delivers_region_output(two_linear: TwoLinear) -> Non
 
     received: list[torch.Tensor] = []
 
-    def capture(_module: torch.nn.Module, *bundles: ActivationBundle) -> None:
+    def capture(_module: torch.nn.Module, *bundles: ActivationBundle, **_kwargs: object) -> None:
         for bundle in bundles:
             for args, _ in bundle:
                 received.append(args[0].detach().clone())
@@ -880,7 +881,9 @@ class _Recorder:
 
     reads: dict[torch.nn.Module, list[Any]] = attrs.field(factory=dict)
 
-    def __call__(self, module: torch.nn.Module, gradients: ActivationBundle) -> None:
+    def __call__(
+        self, module: torch.nn.Module, gradients: ActivationBundle, **_kwargs: object
+    ) -> None:
         self.reads[module] = [args[0] for args, _ in gradients]
         with torch.no_grad():
             for parameter in module.parameters():
@@ -1186,7 +1189,7 @@ def test_equal_gradients_call_the_objective_once(two_linear: TwoLinear) -> None:
     other = Gradient(total, outputs=ModelOutputs(ORIGINAL))
     reads: dict[torch.nn.Module, list[list[torch.Tensor]]] = {}
 
-    def record(module: torch.nn.Module, *gradients: ActivationBundle) -> None:
+    def record(module: torch.nn.Module, *gradients: ActivationBundle, **_kwargs: object) -> None:
         reads[module] = [[args[0] for args, _ in flow] for flow in gradients]
 
     specs = [
@@ -1446,7 +1449,7 @@ def _record_and_mutate(
     It records the first arg of every batch of a flow, and the value of an op.
     """
 
-    def record(module: torch.nn.Module, *inputs: Any) -> None:
+    def record(module: torch.nn.Module, *inputs: Any, **_kwargs: object) -> None:
         reads[module] = [
             [args[0] for args, _ in data] if isinstance(data, ActivationBundle) else data
             for data in inputs
@@ -1609,7 +1612,7 @@ def test_nested_flow_ops(two_linear: TwoLinear) -> None:
     torch.testing.assert_close(reads[model.fc1][0], 2 * expected)
 
 
-def _add_one(module: torch.nn.Module) -> None:
+def _add_one(module: torch.nn.Module, **_kwargs: object) -> None:
     """An intervention that reads no data, and adds one to every weight."""
     with torch.no_grad():
         for parameter in module.parameters():
@@ -1638,8 +1641,12 @@ def test_specs_on_one_region_run_in_the_order_given(
     program = schedule(trace(model, batches[0]), specs)
     _run(program, batches)
 
-    # THEN the specs run in the order given
-    assert [optimize.fn for optimize in _optimizes(program)] == [_add_one, record]
+    # THEN the specs run in the order given, each with the name of its region
+    calls = [cast(functools.partial[None], optimize.fn) for optimize in _optimizes(program)]
+    assert [(call.func, call.keywords) for call in calls] == [
+        (_add_one, {"layer_name": "fc1"}),
+        (record, {"layer_name": "fc1"}),
+    ]
 
     # THEN a pinned flow reads the weights from before the first spec, and a live flow the
     # weights after it

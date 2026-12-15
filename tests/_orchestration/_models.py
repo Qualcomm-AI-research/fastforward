@@ -153,7 +153,7 @@ class TwoLinear(torch.nn.Module):
 
 
 class TinyModel(torch.nn.Module):
-    """Two Linear leaves plus a Conv2d; used for registry target resolution."""
+    """Two Linear leaves plus a Conv2d; used for target resolution."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -629,6 +629,48 @@ class LogitsOutputModel(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> LogitsOutput:
         """Forward pass: LogitsOutput(fc2(relu(fc1(x))))."""
         return LogitsOutput(self.fc2(torch.relu(self.fc1(x))))
+
+
+class LinearLayer(torch.nn.Module):
+    """One linear layer and a ReLU."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fc = torch.nn.Linear(8, 8)
+
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Forward pass: relu(fc(x))."""
+        return torch.relu(self.fc(x))
+
+
+class LayerStack(torch.nn.Module):
+    """Two `LinearLayer`s, one after the other."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.layers = torch.nn.ModuleList([LinearLayer(), LinearLayer()])
+
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Forward pass: each layer in order."""
+        for layer in self.layers:
+            x = layer(x)
+        return x
+
+
+class CausalLMLike(torch.nn.Module):
+    """Layers at `model/layers/*`, like a Hugging Face causal language model."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.model = LayerStack()
+
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Forward pass: model(x)."""
+        result: torch.Tensor = self.model(x)
+        return result
 
 
 class KeylessState:

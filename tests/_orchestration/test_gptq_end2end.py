@@ -6,7 +6,6 @@
 
 # pylint: disable=missing-function-docstring
 
-import functools
 import importlib.util
 import logging
 import math
@@ -20,7 +19,6 @@ import torch
 
 from fastforward._orchestration.data_flow import FlowOp, InputActivations
 from fastforward._orchestration.instruction_engine import Offload
-from fastforward._orchestration.registry import AlgorithmSpec
 from fastforward.algorithms.hessian_calculation import calculate_hessian
 
 logging.basicConfig(
@@ -195,14 +193,11 @@ def test_gptq_layerwise_optimize_perplexity() -> None:
     gptq_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    gptq_fn = functools.partial(
-        ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
-    )
+    gptq = ff.algorithms.gptq(block_size=block_size, perc_damp=perc_damp, actorder=act_order)
     ff.layerwise_optimize(
         gptq_model,
         calibration_set,
-        gptq_fn,
-        targets=gptq_targets,
+        gptq.orchestrate(module=gptq_targets),
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )
@@ -223,18 +218,12 @@ def test_gptq_layerwise_optimize_perplexity() -> None:
     gptq_q_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    gptq_fn = functools.partial(
-        ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
-    )
-    spec = AlgorithmSpec(
-        fn=gptq_fn,
-        target=gptq_q_targets,
-        flows=[FlowOp(calculate_hessian, activations=InputActivations("quantized"))],
-    )
+    gptq = ff.algorithms.gptq(block_size=block_size, perc_damp=perc_damp, actorder=act_order)
+    quantized_hessian = FlowOp(calculate_hessian, activations=InputActivations("quantized"))
     ff.layerwise_optimize(
         gptq_q_model,
         calibration_set,
-        spec,
+        gptq.orchestrate(module=gptq_q_targets, hessian=quantized_hessian),
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )
@@ -331,14 +320,11 @@ def test_qwen3_w4_gptq_autoquant_gs32_perplexity() -> None:
     gptq_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    gptq_fn = functools.partial(
-        ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
-    )
+    gptq = ff.algorithms.gptq(block_size=block_size, perc_damp=perc_damp, actorder=act_order)
     ff.layerwise_optimize(
         gptq_model,
         calibration_set,
-        gptq_fn,
-        targets=gptq_targets,
+        gptq.orchestrate(module=gptq_targets),
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )
@@ -359,18 +345,12 @@ def test_qwen3_w4_gptq_autoquant_gs32_perplexity() -> None:
     gptq_q_w_quantizers.initialize(
         ff.nn.LinearQuantizer, num_bits=num_bits, granularity=granularity, symmetric=symmetric
     )
-    gptq_fn = functools.partial(
-        ff.algorithms.gptq, block_size=block_size, perc_damp=perc_damp, actorder=act_order
-    )
-    spec = AlgorithmSpec(
-        fn=gptq_fn,
-        target=gptq_q_targets,
-        flows=[FlowOp(calculate_hessian, activations=InputActivations("quantized"))],
-    )
+    gptq = ff.algorithms.gptq(block_size=block_size, perc_damp=perc_damp, actorder=act_order)
+    quantized_hessian = FlowOp(calculate_hessian, activations=InputActivations("quantized"))
     ff.layerwise_optimize(
         gptq_q_model,
         calibration_set,
-        spec,
+        gptq.orchestrate(module=gptq_q_targets, hessian=quantized_hessian),
         sample_args=(calibration_set[0],),
         config=orchestration_config,
     )

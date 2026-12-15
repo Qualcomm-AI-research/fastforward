@@ -22,6 +22,7 @@ turns the sums into the factors.
 from __future__ import annotations
 
 import logging
+import operator
 
 from typing import Any, Iterable, Iterator
 
@@ -29,118 +30,14 @@ import torch
 
 import fastforward as ff
 
+from fastforward._orchestration.data_flow import FlowOp, Gradient, InputActivations, ModelOutputs
+
 logger = logging.getLogger(__name__)
 
 # Factor by which the dampening grows after a failed Cholesky factorization.
 _DAMP_GROWTH = 10.0
 
 _Batches = Iterable[tuple[tuple[Any, ...], dict[str, Any]]]
-
-
-@torch.no_grad()
-def yaqa(
-    module: ff.nn.QuantizedLinear,
-    factors: tuple[torch.Tensor, torch.Tensor],
-    perc_damp: float = 0.1,
-    max_perc_damp: float = 1.0,
-    layer_name: str = "",
-) -> None:
-    """Quantize a QuantizedLinear layer in-place using YAQA.
-
-    The quantization ranges are set once on the original weight and stay fixed. The weight is then
-    rounded onto this grid against the Kronecker-factored Hessian of the model-level loss. The
-    Hessian is estimated with Sketch B, see `calculate_kronecker_factors`.
-
-    Args:
-        module: A QuantizedLinear layer whose weight_quantizer is a LinearQuantizer.
-        factors: The factors `(H_out, H_in)` of the layer, of shapes `(m, m)` and `(n, n)`.
-            `finalize_kronecker_factors` makes them from the result of
-            `calculate_kronecker_factors`. They are factored in their own dtype, and the
-            rounding runs in float32.
-        perc_damp: First dampening factor to try, as fraction of the mean diagonal value, for each
-            factor. If the Cholesky factorization of a factor fails, the dampening of that factor
-            grows tenfold until it succeeds or reaches `max_perc_damp`. The default gave the lowest perplexity of 0.01, 0.1 and 1.0 for W4 Llama-3.2-1B.
-            The value of the paper (1e-4) assumes incoherence processing, which is not part of
-            this implementation. Without it, the small value gives large feedback terms that move
-            the weights outside the quantization grid.
-        max_perc_damp: Largest dampening factor to try.
-        layer_name: Optional name for logging and error messages.
-
-    Raises:
-        ValueError: If the weight quantizer is not a LinearQuantizer, if the shapes of the
-            factors do not match the weight, or if a factor has non-finite entries or is not
-            positive definite at `max_perc_damp`.
-    """
-    weight_quantizer = module.weight_quantizer
-    if not isinstance(weight_quantizer, ff.nn.LinearQuantizer):
-        msg = f"weight_quantizer must be a LinearQuantizer, got {type(weight_quantizer).__name__}."
-        raise ValueError(msg)
-
-    weights = module.weight.data.clone().float()
-    out_features, in_features = weights.shape
-
-    with ff.strict_quantization(False):
-        with ff.estimate_ranges(weight_quantizer, ff.range_setting.smoothed_minmax):
-            weight_quantizer(weights)
-        nearest = weight_quantizer(weights).dequantize()
-
-    h_out, h_in = (factor.to(weights.device) for factor in factors)
-    if h_out.shape[0] != out_features or h_in.shape[0] != in_features:
-        msg = (
-            f"The factors are for {h_out.shape[0]} output and {h_in.shape[0]} input features, "
-            f"but the weight of layer '{layer_name}' has shape {tuple(weights.shape)}."
-        )
-        raise ValueError(msg)
-
-    l_out, damp_out = unit_upper_ldl(
-        h_out, perc_damp, max_perc_damp, name=f"output factor of layer '{layer_name}'"
-    )
-    l_in, damp_in = unit_upper_ldl(
-        h_in, perc_damp, max_perc_damp, name=f"input factor of layer '{layer_name}'"
-    )
-    l_out, l_in = l_out.to(weights.dtype), l_in.to(weights.dtype)
-    corrected, iterations = _round(weights, weight_quantizer, l_out, l_in, module.weight.dtype)
-    if iterations is None:
-        logger.warning(
-            "[YAQA][%s] The rounding did not reach a fixed point in %d iterations",
-            layer_name,
-            out_features + in_features - 1,
-        )
-
-    # The weight quantizer rounds the corrected weight when the module runs. The grid stays
-    # fixed, and `_round` rounds in the dtype of the weight, so this gives the rounding of the
-    # fixed point.
-    module.weight.copy_(corrected.to(module.weight.dtype))
-    with ff.strict_quantization(False):
-        rounded = weight_quantizer(module.weight).dequantize().float()
-
-    # Rounding the feedback target moves it by at most half a step. A larger move means that
-    # the target lies outside the grid, and the rounding clamps it. Steps differ per row, so
-    # the largest step makes these numbers a lower bound.
-    error = weights - rounded
-    feedback = _feedback(error, l_out, l_in)
-    step = weight_quantizer.scale.detach().max()
-    beyond_grid = ((weights + feedback - rounded).abs() > 0.5 * step * 1.001).float().mean()
-
-    logger.info(
-        "[YAQA][wbits=%d][%s] proxy_loss=%.6f nearest_proxy_loss=%.6f",
-        weight_quantizer.num_bits,
-        layer_name,
-        _proxy_loss(error, h_out, h_in),
-        _proxy_loss(weights - nearest, h_out, h_in),
-    )
-    logger.info(
-        "[YAQA][%s] iterations=%s max_feedback_steps=%.3f beyond_grid=%.3e max_l_out=%.3g "
-        "max_l_in=%.3g perc_damp_out=%g perc_damp_in=%g",
-        layer_name,
-        iterations,
-        (feedback.abs().max() / step).item(),
-        beyond_grid.item(),
-        l_out.abs().max().item(),
-        l_in.abs().max().item(),
-        damp_out,
-        damp_in,
-    )
 
 
 @torch.no_grad()
@@ -451,3 +348,126 @@ def sampled_nll(
         with torch.no_grad():
             labels = torch.multinomial(flat.softmax(dim=-1), num_samples=1).squeeze(-1)
         yield torch.nn.functional.cross_entropy(flat, labels, reduction="sum")
+
+
+# The Kronecker factors of the Hessian of the model loss, see `calculate_kronecker_factors`.
+kronecker_factors = FlowOp(
+    calculate_kronecker_factors,
+    combine=combine_kronecker_factors,
+    finalize=finalize_kronecker_factors,
+    inputs=InputActivations("original"),
+    gradients=Gradient(
+        sampled_nll, logits=ModelOutputs("original", select=operator.attrgetter("logits"))
+    ),
+)
+
+
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    factors=ff.orchestration.data(kronecker_factors),
+)
+@torch.no_grad()
+def yaqa(
+    module: ff.nn.QuantizedLinear,
+    factors: tuple[torch.Tensor, torch.Tensor],
+    *,
+    perc_damp: float = 0.1,
+    max_perc_damp: float = 1.0,
+    layer_name: str = "",
+) -> None:
+    """Quantize a QuantizedLinear layer in-place using YAQA.
+
+    The quantization ranges are set once on the original weight and stay fixed. The weight is then
+    rounded onto this grid against the Kronecker-factored Hessian of the model-level loss. The
+    Hessian is estimated with Sketch B, see `calculate_kronecker_factors`.
+
+    Args:
+        module: A QuantizedLinear layer whose weight_quantizer is a LinearQuantizer.
+        factors: The factors `(H_out, H_in)` of the layer, of shapes `(m, m)` and `(n, n)`.
+            `finalize_kronecker_factors` makes them from the result of
+            `calculate_kronecker_factors`. They are factored in their own dtype, and the
+            rounding runs in float32.
+        perc_damp: First dampening factor to try, as fraction of the mean diagonal value, for each
+            factor. If the Cholesky factorization of a factor fails, the dampening of that factor
+            grows tenfold until it succeeds or reaches `max_perc_damp`. The default gave the lowest perplexity of 0.01, 0.1 and 1.0 for W4 Llama-3.2-1B.
+            The value of the paper (1e-4) assumes incoherence processing, which is not part of
+            this implementation. Without it, the small value gives large feedback terms that move
+            the weights outside the quantization grid.
+        max_perc_damp: Largest dampening factor to try.
+        layer_name: Optional name for logging and error messages.
+
+    Raises:
+        ValueError: If the weight quantizer is not a LinearQuantizer, if the shapes of the
+            factors do not match the weight, or if a factor has non-finite entries or is not
+            positive definite at `max_perc_damp`.
+    """
+    weight_quantizer = module.weight_quantizer
+    if not isinstance(weight_quantizer, ff.nn.LinearQuantizer):
+        msg = f"weight_quantizer must be a LinearQuantizer, got {type(weight_quantizer).__name__}."
+        raise ValueError(msg)
+
+    weights = module.weight.data.clone().float()
+    out_features, in_features = weights.shape
+
+    with ff.strict_quantization(False):
+        with ff.estimate_ranges(weight_quantizer, ff.range_setting.smoothed_minmax):
+            weight_quantizer(weights)
+        nearest = weight_quantizer(weights).dequantize()
+
+    h_out, h_in = (factor.to(weights.device) for factor in factors)
+    if h_out.shape[0] != out_features or h_in.shape[0] != in_features:
+        msg = (
+            f"The factors are for {h_out.shape[0]} output and {h_in.shape[0]} input features, "
+            f"but the weight of layer '{layer_name}' has shape {tuple(weights.shape)}."
+        )
+        raise ValueError(msg)
+
+    l_out, damp_out = unit_upper_ldl(
+        h_out, perc_damp, max_perc_damp, name=f"output factor of layer '{layer_name}'"
+    )
+    l_in, damp_in = unit_upper_ldl(
+        h_in, perc_damp, max_perc_damp, name=f"input factor of layer '{layer_name}'"
+    )
+    l_out, l_in = l_out.to(weights.dtype), l_in.to(weights.dtype)
+    corrected, iterations = _round(weights, weight_quantizer, l_out, l_in, module.weight.dtype)
+    if iterations is None:
+        logger.warning(
+            "[YAQA][%s] The rounding did not reach a fixed point in %d iterations",
+            layer_name,
+            out_features + in_features - 1,
+        )
+
+    # The weight quantizer rounds the corrected weight when the module runs. The grid stays
+    # fixed, and `_round` rounds in the dtype of the weight, so this gives the rounding of the
+    # fixed point.
+    module.weight.copy_(corrected.to(module.weight.dtype))
+    with ff.strict_quantization(False):
+        rounded = weight_quantizer(module.weight).dequantize().float()
+
+    # Rounding the feedback target moves it by at most half a step. A larger move means that
+    # the target lies outside the grid, and the rounding clamps it. Steps differ per row, so
+    # the largest step makes these numbers a lower bound.
+    error = weights - rounded
+    feedback = _feedback(error, l_out, l_in)
+    step = weight_quantizer.scale.detach().max()
+    beyond_grid = ((weights + feedback - rounded).abs() > 0.5 * step * 1.001).float().mean()
+
+    logger.info(
+        "[YAQA][wbits=%d][%s] proxy_loss=%.6f nearest_proxy_loss=%.6f",
+        weight_quantizer.num_bits,
+        layer_name,
+        _proxy_loss(error, h_out, h_in),
+        _proxy_loss(weights - nearest, h_out, h_in),
+    )
+    logger.info(
+        "[YAQA][%s] iterations=%s max_feedback_steps=%.3f beyond_grid=%.3e max_l_out=%.3g "
+        "max_l_in=%.3g perc_damp_out=%g perc_damp_in=%g",
+        layer_name,
+        iterations,
+        (feedback.abs().max() / step).item(),
+        beyond_grid.item(),
+        l_out.abs().max().item(),
+        l_in.abs().max().item(),
+        damp_out,
+        damp_in,
+    )

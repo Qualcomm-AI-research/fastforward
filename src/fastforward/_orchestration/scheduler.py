@@ -272,9 +272,8 @@ class OptimizeIntervention(_Intervention):
         scheduler.schedule_flows(self.flows, f"on {self.region!r}")
 
         inputs = scheduler.delegate_inputs(self.flows)
-        scheduler.instructions.append(
-            RunDelegate(fn=self.spec.fn, bundles=tuple(inputs), module=self.module)
-        )
+        fn = functools.partial(self.spec.fn, layer_name=self.region.name)
+        scheduler.instructions.append(RunDelegate(fn=fn, bundles=tuple(inputs), module=self.module))
 
         # The weights of this region are now different from the ones every value
         # in flight was made with.

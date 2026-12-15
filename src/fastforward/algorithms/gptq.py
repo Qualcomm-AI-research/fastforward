@@ -15,15 +15,21 @@ import torch
 import fastforward as ff
 import fastforward.quantization.affine as affine_quant
 
+from fastforward.algorithms.hessian_calculation import hessian as input_hessian
 from fastforward.algorithms.hessian_calculation import invert_hessian
 from fastforward.quantization import granularity as granularities
 
 logger = logging.getLogger(__name__)
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
+    hessian=ff.orchestration.data(input_hessian),
+)
 def gptq(
     module: ff.nn.QuantizedLinear | ff.nn.QuantizedConv2d,
     hessian: torch.Tensor,
+    *,
     block_size: int = 128,
     perc_damp: float = 0.01,
     actorder: bool = False,

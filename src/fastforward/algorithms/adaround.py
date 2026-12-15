@@ -17,6 +17,7 @@ import torch
 
 import fastforward as ff
 
+from fastforward._orchestration.data_flow import InputActivations
 from fastforward.quantization import tiled_tensor
 from fastforward.range_setting import RangeEstimator, smoothed_minmax
 
@@ -43,10 +44,16 @@ def _reconstruction_error(output: torch.Tensor, target: torch.Tensor) -> torch.T
     return (output.float() - target.float()).reshape(output.shape[0], -1)
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
+    original_inputs=ff.orchestration.data(InputActivations("original")),
+    quantized_inputs=ff.orchestration.data(InputActivations("quantized")),
+)
 def adaround(
     module: ff.nn.QuantizedLinear | ff.nn.QuantizedConv2d,
-    original_inputs: Iterable[tuple[tuple[Any, ...], dict[str, Any]]],
-    quantized_inputs: Iterable[tuple[tuple[Any, ...], dict[str, Any]]],
+    original_inputs: Iterable[_Batch],
+    quantized_inputs: Iterable[_Batch],
+    *,
     num_iterations: int = 10_000,
     reg_param: float = 1e6,
     beta_range: tuple[float, float] = (20.0, 2.0),

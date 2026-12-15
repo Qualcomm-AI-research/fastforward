@@ -5,13 +5,13 @@ import copy
 import dataclasses
 import pickle
 
-from typing import Any, assert_type
+from typing import Any, assert_type, override
 
 import fastforward as ff
 import pytest
 import torch
 
-from fastforward._orchestration.algorithm import FunctionAlgorithm
+from fastforward._orchestration.algorithm import AlgorithmGroup, FunctionAlgorithm, as_delegate
 from fastforward._orchestration.data_flow import InputActivations
 
 from ._models import TinyModel
@@ -227,6 +227,23 @@ def test_decorator_types_the_constructor_and_the_direct_call() -> None:
     assert_type(data_free(), FunctionAlgorithm[[torch.nn.Module]])
     assert_type(compare(), FunctionAlgorithm[[torch.nn.Module, torch.Tensor, torch.Tensor]])
     scale(factor="3.0")  # type: ignore[arg-type]
+
+
+def test_decorator_types_an_instance_as_an_algorithm_for_a_data_parameter_of_type_any() -> None:
+    # GIVEN a function with a data parameter of type Any, which makes mypy give up on the
+    # overloads of the decorator
+    @ff.orchestration.algorithm(
+        module=ff.orchestration.target(torch.nn.Linear), inputs=ff.orchestration.data(_ORIGINAL)
+    )
+    def any_data(module: torch.nn.Module, inputs: Any, *, factor: float = 2.0) -> None:
+        pass
+
+    # WHEN we make an instance
+    instance = any_data()
+
+    # THEN mypy still knows that it is an algorithm, and it is one
+    assert_type(instance, FunctionAlgorithm[Any])
+    assert isinstance(instance | instance, AlgorithmGroup)
 
 
 def test_class_takes_three_data_parameters() -> None:
@@ -844,3 +861,71 @@ def test_or_rejects_a_value_that_is_not_an_algorithm(left: Any) -> None:
     # THEN it raises a TypeError
     with pytest.raises(TypeError, match="unsupported operand"):
         left | 3
+
+
+def test_group_rejects_no_algorithms() -> None:
+    # GIVEN no algorithms
+    # WHEN we make a group of them
+    # THEN it raises a ValueError instead of a group that runs nothing
+    with pytest.raises(ValueError, match="at least one algorithm"):
+        AlgorithmGroup(())
+
+
+@pytest.mark.parametrize(
+    ("member", "match"),
+    [
+        (Scale, r"got the class Scale\. Make an instance: Scale\(\)\."),
+        (lambda module: None, "got function"),
+    ],
+)
+def test_group_rejects_a_member_that_is_not_an_algorithm(member: Any, match: str) -> None:
+    # GIVEN a value that is not an algorithm instance
+    # WHEN we make a group with it
+    # THEN it raises a TypeError instead of a group that fails after tracing
+    with pytest.raises(TypeError, match=match):
+        AlgorithmGroup((Scale(), member))
+
+
+class NamedScale(Scale):
+    """Record the call on the module, with the layer name and the overrides of the instance."""
+
+    layer_name: str = ""
+
+    @override
+    def __call__(self, module: torch.nn.Module, inputs: torch.Tensor) -> None:
+        _record(module, inputs, self.layer_name, repr(self))
+
+
+@pytest.mark.parametrize(
+    ("layer_name", "expected"), [("", "layers.1.q_proj"), ("mine", "mine")], ids=["unset", "set"]
+)
+def test_delegate_sets_an_unset_layer_name(
+    layer_name: str, expected: str, tiny_model: TinyModel
+) -> None:
+    # GIVEN the delegate of an algorithm with a `layer_name` hyperparameter and an override
+    algorithm = NamedScale(layer_name=layer_name).orchestrate(module=tiny_model.linear1)
+    fn, _ = as_delegate(algorithm)
+
+    # WHEN the scheduler calls it with the name of the region
+    fn(tiny_model.linear1, "inputs", layer_name="layers.1.q_proj")
+
+    # THEN the call gets the layer name of the user, else the name of the region
+    [(_, called_layer_name, text)] = _calls(tiny_model.linear1)
+    assert called_layer_name == expected
+
+    # THEN the call keeps the override, and the algorithm does not change
+    assert ".orchestrate(module=" in text
+    assert algorithm.layer_name == layer_name
+
+
+def test_delegate_ignores_the_layer_name_without_the_hyperparameter(
+    tiny_model: TinyModel,
+) -> None:
+    # GIVEN the delegate of an algorithm without a `layer_name` hyperparameter
+    fn, _ = as_delegate(scale())
+
+    # WHEN the scheduler calls it with the name of the region
+    fn(tiny_model.linear1, "inputs", layer_name="linear1")
+
+    # THEN the algorithm runs with its own hyperparameters
+    assert _calls(tiny_model.linear1) == [("inputs", 2.0)]

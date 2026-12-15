@@ -11,7 +11,7 @@ from __future__ import annotations
 import functools
 import operator
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from typing import TypeAlias
 
 import torch
@@ -22,9 +22,13 @@ from fastforward.mpath import fragments
 
 ModuleTarget: TypeAlias = type[torch.nn.Module] | torch.nn.Module | mpath.selector.BaseSelector
 ModuleTargets: TypeAlias = ModuleTarget | Iterable[ModuleTarget]
-RegionsOf: TypeAlias = Callable[[torch.nn.Module], Sequence[Region]]
+RegionsOf: TypeAlias = Callable[[torch.nn.Module], Iterable[Region]]
 ModulesOf: TypeAlias = Callable[[torch.nn.Module], list[torch.nn.Module]]
 TargetType: TypeAlias = ModuleTargets | Span | Group | RegionsOf
+
+
+class NoTargetsFound(Exception):
+    """The target of an algorithm matches no regions of the model."""
 
 
 def normalize(target: TargetType) -> RegionsOf:

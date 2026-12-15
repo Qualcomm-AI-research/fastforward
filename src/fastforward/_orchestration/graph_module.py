@@ -1265,7 +1265,8 @@ class SubgraphSpec:
 
     Args:
         region: The region to turn into a subgraph.
-        fn: Function to execute on the subgraph.
+        fn: Function to execute on the subgraph, as `fn(module, *data, layer_name=name)`, where
+            `name` is the name of the region in the graph.
         flows: The region's data-flow requirements.
     """
 

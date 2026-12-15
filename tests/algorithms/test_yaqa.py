@@ -329,7 +329,7 @@ def test_round_without_output_factor_rounds_to_the_gptq_weight() -> None:
     # WHEN we run GPTQ, and round with the factor of the same Hessian and no output factor
     with torch.inference_mode(), ff.strict_quantization(False):
         hessian = calculate_hessian(_bundle(*activations))
-        gptq(module, hessian, perc_damp=0.01, actorder=False)
+        gptq(perc_damp=0.01, actorder=False)(module, hessian)
     flat = torch.cat([a.reshape(-1, in_features) for a in activations])
     l_in, _ = unit_upper_ldl(flat.transpose(0, 1) @ flat, perc_damp=0.01, max_perc_damp=1.0)
     quantizer = _calibrated_quantizer(granularity, weights)
@@ -390,7 +390,7 @@ def test_yaqa_stores_a_corrected_weight_that_the_quantizer_rounds_to_the_grid(
 
     # WHEN we run YAQA
     with torch.inference_mode(), ff.strict_quantization(False):
-        yaqa(module, (h_out.to(factor_dtype), h_in.to(factor_dtype)), layer_name="fc")
+        yaqa(layer_name="fc")(module, (h_out.to(factor_dtype), h_in.to(factor_dtype)))
 
     # THEN the weight changed, and the quantizer rounds it to a point of the grid that is
     # a fixed point of the rounding, and not the nearest rounding of the original weight
@@ -415,7 +415,7 @@ def test_yaqa_stores_a_low_precision_weight_that_rounds_to_the_fixed_point(
 
     # WHEN we run YAQA
     with torch.inference_mode(), ff.strict_quantization(False):
-        yaqa(module, (h_out, h_in))
+        yaqa()(module, (h_out, h_in))
 
     # THEN the rounding of the stored weight is the fixed point of the rounding in that dtype
     with torch.inference_mode():
@@ -443,7 +443,7 @@ def test_yaqa_lowers_the_proxy_loss_below_nearest_rounding() -> None:
 
     # WHEN we run YAQA
     with torch.inference_mode(), ff.strict_quantization(False):
-        yaqa(module, factors)
+        yaqa()(module, factors)
 
     # THEN its proxy loss `tr(Delta H_in Delta^T H_out)` is lower than for nearest rounding
     with torch.inference_mode():
@@ -458,7 +458,7 @@ def test_yaqa_rejects_a_weight_quantizer_that_is_not_a_linear_quantizer() -> Non
 
     # WHEN / THEN YAQA fails
     with pytest.raises(ValueError, match="LinearQuantizer"):
-        yaqa(module, _factors(inputs, gradients))
+        yaqa()(module, _factors(inputs, gradients))
 
 
 def test_yaqa_rejects_data_that_does_not_match_the_weight() -> None:
@@ -468,7 +468,7 @@ def test_yaqa_rejects_data_that_does_not_match_the_weight() -> None:
 
     # WHEN / THEN YAQA fails
     with pytest.raises(ValueError, match="has shape"):
-        yaqa(module, _factors(inputs, gradients))
+        yaqa()(module, _factors(inputs, gradients))
 
 
 def test_yaqa_warns_when_the_rounding_does_not_reach_a_fixed_point(
@@ -484,7 +484,7 @@ def test_yaqa_warns_when_the_rounding_does_not_reach_a_fixed_point(
 
     # WHEN we run YAQA
     with torch.inference_mode(), ff.strict_quantization(False), caplog.at_level("WARNING"):
-        yaqa(module, _factors(inputs, gradients), layer_name="fc")
+        yaqa(layer_name="fc")(module, _factors(inputs, gradients))
 
     # THEN it warns and names the layer
     assert "[YAQA][fc] The rounding did not reach a fixed point in 47 iterations" in caplog.text
@@ -497,7 +497,7 @@ def test_yaqa_names_the_factor_that_is_not_positive_definite() -> None:
 
     # WHEN / THEN YAQA fails and says which factor
     with pytest.raises(ValueError, match="output factor of layer 'fc'"):
-        yaqa(module, _factors(inputs, zeros), layer_name="fc")
+        yaqa(layer_name="fc")(module, _factors(inputs, zeros))
 
 
 def test_sampled_nll_yields_one_scalar_per_batch_with_a_sampled_label_gradient() -> None:

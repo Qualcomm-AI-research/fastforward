@@ -161,7 +161,7 @@ def test_gptq_recomputes_grouped_scales_from_error_corrected_weights() -> None:
 
     # WHEN we run GPTQ (grouped, no actorder → recompute path fires)
     with torch.inference_mode(), ff.strict_quantization(False):
-        gptq(module, calculate_hessian(dataset), block_size=8, perc_damp=0.01, actorder=False)
+        gptq(block_size=8, perc_damp=0.01, actorder=False)(module, calculate_hessian(dataset))
 
     # THEN group 1's scale reflects error-corrected weights, not the original slice.
     # Compare against what parameters_for_range would give for the *original* weight slice
@@ -195,7 +195,7 @@ def test_gptq_reads_the_hessian_without_changing_it() -> None:
 
     # WHEN GPTQ reads it
     with torch.inference_mode(), ff.strict_quantization(False):
-        gptq(module, hessian, block_size=8, perc_damp=0.01, actorder=True)
+        gptq(block_size=8, perc_damp=0.01, actorder=True)(module, hessian)
 
     # THEN the stored Hessian is as it was, so the next reader gets the same data
     torch.testing.assert_close(hessian, expected, rtol=0, atol=0)
@@ -216,7 +216,7 @@ def test_gptq_accepts_a_hessian_in_any_float_dtype(dtype: torch.dtype) -> None:
 
     # WHEN GPTQ reads it
     with torch.inference_mode(), ff.strict_quantization(False):
-        gptq(module, hessian, block_size=8, perc_damp=0.01, actorder=True)
+        gptq(block_size=8, perc_damp=0.01, actorder=True)(module, hessian)
 
     # THEN the weights keep their dtype
     assert module.weight.dtype == weight_dtype
