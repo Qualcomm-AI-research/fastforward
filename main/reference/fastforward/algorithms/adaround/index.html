@@ -3793,7 +3793,7 @@
 
 
 <h4 id="fastforward.algorithms.adaround.adaround" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="o">.</span><span class="n">adaround</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">original_inputs</span><span class="p">,</span> <span class="n">quantized_inputs</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span> <span class="n">reg_param</span><span class="o">=</span><span class="mf">1000000.0</span><span class="p">,</span> <span class="n">beta_range</span><span class="o">=</span><span class="p">(</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">warm_start</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_batches</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">log_losses</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="o">.</span><span class="n">adaround</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">original_inputs</span><span class="p">,</span> <span class="n">quantized_inputs</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span> <span class="n">reg_param</span><span class="o">=</span><span class="mf">1000000.0</span><span class="p">,</span> <span class="n">beta_range</span><span class="o">=</span><span class="p">(</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">warm_start</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_batches</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">log_losses</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
 
 <a href="#fastforward.algorithms.adaround.adaround" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -3875,7 +3875,7 @@ so that an error which the activation function removes has no cost.</p>
                 <code>original_inputs</code>
             </td>
             <td>
-                  <code><span title="typing.Iterable">Iterable</span>[<span title="tuple">tuple</span>[<span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...], <span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]]]</code>
+                  <code><span title="typing.Iterable">Iterable</span>[<span title="fastforward.algorithms.adaround._Batch">_Batch</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3893,7 +3893,7 @@ it is one minibatch of the optimization. The target is made from these.</p>
                 <code>quantized_inputs</code>
             </td>
             <td>
-                  <code><span title="typing.Iterable">Iterable</span>[<span title="tuple">tuple</span>[<span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...], <span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]]]</code>
+                  <code><span title="typing.Iterable">Iterable</span>[<span title="fastforward.algorithms.adaround._Batch">_Batch</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4109,7 +4109,7 @@ while the weight quantizer has no grid yet.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adaround.py#L46" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adaround.py#L47" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

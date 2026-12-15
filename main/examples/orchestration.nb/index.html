@@ -3924,7 +3924,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 </style>
 <div class="jupyter-wrapper">
 <div class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1df5bfd9">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=7cb8ca4c">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -3951,7 +3951,7 @@ training (post-training quantization, PTQ), and we see how orchestration helps u
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=36d9606a">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=7350fbee">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -3976,7 +3976,6 @@ training (post-training quantization, PTQ), and we see how orchestration helps u
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastforward._orchestration.trace</span><span class="w"> </span><span class="kn">import</span> <span class="n">trace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastforward.orchestration</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">AlgorithmSpec</span><span class="p">,</span>
     <span class="n">FlowOp</span><span class="p">,</span>
     <span class="n">Gradient</span><span class="p">,</span>
     <span class="n">InputActivations</span><span class="p">,</span>
@@ -4018,7 +4017,6 @@ import torch
 
 from fastforward._orchestration.trace import trace
 from fastforward.orchestration import (
-    AlgorithmSpec,
     FlowOp,
     Gradient,
     InputActivations,
@@ -4058,7 +4056,7 @@ data = [torch.randn(2, 3, D) for _ in range(4)]</div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1d16e791">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1abf829b">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4074,7 +4072,7 @@ hook, and the log shows only the run itself.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=f7464fc8">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=4b38086a">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4161,7 +4159,7 @@ def make_model():
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1392ebaa">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=2cfa3ceb">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4176,10 +4174,12 @@ so. Our first algorithm, <code>look(module, inputs)</code>, changes nothing. It 
 data. The original model is the full-precision model from before the run: quantization is
 off, and each layer has the weights that it had before any algorithm changed them.</li>
 </ul>
-<p>An <code>AlgorithmSpec</code> holds this. <code>fn=look</code> is the function. <code>target</code> gives the layers:
-<code>ff.nn.QuantizedLinear</code> selects all layers of that type. <code>flows</code> is the list of data
-that the function gets, one item for each argument after <code>module</code>:
-<code>InputActivations("original")</code> is the input of the layer in the original model.</p>
+<p>The decorator <code>ff.orchestration.algorithm</code> holds this. It gives each parameter of <code>look</code> a
+<em>tag</em>, by name. <code>ff.orchestration.target</code> tags the layers: <code>ff.nn.QuantizedLinear</code> selects all
+layers of that type. <code>ff.orchestration.data</code> tags the data that a parameter gets:
+<code>InputActivations("original")</code> is the input of the layer in the original model. The decorator
+makes <code>look</code> an algorithm. <code>look()</code> makes an instance of it, and we give that instance to
+<code>ff.layerwise_optimize</code>.</p>
 <p><code>inputs</code> holds one item for each batch. Orchestration does not know ahead of time how a module
 is called. A module can be one layer, or a part of the model such as a decoder block, with many
 inputs that are only known when the model runs. So each item is the <code>(args, kwargs)</code> of one
@@ -4189,7 +4189,7 @@ call of the module. <code>_unpack</code> takes the one input tensor of a linear 
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=0b8c7edf">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b99e0e61">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4214,19 +4214,17 @@ call of the module. <code>_unpack</code> takes the one input tensor of a linear 
     <span class="k">return</span> <span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 
 
+<span class="nd">@ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">algorithm</span><span class="p">(</span>
+    <span class="n">module</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">target</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">),</span>
+    <span class="n">inputs</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">data</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)),</span>
+<span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">look</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span>
     <span class="n">batch</span> <span class="o">=</span> <span class="n">_unpack</span><span class="p">(</span><span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">inputs</span><span class="p">)))</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"look(</span><span class="si">{</span><span class="n">names</span><span class="p">[</span><span class="n">module</span><span class="p">]</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">inputs</span><span class="p">)</span><span class="si">}</span><span class="s2"> batches of shape </span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">batch</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 
-<span class="n">spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">look</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)],</span>
-<span class="p">)</span>
-
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">look</span><span class="p">(),</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-3">def _unpack(inputs):
     # Orchestration does not know the details of your data loader:
@@ -4235,19 +4233,17 @@ call of the module. <code>_unpack</code> takes the one input tensor of a linear 
     return args[0]
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    inputs=ff.orchestration.data(InputActivations("original")),
+)
 def look(module, inputs):
     batch = _unpack(next(iter(inputs)))
     print(f"look({names[module]}): {len(inputs)} batches of shape {tuple(batch.shape)}")
 
 
-spec = AlgorithmSpec(
-    fn=look,
-    target=ff.nn.QuantizedLinear,
-    flows=[InputActivations("original")],
-)
-
 model, graph = make_model()
-ff.layerwise_optimize(model, data, spec, graph=graph)</div>
+ff.layerwise_optimize(model, data, look(), graph=graph)</div>
 </div>
 </div>
 </div>
@@ -4277,7 +4273,7 @@ look(fc3): 4 batches of shape (2, 3, 8)
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=50f39b75">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=411c0752">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4298,7 +4294,7 @@ instructions of the run above:</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=2dcaf6e4">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=50e4e016">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4316,9 +4312,9 @@ instructions of the run above:</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">spec</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">look</span><span class="p">())</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-4">show_program(model, graph, spec)</div>
+<div class="clipboard-copy-txt" id="cell-4">show_program(model, graph, look())</div>
 </div>
 </div>
 </div>
@@ -4337,7 +4333,7 @@ instructions of the run above:</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e8c82adc">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=347ca747">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4361,7 +4357,7 @@ input, so that we can see if the change of an earlier layer arrives at the next 
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=af0ae7ed">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=70311d90">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4379,35 +4375,31 @@ input, so that we can see if the change of an earlier layer arrives at the next 
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">shift</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="nd">@ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">algorithm</span><span class="p">(</span>
+    <span class="n">module</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">target</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">),</span>
+    <span class="n">inputs</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">data</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)),</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">shift</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span>
     <span class="n">mean</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">_unpack</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span> <span class="k">for</span> <span class="n">batch</span> <span class="ow">in</span> <span class="n">inputs</span><span class="p">])</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"shift(</span><span class="si">{</span><span class="n">names</span><span class="p">[</span><span class="n">module</span><span class="p">]</span><span class="si">}</span><span class="s2">): input mean </span><span class="si">{</span><span class="n">mean</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">module</span><span class="o">.</span><span class="n">bias</span> <span class="o">+=</span> <span class="mf">1.0</span>
 
 
-<span class="n">original_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)],</span>
-<span class="p">)</span>
-
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">original_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">shift</span><span class="p">(),</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-5">def shift(module, inputs):
+<div class="clipboard-copy-txt" id="cell-5">@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    inputs=ff.orchestration.data(InputActivations("original")),
+)
+def shift(module, inputs):
     mean = torch.cat([_unpack(batch) for batch in inputs]).mean()
     print(f"shift({names[module]}): input mean {mean:.3f}")
     module.bias += 1.0
 
 
-original_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[InputActivations("original")],
-)
-
 model, graph = make_model()
-ff.layerwise_optimize(model, data, original_spec, graph=graph)</div>
+ff.layerwise_optimize(model, data, shift(), graph=graph)</div>
 </div>
 </div>
 </div>
@@ -4437,7 +4429,7 @@ shift(fc3): input mean 0.157
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=81a5d297">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=a9e710e2">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4449,13 +4441,14 @@ to keep.</p>
 <h2 id="letting-each-layer-see-the-changes-before-it">Letting each layer see the changes before it<a class="anchor-link" href="#letting-each-layer-see-the-changes-before-it">¶</a></h2><p>An algorithm can also get data from the <em>quantized</em> model: the model as it is now.
 Quantization is on, and each layer that the algorithm already changed has its new weights. So
 the input of <code>fc2</code> now includes the change to <code>fc1</code>. To get this data, we change one word:
-<code>"original"</code> becomes <code>"quantized"</code>.</p>
+<code>"original"</code> becomes <code>"quantized"</code>. We do not write <code>shift</code> again: <code>orchestrate</code> gives a new
+instance of <code>shift</code> with other data for <code>inputs</code>.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=d0ba5aec">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=98741d46">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4473,23 +4466,15 @@ the input of <code>fc2</code> now includes the change to <code>fc1</code>. To ge
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">quantized_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)],</span>
-<span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">quantized_shift</span> <span class="o">=</span> <span class="n">shift</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span><span class="n">inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))</span>
 
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">quantized_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">quantized_shift</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-6">quantized_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[InputActivations("quantized")],
-)
+<div class="clipboard-copy-txt" id="cell-6">quantized_shift = shift().orchestrate(inputs=InputActivations("quantized"))
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, quantized_spec, graph=graph)</div>
+ff.layerwise_optimize(model, data, quantized_shift, graph=graph)</div>
 </div>
 </div>
 </div>
@@ -4519,7 +4504,7 @@ shift(fc3): input mean 0.993
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=bba5bbc9">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=41852aca">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4537,7 +4522,7 @@ it:</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=544d2671">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=cf552364">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4555,9 +4540,9 @@ it:</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">quantized_spec</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">quantized_shift</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-7">show_program(model, graph, quantized_spec)</div>
+<div class="clipboard-copy-txt" id="cell-7">show_program(model, graph, quantized_shift)</div>
 </div>
 </div>
 </div>
@@ -4576,7 +4561,7 @@ it:</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=89d3209d">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0669420d">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4592,15 +4577,16 @@ only one tensor that is made from the data, such as a mean. So we let the algori
 that part, and give the data preparation to orchestration. You write the algorithm with the
 expectation that it gets a tensor, for example "a statistic of the input of the layer", and a
 second function makes that tensor from the batches.</p>
-<p>A <code>FlowOp</code> holds this second function and the data that it reads. It takes the place of the
-data in <code>flows</code>. The function gets the batches through its argument <code>activations</code>, and the
-algorithm gets what the function gives back. Our new <code>shift</code> adds this tensor to the bias.</p>
+<p>A <code>FlowOp</code> holds this second function and the data that it uses. It takes the place of the
+flow in <code>ff.orchestration.data</code>. The function gets the batches through its argument
+<code>activations</code>, and the algorithm gets what the function gives back. Our new <code>shift</code> adds this
+tensor to the bias.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9c33650a">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=f029bbf6">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4622,37 +4608,33 @@ algorithm gets what the function gives back. Our new <code>shift</code> adds thi
     <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">_unpack</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span> <span class="k">for</span> <span class="n">batch</span> <span class="ow">in</span> <span class="n">activations</span><span class="p">])</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
 
 
+<span class="nd">@ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">algorithm</span><span class="p">(</span>
+    <span class="n">module</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">target</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">),</span>
+    <span class="n">statistic</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">data</span><span class="p">(</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))),</span>
+<span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">shift</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">statistic</span><span class="p">):</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"shift(</span><span class="si">{</span><span class="n">names</span><span class="p">[</span><span class="n">module</span><span class="p">]</span><span class="si">}</span><span class="s2">): statistic </span><span class="si">{</span><span class="n">statistic</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">module</span><span class="o">.</span><span class="n">bias</span> <span class="o">+=</span> <span class="n">statistic</span>
 
 
-<span class="n">mean_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))],</span>
-<span class="p">)</span>
-
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">mean_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">shift</span><span class="p">(),</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-8">def mean(activations):
     return torch.cat([_unpack(batch) for batch in activations]).mean()
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    statistic=ff.orchestration.data(FlowOp(mean, activations=InputActivations("quantized"))),
+)
 def shift(module, statistic):
     print(f"shift({names[module]}): statistic {statistic:.3f}")
     module.bias += statistic
 
 
-mean_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(mean, activations=InputActivations("quantized"))],
-)
-
 model, graph = make_model()
-ff.layerwise_optimize(model, data, mean_spec, graph=graph)</div>
+ff.layerwise_optimize(model, data, shift(), graph=graph)</div>
 </div>
 </div>
 </div>
@@ -4688,20 +4670,21 @@ shift(fc2): statistic 0.242
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=5d86dc46">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0d988df6">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <p>Now we want another statistic: the largest absolute value of the input, in place of the mean.
-We write a new function for it, and give it to the <code>FlowOp</code>. <code>shift</code> does not change.</p>
+We write a new function for it, and give it to <code>orchestrate</code> in a <code>FlowOp</code>. <code>shift</code> does not
+change.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=7a36e20e">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b29d83cc">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4723,27 +4706,23 @@ We write a new function for it, and give it to the <code>FlowOp</code>. <code>sh
     <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">_unpack</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span> <span class="k">for</span> <span class="n">batch</span> <span class="ow">in</span> <span class="n">activations</span><span class="p">])</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
 
 
-<span class="n">absmax_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">absmax</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))],</span>
+<span class="n">absmax_shift</span> <span class="o">=</span> <span class="n">shift</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>
+    <span class="n">statistic</span><span class="o">=</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">absmax</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))</span>
 <span class="p">)</span>
 
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">absmax_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">absmax_shift</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-9">def absmax(activations):
     return torch.cat([_unpack(batch) for batch in activations]).abs().max()
 
 
-absmax_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(absmax, activations=InputActivations("quantized"))],
+absmax_shift = shift().orchestrate(
+    statistic=FlowOp(absmax, activations=InputActivations("quantized"))
 )
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, absmax_spec, graph=graph)</div>
+ff.layerwise_optimize(model, data, absmax_shift, graph=graph)</div>
 </div>
 </div>
 </div>
@@ -4773,7 +4752,7 @@ shift(fc3): statistic 7.895
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=93683431">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8f521a3f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4790,7 +4769,7 @@ works on a Hessian, and a <code>FlowOp</code> makes the Hessian from the inputs 
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ff90094f">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=a1aaa746">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4808,9 +4787,9 @@ works on a Hessian, and a <code>FlowOp</code> makes the Hessian from the inputs 
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">absmax_spec</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">absmax_shift</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-10">show_program(model, graph, absmax_spec)</div>
+<div class="clipboard-copy-txt" id="cell-10">show_program(model, graph, absmax_shift)</div>
 </div>
 </div>
 </div>
@@ -4829,7 +4808,7 @@ works on a Hessian, and a <code>FlowOp</code> makes the Hessian from the inputs 
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e2a2b802">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b6fe5a41">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4847,7 +4826,8 @@ only the statistics, and no algorithm runs before the last chunk.</p>
 <p>That works only if orchestration can be sure of these points, for each algorithm:</p>
 <ol>
 <li><strong>The algorithm gets only prepared data.</strong> Orchestration keeps nothing else from one chunk
-to the next, so an algorithm cannot get all batches. Each item in <code>flows</code> must be a <code>FlowOp</code>.</li>
+to the next, so an algorithm cannot get all batches. The data of each data parameter must
+be a <code>FlowOp</code>.</li>
 <li><strong>Two statistics can be joined.</strong> Orchestration must know how to join the statistic of a
 chunk with the statistic of the chunks before it. The <code>FlowOp</code> must have a <code>combine</code>.</li>
 <li><strong>The data comes from the original model.</strong> Only <code>"original"</code> flows are possible. The
@@ -4870,7 +4850,7 @@ does not change.</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=bb7cc838">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=560e6b40">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4890,27 +4870,23 @@ does not change.</p>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">fastforward.orchestration</span><span class="w"> </span><span class="kn">import</span> <span class="n">OrchestrationConfig</span>
 
-<span class="n">chunked_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">absmax</span><span class="p">,</span> <span class="n">combine</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">maximum</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">))],</span>
+<span class="n">chunked_shift</span> <span class="o">=</span> <span class="n">shift</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>
+    <span class="n">statistic</span><span class="o">=</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">absmax</span><span class="p">,</span> <span class="n">combine</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">maximum</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">))</span>
 <span class="p">)</span>
 <span class="n">chunks</span> <span class="o">=</span> <span class="n">OrchestrationConfig</span><span class="p">(</span><span class="n">chunk_size</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">chunked_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">chunked_shift</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-11">from fastforward.orchestration import OrchestrationConfig
 
-chunked_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(absmax, combine=torch.maximum, activations=InputActivations("original"))],
+chunked_shift = shift().orchestrate(
+    statistic=FlowOp(absmax, combine=torch.maximum, activations=InputActivations("original"))
 )
 chunks = OrchestrationConfig(chunk_size=2)
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, chunked_spec, graph=graph, config=chunks)</div>
+ff.layerwise_optimize(model, data, chunked_shift, graph=graph, config=chunks)</div>
 </div>
 </div>
 </div>
@@ -4923,7 +4899,13 @@ ff.layerwise_optimize(model, data, chunked_spec, graph=graph, config=chunks)</di
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>    run fc1 (quantization off)
-    run fc1 (quantization off)
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>    run fc1 (quantization off)
     run fc2 (quantization off)
     run fc2 (quantization off)
     run fc1 (quantization off)
@@ -4940,7 +4922,7 @@ shift(fc3): statistic 0.899
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1c1b5444">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0e7abcf7">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4954,7 +4936,7 @@ steps before <code>EndOfChunk</code> one time for each chunk, and the steps afte
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=cf3521e0">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b1aec2be">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4972,9 +4954,9 @@ steps before <code>EndOfChunk</code> one time for each chunk, and the steps afte
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">chunked_spec</span><span class="p">,</span> <span class="n">chunked</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">show_program</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">chunked_shift</span><span class="p">,</span> <span class="n">chunked</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-12">show_program(model, graph, chunked_spec, chunked=True)</div>
+<div class="clipboard-copy-txt" id="cell-12">show_program(model, graph, chunked_shift, chunked=True)</div>
 </div>
 </div>
 </div>
@@ -4993,7 +4975,7 @@ steps before <code>EndOfChunk</code> one time for each chunk, and the steps afte
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c5e08386">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b82e4589">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5006,7 +4988,7 @@ stops with an error:</p>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9c169f79">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=182e42b6">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5024,27 +5006,23 @@ stops with an error:</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">quantized_chunks_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">absmax</span><span class="p">,</span> <span class="n">combine</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">maximum</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))],</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">quantized_chunked_shift</span> <span class="o">=</span> <span class="n">shift</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>
+    <span class="n">statistic</span><span class="o">=</span><span class="n">FlowOp</span><span class="p">(</span><span class="n">absmax</span><span class="p">,</span> <span class="n">combine</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">maximum</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))</span>
 <span class="p">)</span>
 
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
 <span class="k">try</span><span class="p">:</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">quantized_chunks_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">quantized_chunked_shift</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
 <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-13">quantized_chunks_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(absmax, combine=torch.maximum, activations=InputActivations("quantized"))],
+<div class="clipboard-copy-txt" id="cell-13">quantized_chunked_shift = shift().orchestrate(
+    statistic=FlowOp(absmax, combine=torch.maximum, activations=InputActivations("quantized"))
 )
 
 model, graph = make_model()
 try:
-    ff.layerwise_optimize(model, data, quantized_chunks_spec, graph=graph, config=chunks)
+    ff.layerwise_optimize(model, data, quantized_chunked_shift, graph=graph, config=chunks)
 except ValueError as error:
     print(error)</div>
 </div>
@@ -5066,7 +5044,7 @@ except ValueError as error:
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c3e7e248">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b8962df3">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5081,7 +5059,7 @@ one time, after the last chunk. <code>shift</code> still gets one tensor: the me
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=8fe89de0">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=521cf0ea">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5112,21 +5090,17 @@ one time, after the last chunk. <code>shift</code> still gets one tensor: the me
     <span class="k">return</span> <span class="n">totals</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">totals</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
 
 
-<span class="n">chunked_mean_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span>
-        <span class="n">FlowOp</span><span class="p">(</span>
-            <span class="n">sum_and_count</span><span class="p">,</span>
-            <span class="n">combine</span><span class="o">=</span><span class="n">add</span><span class="p">,</span>
-            <span class="n">finalize</span><span class="o">=</span><span class="n">divide</span><span class="p">,</span>
-            <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span>
-        <span class="p">)</span>
-    <span class="p">],</span>
+<span class="n">chunked_mean_shift</span> <span class="o">=</span> <span class="n">shift</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>
+    <span class="n">statistic</span><span class="o">=</span><span class="n">FlowOp</span><span class="p">(</span>
+        <span class="n">sum_and_count</span><span class="p">,</span>
+        <span class="n">combine</span><span class="o">=</span><span class="n">add</span><span class="p">,</span>
+        <span class="n">finalize</span><span class="o">=</span><span class="n">divide</span><span class="p">,</span>
+        <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span>
+    <span class="p">)</span>
 <span class="p">)</span>
 
 <span class="n">model</span><span class="p">,</span> <span class="n">graph</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span>
-<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">chunked_mean_spec</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
+<span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">chunked_mean_shift</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="n">graph</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-14">def sum_and_count(activations):
     values = torch.cat([_unpack(batch) for batch in activations])
@@ -5141,21 +5115,17 @@ def divide(totals):
     return totals[0] / totals[1]
 
 
-chunked_mean_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[
-        FlowOp(
-            sum_and_count,
-            combine=add,
-            finalize=divide,
-            activations=InputActivations("original"),
-        )
-    ],
+chunked_mean_shift = shift().orchestrate(
+    statistic=FlowOp(
+        sum_and_count,
+        combine=add,
+        finalize=divide,
+        activations=InputActivations("original"),
+    )
 )
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, chunked_mean_spec, graph=graph, config=chunks)</div>
+ff.layerwise_optimize(model, data, chunked_mean_shift, graph=graph, config=chunks)</div>
 </div>
 </div>
 </div>
@@ -5185,7 +5155,7 @@ shift(fc3): statistic 0.157
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=23d157db">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=989530fd">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5195,34 +5165,38 @@ shift(fc3): statistic 0.157
 batches in memory at the same time. Now the memory use depends on the size of a chunk, and not
 on the size of the calibration data. GPTQ gets its Hessian in the same way: each chunk adds
 to a sum, and <code>finalize</code> makes the Hessian.</p>
-<h2 id="algorithm-recipes">Algorithm recipes<a class="anchor-link" href="#algorithm-recipes">¶</a></h2><p>FastForward already has a number of algorithms in <code>ff.algorithms</code>. Each one is registered with
-<code>ff.orchestration.register</code>, which stores its target and its flows. So you do not have to
-write an <code>AlgorithmSpec</code> for them: you give <code>ff.layerwise_optimize</code> the algorithm itself.</p>
+<h2 id="algorithm-recipes">Algorithm recipes<a class="anchor-link" href="#algorithm-recipes">¶</a></h2><p>FastForward already has a number of algorithms in <code>ff.algorithms</code>. Each one is made with
+<code>ff.orchestration.algorithm</code>, in the same way as <code>shift</code>: a function that changes a layer, a
+target that finds the layers, and the data that the function needs. The tags of each algorithm
+have a default target and default data. So you only make an instance of the algorithm, and give
+it to <code>ff.layerwise_optimize</code>.</p>
 <div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">algorithm</span> <span class="ow">in</span> <span class="p">[</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">gptq</span><span class="p">,</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">,</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="p">,</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">,</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">,</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">gptq</span><span class="p">(),</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">(),</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="p">(),</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">(),</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">(),</span>
 <span class="p">]:</span>
-    <span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">algorithm</span><span class="p">)</span>
+    <span class="n">ff</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">algorithm</span><span class="p">,</span> <span class="n">sample_args</span><span class="o">=</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">],))</span>
 </pre></div>
-<p>Each algorithm is made in the same way as <code>shift</code>: a function that changes a layer, a target
-that finds the layers, and the data that the function needs. Below is how each one is defined.
-The data choice is the interesting part, because it sets the loss that the algorithm
-minimizes. We write <code>x</code> for the input of a layer in the original model, and <code>x'</code> for its input
-in the quantized model.</p>
+<p>The parameters after the <code>*</code> of the function of an algorithm are its <em>hyperparameters</em>, and
+they have no tag. You give them when you make the instance, for example
+<code>ff.algorithms.gptq(block_size=64)</code>. To change the target or the data, use <code>orchestrate</code>, as
+with <code>shift</code>.</p>
+<p>Below are the default data of each algorithm, and the other data choices that make sense. The
+data choice is the interesting part, because it sets the loss that the algorithm minimizes. We
+write <code>x</code> for the input of a layer in the original model, and <code>x'</code> for its input in the
+quantized model.</p>
 <h3 id="gptq">GPTQ<a class="anchor-link" href="#gptq">¶</a></h3><p>GPTQ works on a Hessian of the inputs of each layer. A <code>FlowOp</code> makes it in chunks: each chunk
 adds to a sum and a count, and <code>finalize</code> divides. The Hessian can come from <code>x</code> or from <code>x'</code>.
 With <code>x</code>, each layer keeps its own output on the original data, and all Hessians can be made in
-one pass. With <code>x'</code>, each layer sees the errors of the layers before it. The registered recipe
-uses <code>x</code>.</p>
+one pass. With <code>x'</code>, each layer gets the errors of the layers before it. The default is <code>x</code>.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=a895bd22">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=235e7e00">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5258,15 +5232,9 @@ uses <code>x</code>.</p>
     <span class="p">)</span>
 
 
-<span class="n">gptq_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># Hessian of x</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">gptq</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span> <span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedConv2d</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">hessian</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">))],</span>
-<span class="p">)</span>
-<span class="n">gptq_quantized_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># Hessian of x'</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">gptq</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span> <span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedConv2d</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">hessian</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))],</span>
+<span class="n">gptq</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">gptq</span><span class="p">()</span>  <span class="c1"># Hessian of x</span>
+<span class="n">gptq_quantized</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">gptq</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>  <span class="c1"># Hessian of x'</span>
+    <span class="n">hessian</span><span class="o">=</span><span class="n">hessian</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))</span>
 <span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-15">from fastforward.algorithms.hessian_calculation import (
@@ -5287,15 +5255,9 @@ def hessian(activations):
     )
 
 
-gptq_spec = AlgorithmSpec(  # Hessian of x
-    fn=ff.algorithms.gptq,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[hessian(InputActivations("original"))],
-)
-gptq_quantized_spec = AlgorithmSpec(  # Hessian of x'
-    fn=ff.algorithms.gptq,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[hessian(InputActivations("quantized"))],
+gptq = ff.algorithms.gptq()  # Hessian of x
+gptq_quantized = ff.algorithms.gptq().orchestrate(  # Hessian of x'
+    hessian=hessian(InputActivations("quantized"))
 )</div>
 </div>
 </div>
@@ -5303,24 +5265,25 @@ gptq_quantized_spec = AlgorithmSpec(  # Hessian of x'
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=2d80857a">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=220978a6">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="adaround">AdaRound<a class="anchor-link" href="#adaround">¶</a></h3><p>AdaRound learns if each weight rounds up or down. It reads two flows: the inputs that make the
-target output of the original layer, and the inputs that the quantized layer runs on. Three
-choices make sense. <code>(x, x)</code> makes the quantized layer match the original layer on the original
-data. <code>(x', x')</code> does the same on the quantized data. <code>(x, x')</code> compares the quantized layer on
-<code>x'</code> with the original layer on <code>x</code>, so the layer also corrects the errors of the layers before
-it. The registered recipe uses <code>(x, x')</code>.</p>
+<h3 id="adaround">AdaRound<a class="anchor-link" href="#adaround">¶</a></h3><p>AdaRound learns if each weight rounds up or down. It has two data parameters:
+<code>original_inputs</code>, the inputs that make the target output of the original layer, and
+<code>quantized_inputs</code>, the inputs that the quantized layer runs on. Three choices make sense.
+<code>(x, x)</code> makes the quantized layer match the original layer on the original data. <code>(x', x')</code>
+does the same on the quantized data. <code>(x, x')</code> compares the quantized layer on <code>x'</code> with the
+original layer on <code>x</code>, so the layer also corrects the errors of the layers before it. The
+default is <code>(x, x')</code>.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=daa76d90">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=715f716e">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5338,36 +5301,20 @@ it. The registered recipe uses <code>(x, x')</code>.</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">adaround_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># (x, x')</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span> <span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedConv2d</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span> <span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)],</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">adaround</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">()</span>  <span class="c1"># (x, x')</span>
+<span class="n">adaround_original</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>  <span class="c1"># (x, x)</span>
+    <span class="n">quantized_inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)</span>
 <span class="p">)</span>
-<span class="n">adaround_original_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># (x, x)</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span> <span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedConv2d</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span> <span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)],</span>
-<span class="p">)</span>
-<span class="n">adaround_quantized_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># (x', x')</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="p">(</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span> <span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedConv2d</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">),</span> <span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)],</span>
+<span class="n">adaround_quantized</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adaround</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>  <span class="c1"># (x', x')</span>
+    <span class="n">original_inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)</span>
 <span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-16">adaround_spec = AlgorithmSpec(  # (x, x')
-    fn=ff.algorithms.adaround,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("original"), InputActivations("quantized")],
+<div class="clipboard-copy-txt" id="cell-16">adaround = ff.algorithms.adaround()  # (x, x')
+adaround_original = ff.algorithms.adaround().orchestrate(  # (x, x)
+    quantized_inputs=InputActivations("original")
 )
-adaround_original_spec = AlgorithmSpec(  # (x, x)
-    fn=ff.algorithms.adaround,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("original"), InputActivations("original")],
-)
-adaround_quantized_spec = AlgorithmSpec(  # (x', x')
-    fn=ff.algorithms.adaround,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("quantized"), InputActivations("quantized")],
+adaround_quantized = ff.algorithms.adaround().orchestrate(  # (x', x')
+    original_inputs=InputActivations("quantized")
 )</div>
 </div>
 </div>
@@ -5375,25 +5322,26 @@ adaround_quantized_spec = AlgorithmSpec(  # (x', x')
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=f6009d6f">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=93cf979b">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="adascale">AdaScale<a class="anchor-link" href="#adascale">¶</a></h3><p>AdaScale learns a scale and a clip range for each weight. It reads the same two flows as
-AdaRound, so it has the same three choices. It changes a whole decoder layer of a Hugging Face
-causal language model, so its target is an <code>mpath</code> query in place of a layer type. The
-registered recipe uses <code>(x, x')</code>.</p>
+<h3 id="adascale">AdaScale<a class="anchor-link" href="#adascale">¶</a></h3><p>AdaScale learns a scale and a clip range for each weight. It has the same two data parameters
+as AdaRound, so it has the same three choices. It changes a whole decoder layer of a Hugging
+Face causal language model, so its default target is the <code>mpath</code> query <code>"model/layers/*"</code> in
+place of a layer type. For a model with other module names, give <code>orchestrate</code> another
+<code>module</code>. The default is <code>(x, x')</code>.</p>
 <p><code>adascale_hessian</code> learns the same parameters, but on one layer at a time, and on a Hessian in
 place of the batches. So it has the same two choices as GPTQ, and it can run on chunks. The
-registered recipe uses the Hessian of <code>x</code>.</p>
+default is the Hessian of <code>x</code>.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=55bf397a">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=87dd3f38">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5411,56 +5359,28 @@ registered recipe uses the Hessian of <code>x</code>.</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">adascale_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># (x, x')</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">mpath</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"model/layers/*"</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span> <span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)],</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">adascale</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">()</span>  <span class="c1"># (x, x')</span>
+<span class="n">adascale_original</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>  <span class="c1"># (x, x)</span>
+    <span class="n">quantized_inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)</span>
 <span class="p">)</span>
-<span class="n">adascale_original_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># (x, x)</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">mpath</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"model/layers/*"</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span> <span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)],</span>
+<span class="n">adascale_quantized</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>  <span class="c1"># (x', x')</span>
+    <span class="n">original_inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)</span>
 <span class="p">)</span>
-<span class="n">adascale_quantized_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># (x', x')</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">mpath</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"model/layers/*"</span><span class="p">),</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">),</span> <span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">)],</span>
-<span class="p">)</span>
-<span class="n">adascale_hessian_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># Hessian of x</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">hessian</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">))],</span>
-<span class="p">)</span>
-<span class="n">adascale_hessian_quantized_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>  <span class="c1"># Hessian of x'</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">hessian</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))],</span>
+<span class="n">adascale_hessian</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">()</span>  <span class="c1"># Hessian of x</span>
+<span class="n">adascale_hessian_quantized</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span>  <span class="c1"># Hessian of x'</span>
+    <span class="n">hessian</span><span class="o">=</span><span class="n">hessian</span><span class="p">(</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"quantized"</span><span class="p">))</span>
 <span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-17">adascale_spec = AlgorithmSpec(  # (x, x')
-    fn=ff.algorithms.adascale,
-    target=ff.mpath.query("model/layers/*"),
-    flows=[InputActivations("original"), InputActivations("quantized")],
+<div class="clipboard-copy-txt" id="cell-17">adascale = ff.algorithms.adascale()  # (x, x')
+adascale_original = ff.algorithms.adascale().orchestrate(  # (x, x)
+    quantized_inputs=InputActivations("original")
 )
-adascale_original_spec = AlgorithmSpec(  # (x, x)
-    fn=ff.algorithms.adascale,
-    target=ff.mpath.query("model/layers/*"),
-    flows=[InputActivations("original"), InputActivations("original")],
+adascale_quantized = ff.algorithms.adascale().orchestrate(  # (x', x')
+    original_inputs=InputActivations("quantized")
 )
-adascale_quantized_spec = AlgorithmSpec(  # (x', x')
-    fn=ff.algorithms.adascale,
-    target=ff.mpath.query("model/layers/*"),
-    flows=[InputActivations("quantized"), InputActivations("quantized")],
-)
-adascale_hessian_spec = AlgorithmSpec(  # Hessian of x
-    fn=ff.algorithms.adascale_hessian,
-    target=ff.nn.QuantizedLinear,
-    flows=[hessian(InputActivations("original"))],
-)
-adascale_hessian_quantized_spec = AlgorithmSpec(  # Hessian of x'
-    fn=ff.algorithms.adascale_hessian,
-    target=ff.nn.QuantizedLinear,
-    flows=[hessian(InputActivations("quantized"))],
+adascale_hessian = ff.algorithms.adascale_hessian()  # Hessian of x
+adascale_hessian_quantized = ff.algorithms.adascale_hessian().orchestrate(  # Hessian of x'
+    hessian=hessian(InputActivations("quantized"))
 )</div>
 </div>
 </div>
@@ -5468,22 +5388,25 @@ adascale_hessian_quantized_spec = AlgorithmSpec(  # Hessian of x'
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0cdc6bbd">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=65f9efa2">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h3 id="yaqa">YAQA<a class="anchor-link" href="#yaqa">¶</a></h3><p>YAQA works on two Kronecker factors of the Hessian of the model loss, not of the layer output.
-Its <code>FlowOp</code> reads two flows: the original inputs <code>x</code> of the layer, and a <code>Gradient</code> of a loss
+Its <code>FlowOp</code> uses two flows: the original inputs <code>x</code> of the layer, and a <code>Gradient</code> of a loss
 on the outputs of the original model at the layer. A <code>combine</code> and a <code>finalize</code> let it run on
 chunks.</p>
+<p>The default <code>ModelOutputs</code> selects the <code>logits</code> of the model output, like that of a Hugging
+Face model. A model that gives the logits as a tensor, like our MLP, needs a <code>ModelOutputs</code>
+without a <code>select</code>.</p>
 </div>
 </div>
 </div>
 </div>
 <div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=545ab311">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=1fffdb45">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -5515,11 +5438,7 @@ chunks.</p>
     <span class="n">inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s2">"original"</span><span class="p">),</span>
     <span class="n">gradients</span><span class="o">=</span><span class="n">Gradient</span><span class="p">(</span><span class="n">sampled_nll</span><span class="p">,</span> <span class="n">logits</span><span class="o">=</span><span class="n">ModelOutputs</span><span class="p">(</span><span class="s2">"original"</span><span class="p">)),</span>
 <span class="p">)</span>
-<span class="n">yaqa_spec</span> <span class="o">=</span> <span class="n">AlgorithmSpec</span><span class="p">(</span>
-    <span class="n">fn</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="p">,</span>
-    <span class="n">target</span><span class="o">=</span><span class="n">ff</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">QuantizedLinear</span><span class="p">,</span>
-    <span class="n">flows</span><span class="o">=</span><span class="p">[</span><span class="n">yaqa_factors</span><span class="p">],</span>
-<span class="p">)</span>
+<span class="n">yaqa</span> <span class="o">=</span> <span class="n">ff</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="p">()</span><span class="o">.</span><span class="n">orchestrate</span><span class="p">(</span><span class="n">factors</span><span class="o">=</span><span class="n">yaqa_factors</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-18">from fastforward.algorithms.yaqa import (
     calculate_kronecker_factors,
@@ -5535,18 +5454,14 @@ yaqa_factors = FlowOp(
     inputs=InputActivations("original"),
     gradients=Gradient(sampled_nll, logits=ModelOutputs("original")),
 )
-yaqa_spec = AlgorithmSpec(
-    fn=ff.algorithms.yaqa,
-    target=ff.nn.QuantizedLinear,
-    flows=[yaqa_factors],
-)</div>
+yaqa = ff.algorithms.yaqa().orchestrate(factors=yaqa_factors)</div>
 </div>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=416703de">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1cba1af9">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>

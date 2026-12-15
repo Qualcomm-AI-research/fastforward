@@ -9,7 +9,7 @@ from typing import override
 
 import torch
 
-from fastforward._orchestration import registry
+from fastforward._orchestration.algorithm import Algorithm, subgraph_specs
 from fastforward._orchestration.data_flow import ORIGINAL, QUANTIZED
 from fastforward._orchestration.graph_module import (
     AttributeRef,
@@ -24,6 +24,7 @@ from fastforward._orchestration.instruction_engine import (
     EndOfChunk,
     InstructionPasses,
     RunDelegate,
+    _fmt_callable,
     lifetime_management_pass,
 )
 from fastforward._orchestration.scheduler import schedule
@@ -67,8 +68,7 @@ def describe(instruction: object, names: dict[torch.nn.Module, str]) -> tuple[st
             if instruction.module is None:
                 target = ", ".join(sorted({ref_name(ref) for ref, _ in instruction.targets}))
             else:
-                name = getattr(instruction.fn, "__name__", "algorithm")
-                target = f"{name}({names[instruction.module]})"
+                target = f"{_fmt_callable(instruction.fn)}({names[instruction.module]})"
             models = ", ".join(sorted({stream(bundle.context) for bundle in instruction.bundles}))
             return kind, target, reads, models
         case DeleteRegisterEntries():
@@ -142,15 +142,15 @@ class ProgramTable:
 def show_program(
     model: torch.nn.Module,
     graph: GraphModule,
-    spec: registry.AlgorithmSpec,
+    algorithm: Algorithm,
     *,
     chunked: bool = False,
 ) -> ProgramTable:
-    """The program that `layerwise_optimize` runs for `spec`, as a table.
+    """The program that `layerwise_optimize` runs for `algorithm`, as a table.
 
     Set `chunked` for the program of a run with `OrchestrationConfig(chunk_size=...)`.
     """
-    graph, specs = reduce_resolution(graph, registry.resolve(model, specs=[spec]))
+    graph, specs = reduce_resolution(graph, subgraph_specs(model, [algorithm]))
     names = {module: name for name, module in model.named_modules()}
     program = InstructionPasses.apply(
         schedule(graph, specs, chunked=chunked), [lifetime_management_pass]

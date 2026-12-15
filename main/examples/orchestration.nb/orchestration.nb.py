@@ -41,7 +41,6 @@ import torch
 
 from fastforward._orchestration.trace import trace
 from fastforward.orchestration import (
-    AlgorithmSpec,
     FlowOp,
     Gradient,
     InputActivations,
@@ -130,10 +129,12 @@ def make_model():
 #   data. The original model is the full-precision model from before the run: quantization is
 #   off, and each layer has the weights that it had before any algorithm changed them.
 #
-# An `AlgorithmSpec` holds this. `fn=look` is the function. `target` gives the layers:
-# `ff.nn.QuantizedLinear` selects all layers of that type. `flows` is the list of data
-# that the function gets, one item for each argument after `module`:
-# `InputActivations("original")` is the input of the layer in the original model.
+# The decorator `ff.orchestration.algorithm` holds this. It gives each parameter of `look` a
+# *tag*, by name. `ff.orchestration.target` tags the layers: `ff.nn.QuantizedLinear` selects all
+# layers of that type. `ff.orchestration.data` tags the data that a parameter gets:
+# `InputActivations("original")` is the input of the layer in the original model. The decorator
+# makes `look` an algorithm. `look()` makes an instance of it, and we give that instance to
+# `ff.layerwise_optimize`.
 #
 # `inputs` holds one item for each batch. Orchestration does not know ahead of time how a module
 # is called. A module can be one layer, or a part of the model such as a decoder block, with many
@@ -149,19 +150,17 @@ def _unpack(inputs):
     return args[0]
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    inputs=ff.orchestration.data(InputActivations("original")),
+)
 def look(module, inputs):
     batch = _unpack(next(iter(inputs)))
     print(f"look({names[module]}): {len(inputs)} batches of shape {tuple(batch.shape)}")
 
 
-spec = AlgorithmSpec(
-    fn=look,
-    target=ff.nn.QuantizedLinear,
-    flows=[InputActivations("original")],
-)
-
 model, graph = make_model()
-ff.layerwise_optimize(model, data, spec, graph=graph)
+ff.layerwise_optimize(model, data, look(), graph=graph)
 
 # %% [markdown]
 # Quantization is off in each call, because the algorithm asked for data of the original
@@ -179,7 +178,7 @@ ff.layerwise_optimize(model, data, spec, graph=graph)
 # instructions of the run above:
 
 # %%
-show_program(model, graph, spec)
+show_program(model, graph, look())
 
 # %% [markdown]
 # This is the same order as in the log above. Each row is one step. The *instruction* column
@@ -202,20 +201,18 @@ show_program(model, graph, spec)
 
 
 # %%
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    inputs=ff.orchestration.data(InputActivations("original")),
+)
 def shift(module, inputs):
     mean = torch.cat([_unpack(batch) for batch in inputs]).mean()
     print(f"shift({names[module]}): input mean {mean:.3f}")
     module.bias += 1.0
 
 
-original_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[InputActivations("original")],
-)
-
 model, graph = make_model()
-ff.layerwise_optimize(model, data, original_spec, graph=graph)
+ff.layerwise_optimize(model, data, shift(), graph=graph)
 
 # %% [markdown]
 # The original model is the model from before the run, so the new bias of `fc1` does not arrive
@@ -227,17 +224,14 @@ ff.layerwise_optimize(model, data, original_spec, graph=graph)
 # An algorithm can also get data from the *quantized* model: the model as it is now.
 # Quantization is on, and each layer that the algorithm already changed has its new weights. So
 # the input of `fc2` now includes the change to `fc1`. To get this data, we change one word:
-# `"original"` becomes `"quantized"`.
+# `"original"` becomes `"quantized"`. We do not write `shift` again: `orchestrate` gives a new
+# instance of `shift` with other data for `inputs`.
 
 # %%
-quantized_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[InputActivations("quantized")],
-)
+quantized_shift = shift().orchestrate(inputs=InputActivations("quantized"))
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, quantized_spec, graph=graph)
+ff.layerwise_optimize(model, data, quantized_shift, graph=graph)
 
 # %% [markdown]
 # The input mean of `fc1` is the same: it is the input of the model. But `fc2` and `fc3` now get
@@ -250,7 +244,7 @@ ff.layerwise_optimize(model, data, quantized_spec, graph=graph)
 # it:
 
 # %%
-show_program(model, graph, quantized_spec)
+show_program(model, graph, quantized_shift)
 
 # %% [markdown]
 # Compare it with the first program: the `RunDelegate` of `shift` on a layer now comes before
@@ -267,9 +261,10 @@ show_program(model, graph, quantized_spec)
 # expectation that it gets a tensor, for example "a statistic of the input of the layer", and a
 # second function makes that tensor from the batches.
 #
-# A `FlowOp` holds this second function and the data that it reads. It takes the place of the
-# data in `flows`. The function gets the batches through its argument `activations`, and the
-# algorithm gets what the function gives back. Our new `shift` adds this tensor to the bias.
+# A `FlowOp` holds this second function and the data that it uses. It takes the place of the
+# flow in `ff.orchestration.data`. The function gets the batches through its argument
+# `activations`, and the algorithm gets what the function gives back. Our new `shift` adds this
+# tensor to the bias.
 
 
 # %%
@@ -277,23 +272,22 @@ def mean(activations):
     return torch.cat([_unpack(batch) for batch in activations]).mean()
 
 
+@ff.orchestration.algorithm(
+    module=ff.orchestration.target(ff.nn.QuantizedLinear),
+    statistic=ff.orchestration.data(FlowOp(mean, activations=InputActivations("quantized"))),
+)
 def shift(module, statistic):
     print(f"shift({names[module]}): statistic {statistic:.3f}")
     module.bias += statistic
 
 
-mean_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(mean, activations=InputActivations("quantized"))],
-)
-
 model, graph = make_model()
-ff.layerwise_optimize(model, data, mean_spec, graph=graph)
+ff.layerwise_optimize(model, data, shift(), graph=graph)
 
 # %% [markdown]
 # Now we want another statistic: the largest absolute value of the input, in place of the mean.
-# We write a new function for it, and give it to the `FlowOp`. `shift` does not change.
+# We write a new function for it, and give it to `orchestrate` in a `FlowOp`. `shift` does not
+# change.
 
 
 # %%
@@ -301,14 +295,12 @@ def absmax(activations):
     return torch.cat([_unpack(batch) for batch in activations]).abs().max()
 
 
-absmax_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(absmax, activations=InputActivations("quantized"))],
+absmax_shift = shift().orchestrate(
+    statistic=FlowOp(absmax, activations=InputActivations("quantized"))
 )
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, absmax_spec, graph=graph)
+ff.layerwise_optimize(model, data, absmax_shift, graph=graph)
 
 # %% [markdown]
 # The same is true for the data that the function reads. `InputActivations("original")` in the
@@ -320,7 +312,7 @@ ff.layerwise_optimize(model, data, absmax_spec, graph=graph)
 # The program shows the new step:
 
 # %%
-show_program(model, graph, absmax_spec)
+show_program(model, graph, absmax_shift)
 
 # %% [markdown]
 # Step 1 is new. It is also a `RunDelegate`: it makes the statistic `absmax(x)` from all batches
@@ -339,7 +331,8 @@ show_program(model, graph, absmax_spec)
 # That works only if orchestration can be sure of these points, for each algorithm:
 #
 # 1. **The algorithm gets only prepared data.** Orchestration keeps nothing else from one chunk
-#    to the next, so an algorithm cannot get all batches. Each item in `flows` must be a `FlowOp`.
+#    to the next, so an algorithm cannot get all batches. The data of each data parameter must
+#    be a `FlowOp`.
 # 2. **Two statistics can be joined.** Orchestration must know how to join the statistic of a
 #    chunk with the statistic of the chunks before it. The `FlowOp` must have a `combine`.
 # 3. **The data comes from the original model.** Only `"original"` flows are possible. The
@@ -362,15 +355,13 @@ show_program(model, graph, absmax_spec)
 # %%
 from fastforward.orchestration import OrchestrationConfig
 
-chunked_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(absmax, combine=torch.maximum, activations=InputActivations("original"))],
+chunked_shift = shift().orchestrate(
+    statistic=FlowOp(absmax, combine=torch.maximum, activations=InputActivations("original"))
 )
 chunks = OrchestrationConfig(chunk_size=2)
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, chunked_spec, graph=graph, config=chunks)
+ff.layerwise_optimize(model, data, chunked_shift, graph=graph, config=chunks)
 
 # %% [markdown]
 # The log now shows two rounds. In each round the model runs on 2 batches, and only after both
@@ -378,22 +369,20 @@ ff.layerwise_optimize(model, data, chunked_spec, graph=graph, config=chunks)
 # steps before `EndOfChunk` one time for each chunk, and the steps after it one time.
 
 # %%
-show_program(model, graph, chunked_spec, chunked=True)
+show_program(model, graph, chunked_shift, chunked=True)
 
 # %% [markdown]
 # The flow reads the original model here, because of point 3. With the quantized model, the run
 # stops with an error:
 
 # %%
-quantized_chunks_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[FlowOp(absmax, combine=torch.maximum, activations=InputActivations("quantized"))],
+quantized_chunked_shift = shift().orchestrate(
+    statistic=FlowOp(absmax, combine=torch.maximum, activations=InputActivations("quantized"))
 )
 
 model, graph = make_model()
 try:
-    ff.layerwise_optimize(model, data, quantized_chunks_spec, graph=graph, config=chunks)
+    ff.layerwise_optimize(model, data, quantized_chunked_shift, graph=graph, config=chunks)
 except ValueError as error:
     print(error)
 
@@ -418,21 +407,17 @@ def divide(totals):
     return totals[0] / totals[1]
 
 
-chunked_mean_spec = AlgorithmSpec(
-    fn=shift,
-    target=ff.nn.QuantizedLinear,
-    flows=[
-        FlowOp(
-            sum_and_count,
-            combine=add,
-            finalize=divide,
-            activations=InputActivations("original"),
-        )
-    ],
+chunked_mean_shift = shift().orchestrate(
+    statistic=FlowOp(
+        sum_and_count,
+        combine=add,
+        finalize=divide,
+        activations=InputActivations("original"),
+    )
 )
 
 model, graph = make_model()
-ff.layerwise_optimize(model, data, chunked_mean_spec, graph=graph, config=chunks)
+ff.layerwise_optimize(model, data, chunked_mean_shift, graph=graph, config=chunks)
 
 # %% [markdown]
 # The means are the same as in the first run of `shift` on the original model, which had all
@@ -442,34 +427,39 @@ ff.layerwise_optimize(model, data, chunked_mean_spec, graph=graph, config=chunks
 #
 # ## Algorithm recipes
 #
-# FastForward already has a number of algorithms in `ff.algorithms`. Each one is registered with
-# `ff.orchestration.register`, which stores its target and its flows. So you do not have to
-# write an `AlgorithmSpec` for them: you give `ff.layerwise_optimize` the algorithm itself.
+# FastForward already has a number of algorithms in `ff.algorithms`. Each one is made with
+# `ff.orchestration.algorithm`, in the same way as `shift`: a function that changes a layer, a
+# target that finds the layers, and the data that the function needs. The tags of each algorithm
+# have a default target and default data. So you only make an instance of the algorithm, and give
+# it to `ff.layerwise_optimize`.
 #
 # ```python
 # for algorithm in [
-#     ff.algorithms.gptq,
-#     ff.algorithms.adaround,
-#     ff.algorithms.yaqa,
-#     ff.algorithms.adascale,
-#     ff.algorithms.adascale_hessian,
+#     ff.algorithms.gptq(),
+#     ff.algorithms.adaround(),
+#     ff.algorithms.yaqa(),
+#     ff.algorithms.adascale(),
+#     ff.algorithms.adascale_hessian(),
 # ]:
-#     ff.layerwise_optimize(model, data, algorithm)
+#     ff.layerwise_optimize(model, data, algorithm, sample_args=(data[0],))
 # ```
 #
-# Each algorithm is made in the same way as `shift`: a function that changes a layer, a target
-# that finds the layers, and the data that the function needs. Below is how each one is defined.
-# The data choice is the interesting part, because it sets the loss that the algorithm
-# minimizes. We write `x` for the input of a layer in the original model, and `x'` for its input
-# in the quantized model.
+# The parameters after the `*` of the function of an algorithm are its *hyperparameters*, and
+# they have no tag. You give them when you make the instance, for example
+# `ff.algorithms.gptq(block_size=64)`. To change the target or the data, use `orchestrate`, as
+# with `shift`.
+#
+# Below are the default data of each algorithm, and the other data choices that make sense. The
+# data choice is the interesting part, because it sets the loss that the algorithm minimizes. We
+# write `x` for the input of a layer in the original model, and `x'` for its input in the
+# quantized model.
 #
 # ### GPTQ
 #
 # GPTQ works on a Hessian of the inputs of each layer. A `FlowOp` makes it in chunks: each chunk
 # adds to a sum and a count, and `finalize` divides. The Hessian can come from `x` or from `x'`.
 # With `x`, each layer keeps its own output on the original data, and all Hessians can be made in
-# one pass. With `x'`, each layer sees the errors of the layers before it. The registered recipe
-# uses `x`.
+# one pass. With `x'`, each layer gets the errors of the layers before it. The default is `x`.
 
 
 # %%
@@ -491,90 +481,68 @@ def hessian(activations):
     )
 
 
-gptq_spec = AlgorithmSpec(  # Hessian of x
-    fn=ff.algorithms.gptq,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[hessian(InputActivations("original"))],
-)
-gptq_quantized_spec = AlgorithmSpec(  # Hessian of x'
-    fn=ff.algorithms.gptq,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[hessian(InputActivations("quantized"))],
+gptq = ff.algorithms.gptq()  # Hessian of x
+gptq_quantized = ff.algorithms.gptq().orchestrate(  # Hessian of x'
+    hessian=hessian(InputActivations("quantized"))
 )
 
 # %% [markdown]
 # ### AdaRound
 #
-# AdaRound learns if each weight rounds up or down. It reads two flows: the inputs that make the
-# target output of the original layer, and the inputs that the quantized layer runs on. Three
-# choices make sense. `(x, x)` makes the quantized layer match the original layer on the original
-# data. `(x', x')` does the same on the quantized data. `(x, x')` compares the quantized layer on
-# `x'` with the original layer on `x`, so the layer also corrects the errors of the layers before
-# it. The registered recipe uses `(x, x')`.
+# AdaRound learns if each weight rounds up or down. It has two data parameters:
+# `original_inputs`, the inputs that make the target output of the original layer, and
+# `quantized_inputs`, the inputs that the quantized layer runs on. Three choices make sense.
+# `(x, x)` makes the quantized layer match the original layer on the original data. `(x', x')`
+# does the same on the quantized data. `(x, x')` compares the quantized layer on `x'` with the
+# original layer on `x`, so the layer also corrects the errors of the layers before it. The
+# default is `(x, x')`.
 
 # %%
-adaround_spec = AlgorithmSpec(  # (x, x')
-    fn=ff.algorithms.adaround,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("original"), InputActivations("quantized")],
+adaround = ff.algorithms.adaround()  # (x, x')
+adaround_original = ff.algorithms.adaround().orchestrate(  # (x, x)
+    quantized_inputs=InputActivations("original")
 )
-adaround_original_spec = AlgorithmSpec(  # (x, x)
-    fn=ff.algorithms.adaround,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("original"), InputActivations("original")],
-)
-adaround_quantized_spec = AlgorithmSpec(  # (x', x')
-    fn=ff.algorithms.adaround,
-    target=(ff.nn.QuantizedLinear, ff.nn.QuantizedConv2d),
-    flows=[InputActivations("quantized"), InputActivations("quantized")],
+adaround_quantized = ff.algorithms.adaround().orchestrate(  # (x', x')
+    original_inputs=InputActivations("quantized")
 )
 
 # %% [markdown]
 # ### AdaScale
 #
-# AdaScale learns a scale and a clip range for each weight. It reads the same two flows as
-# AdaRound, so it has the same three choices. It changes a whole decoder layer of a Hugging Face
-# causal language model, so its target is an `mpath` query in place of a layer type. The
-# registered recipe uses `(x, x')`.
+# AdaScale learns a scale and a clip range for each weight. It has the same two data parameters
+# as AdaRound, so it has the same three choices. It changes a whole decoder layer of a Hugging
+# Face causal language model, so its default target is the `mpath` query `"model/layers/*"` in
+# place of a layer type. For a model with other module names, give `orchestrate` another
+# `module`. The default is `(x, x')`.
 #
 # `adascale_hessian` learns the same parameters, but on one layer at a time, and on a Hessian in
 # place of the batches. So it has the same two choices as GPTQ, and it can run on chunks. The
-# registered recipe uses the Hessian of `x`.
+# default is the Hessian of `x`.
 
 # %%
-adascale_spec = AlgorithmSpec(  # (x, x')
-    fn=ff.algorithms.adascale,
-    target=ff.mpath.query("model/layers/*"),
-    flows=[InputActivations("original"), InputActivations("quantized")],
+adascale = ff.algorithms.adascale()  # (x, x')
+adascale_original = ff.algorithms.adascale().orchestrate(  # (x, x)
+    quantized_inputs=InputActivations("original")
 )
-adascale_original_spec = AlgorithmSpec(  # (x, x)
-    fn=ff.algorithms.adascale,
-    target=ff.mpath.query("model/layers/*"),
-    flows=[InputActivations("original"), InputActivations("original")],
+adascale_quantized = ff.algorithms.adascale().orchestrate(  # (x', x')
+    original_inputs=InputActivations("quantized")
 )
-adascale_quantized_spec = AlgorithmSpec(  # (x', x')
-    fn=ff.algorithms.adascale,
-    target=ff.mpath.query("model/layers/*"),
-    flows=[InputActivations("quantized"), InputActivations("quantized")],
-)
-adascale_hessian_spec = AlgorithmSpec(  # Hessian of x
-    fn=ff.algorithms.adascale_hessian,
-    target=ff.nn.QuantizedLinear,
-    flows=[hessian(InputActivations("original"))],
-)
-adascale_hessian_quantized_spec = AlgorithmSpec(  # Hessian of x'
-    fn=ff.algorithms.adascale_hessian,
-    target=ff.nn.QuantizedLinear,
-    flows=[hessian(InputActivations("quantized"))],
+adascale_hessian = ff.algorithms.adascale_hessian()  # Hessian of x
+adascale_hessian_quantized = ff.algorithms.adascale_hessian().orchestrate(  # Hessian of x'
+    hessian=hessian(InputActivations("quantized"))
 )
 
 # %% [markdown]
 # ### YAQA
 #
 # YAQA works on two Kronecker factors of the Hessian of the model loss, not of the layer output.
-# Its `FlowOp` reads two flows: the original inputs `x` of the layer, and a `Gradient` of a loss
+# Its `FlowOp` uses two flows: the original inputs `x` of the layer, and a `Gradient` of a loss
 # on the outputs of the original model at the layer. A `combine` and a `finalize` let it run on
 # chunks.
+#
+# The default `ModelOutputs` selects the `logits` of the model output, like that of a Hugging
+# Face model. A model that gives the logits as a tensor, like our MLP, needs a `ModelOutputs`
+# without a `select`.
 
 # %%
 from fastforward.algorithms.yaqa import (
@@ -591,11 +559,7 @@ yaqa_factors = FlowOp(
     inputs=InputActivations("original"),
     gradients=Gradient(sampled_nll, logits=ModelOutputs("original")),
 )
-yaqa_spec = AlgorithmSpec(
-    fn=ff.algorithms.yaqa,
-    target=ff.nn.QuantizedLinear,
-    flows=[yaqa_factors],
-)
+yaqa = ff.algorithms.yaqa().orchestrate(factors=yaqa_factors)
 
 # %% [markdown]
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.

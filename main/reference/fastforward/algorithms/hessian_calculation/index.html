@@ -80,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#fastforward.algorithms.hessian_calculation-functions" class="md-skip">
+        <a href="#fastforward.algorithms.hessian_calculation-attributes" class="md-skip">
           Skip to content
         </a>
       
@@ -718,6 +718,34 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#fastforward.algorithms.hessian_calculation-attributes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Attributes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Attributes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fastforward.algorithms.hessian_calculation.hessian" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hessian
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#fastforward.algorithms.hessian_calculation-functions" class="md-nav__link">
@@ -3692,6 +3720,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#fastforward.algorithms.hessian_calculation-attributes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Attributes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Attributes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fastforward.algorithms.hessian_calculation.hessian" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hessian
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fastforward.algorithms.hessian_calculation-functions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3818,7 +3874,27 @@
 
 
 
+<h3 id="fastforward.algorithms.hessian_calculation-attributes">Attributes<a href="#fastforward.algorithms.hessian_calculation-attributes" class="headerlink" title="Permanent link">#</a></h3>
 
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="fastforward.algorithms.hessian_calculation.hessian" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">hessian_calculation</span><span class="o">.</span><span class="n">hessian</span> <span class="o">=</span> <span class="n">FlowOp</span><span class="p">(</span><span class="n">hessian_sum_and_count</span><span class="p">,</span> <span class="n">from_module</span><span class="o">=</span><span class="n">hessian_settings</span><span class="p">,</span> <span class="n">combine</span><span class="o">=</span><span class="n">combine_hessians</span><span class="p">,</span> <span class="n">finalize</span><span class="o">=</span><span class="n">finalize_hessian</span><span class="p">,</span> <span class="n">activations</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s1">'original'</span><span class="p">))</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#fastforward.algorithms.hessian_calculation.hessian" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
 
 
 <h3 id="fastforward.algorithms.hessian_calculation-functions">Functions<a href="#fastforward.algorithms.hessian_calculation-functions" class="headerlink" title="Permanent link">#</a></h3>
@@ -4010,7 +4086,7 @@
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L16" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L18" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4027,7 +4103,7 @@
     <div class="doc doc-contents ">
 
         <p>Join two results of <code>hessian_sum_and_count</code> into the result on all of their samples.</p>
-<p>This is the <code>combine</code> of the <code>FlowOp</code> that GPTQ registers.</p>
+<p>This is the <code>combine</code> of the <code>hessian</code> FlowOp.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4100,7 +4176,7 @@
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L158" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L160" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4117,7 +4193,7 @@
     <div class="doc doc-contents ">
 
         <p>Return the Hessian of the state that <code>hessian_sum_and_count</code> made.</p>
-<p>This is the <code>finalize</code> of the <code>FlowOp</code> that GPTQ registers.</p>
+<p>This is the <code>finalize</code> of the <code>hessian</code> FlowOp.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4210,7 +4286,7 @@
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L176" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L178" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4227,7 +4303,7 @@
     <div class="doc doc-contents ">
 
         <p>Return the arguments of <code>hessian_sum_and_count</code> that depend on the layer.</p>
-<p>This is the <code>from_module</code> of the <code>FlowOp</code> that GPTQ registers.</p>
+<p>This is the <code>from_module</code> of the <code>hessian</code> FlowOp.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4338,7 +4414,7 @@ than zeros.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L120" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L122" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4355,7 +4431,7 @@ than zeros.</p>
     <div class="doc doc-contents ">
 
         <p>Calculate the sum of x x^T over the samples of the activations, and their number.</p>
-<p>This is the function of the <code>FlowOp</code> that GPTQ registers. The settings of the layer
+<p>This is the function of the <code>hessian</code> FlowOp. The settings of the layer
 come from <code>hessian_settings</code>. <code>combine_hessians</code> joins the results on two parts of the
 data, and <code>finalize_hessian</code> turns the result into the Hessian.</p>
 
@@ -4542,7 +4618,7 @@ this dtype between the chunks of a chunked run.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L54" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L56" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4631,7 +4707,7 @@ this dtype between the chunks of a chunked run.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L200" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/hessian_calculation.py#L202" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

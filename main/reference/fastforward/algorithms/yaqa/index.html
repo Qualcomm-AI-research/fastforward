@@ -760,6 +760,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#fastforward.algorithms.yaqa.kronecker_factors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kronecker_factors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fastforward.algorithms.yaqa.logger" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3732,6 +3743,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#fastforward.algorithms.yaqa.kronecker_factors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kronecker_factors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fastforward.algorithms.yaqa.logger" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3894,6 +3916,26 @@ turns the sums into the factors.</p>
 
 
 
+<h4 id="fastforward.algorithms.yaqa.kronecker_factors" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="o">.</span><span class="n">kronecker_factors</span> <span class="o">=</span> <span class="n">FlowOp</span><span class="p">(</span><span class="n">calculate_kronecker_factors</span><span class="p">,</span> <span class="n">combine</span><span class="o">=</span><span class="n">combine_kronecker_factors</span><span class="p">,</span> <span class="n">finalize</span><span class="o">=</span><span class="n">finalize_kronecker_factors</span><span class="p">,</span> <span class="n">inputs</span><span class="o">=</span><span class="n">InputActivations</span><span class="p">(</span><span class="s1">'original'</span><span class="p">),</span> <span class="n">gradients</span><span class="o">=</span><span class="n">Gradient</span><span class="p">(</span><span class="n">sampled_nll</span><span class="p">,</span> <span class="n">logits</span><span class="o">=</span><span class="n">ModelOutputs</span><span class="p">(</span><span class="s1">'original'</span><span class="p">,</span> <span class="n">select</span><span class="o">=</span><span class="n">operator</span><span class="o">.</span><span class="n">attrgetter</span><span class="p">(</span><span class="s1">'logits'</span><span class="p">))))</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#fastforward.algorithms.yaqa.kronecker_factors" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
 <h4 id="fastforward.algorithms.yaqa.logger" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="o">.</span><span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span></code>
 
@@ -3925,7 +3967,7 @@ turns the sums into the factors.</p>
     <div class="doc doc-contents ">
 
         <p>Return the sums behind the Kronecker factors of a linear layer for its weight gradients.</p>
-<p>This is the function of the <code>FlowOp</code> that YAQA registers. Sketch B is one round of power
+<p>This is the function of the <code>kronecker_factors</code> FlowOp. Sketch B is one round of power
 iteration on the Hessian, started from the identity. It uses the weight gradient of each
 whole sequence. It does not treat the tokens of a sequence as independent, as Sketch A does.</p>
 <p>For every sequence <code>s</code> the weight gradient is <code>G_s = sum_t g_{s,t}^T x_{s,t}</code>, with shape
@@ -4082,7 +4124,7 @@ gradient do not match.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L146" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L43" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4099,7 +4141,7 @@ gradient do not match.</p>
     <div class="doc doc-contents ">
 
         <p>Join two results of <code>calculate_kronecker_factors</code> into the result on all of their sequences.</p>
-<p>This is the <code>combine</code> of the <code>FlowOp</code> that YAQA registers.</p>
+<p>This is the <code>combine</code> of the <code>kronecker_factors</code> FlowOp.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4173,7 +4215,7 @@ in place.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L256" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L153" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4190,7 +4232,7 @@ in place.</p>
     <div class="doc doc-contents ">
 
         <p>Return the factors <code>(H_out, H_in)</code> of the state that <code>calculate_kronecker_factors</code> made.</p>
-<p>This is the <code>finalize</code> of the <code>FlowOp</code> that YAQA registers.</p>
+<p>This is the <code>finalize</code> of the <code>kronecker_factors</code> FlowOp.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4257,7 +4299,7 @@ in place.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L277" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L174" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4357,7 +4399,7 @@ memory of a copy.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L422" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L319" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4516,7 +4558,7 @@ entries, or if it is not positive definite at <code>max_perc_damp</code>.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L296" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L193" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4525,7 +4567,7 @@ entries, or if it is not positive definite at <code>max_perc_damp</code>.</p>
 
 
 <h4 id="fastforward.algorithms.yaqa.yaqa" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="o">.</span><span class="n">yaqa</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">factors</span><span class="p">,</span> <span class="n">perc_damp</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">max_perc_damp</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">yaqa</span><span class="o">.</span><span class="n">yaqa</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">factors</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">perc_damp</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">max_perc_damp</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
 <a href="#fastforward.algorithms.yaqa.yaqa" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4666,7 +4708,7 @@ positive definite at <code>max_perc_damp</code>.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L40" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/yaqa.py#L365" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

@@ -4025,7 +4025,7 @@ quantizer tile.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L280" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L295" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4157,7 +4157,7 @@ and <code>s3</code> per tile. The rounded weight is not multiplied back: the div
 moves elements across rounding boundaries. At <code>S2 = s3 = 0</code> this is the weight.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L381" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L396" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4262,7 +4262,7 @@ existing grid.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L304" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L319" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4285,7 +4285,7 @@ existing grid.</p>
 range.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L357" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L372" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4306,7 +4306,7 @@ range.</p>
 <code>beta = gamma = 0</code> this is round-to-nearest.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L394" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L409" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4325,7 +4325,7 @@ range.</p>
         <p>Store the learned grid in the weight quantizer and the quantized weight in <code>layer</code>.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L346" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L361" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4343,7 +4343,7 @@ range.</p>
 
 
 <h4 id="fastforward.algorithms.adascale.adascale" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="o">.</span><span class="n">adascale</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">original_inputs</span><span class="p">,</span> <span class="n">quantized_inputs</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">1500</span><span class="p">,</span> <span class="n">clip_learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_learning_rate</span><span class="o">=</span><span class="mf">0.0005</span><span class="p">,</span> <span class="n">quantized_input_ratio</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="o">.</span><span class="n">adascale</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">original_inputs</span><span class="p">,</span> <span class="n">quantized_inputs</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">1500</span><span class="p">,</span> <span class="n">clip_learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_learning_rate</span><span class="o">=</span><span class="mf">0.0005</span><span class="p">,</span> <span class="n">quantized_input_ratio</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
 <a href="#fastforward.algorithms.adascale.adascale" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4560,7 +4560,7 @@ existing grids.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L39" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L43" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4569,7 +4569,7 @@ existing grids.</p>
 
 
 <h4 id="fastforward.algorithms.adascale.adascale_hessian" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">hessian</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">1500</span><span class="p">,</span> <span class="n">clip_learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_learning_rate</span><span class="o">=</span><span class="mf">0.0005</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">algorithms</span><span class="o">.</span><span class="n">adascale</span><span class="o">.</span><span class="n">adascale_hessian</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">hessian</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">num_iterations</span><span class="o">=</span><span class="mi">1500</span><span class="p">,</span> <span class="n">clip_learning_rate</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">scale_learning_rate</span><span class="o">=</span><span class="mf">0.0005</span><span class="p">,</span> <span class="n">range_estimator</span><span class="o">=</span><span class="n">smoothed_minmax</span><span class="p">,</span> <span class="n">layer_name</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
 <a href="#fastforward.algorithms.adascale.adascale_hessian" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4748,7 +4748,7 @@ existing grid.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L157" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/algorithms/adascale.py#L167" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

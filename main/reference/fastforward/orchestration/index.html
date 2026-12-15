@@ -3997,7 +3997,7 @@ once after all groups have been processed.</p>
 
 
 
-              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L141" target="_blank" rel="noopener">[source]</a></p>
+              <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L139" target="_blank" rel="noopener">[source]</a></p>
 
 
 
@@ -4088,7 +4088,7 @@ once after all groups have been processed.</p>
 
 
 <h4 id="fastforward.orchestration.layerwise_optimize" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">algorithm</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">targets</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">OrchestrationConfig</span><span class="p">(),</span> <span class="n">graph</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sample_args</span><span class="o">=</span><span class="p">(),</span> <span class="n">sample_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">fastforward</span><span class="o">.</span><span class="n">orchestration</span><span class="o">.</span><span class="n">layerwise_optimize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">algorithm</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">OrchestrationConfig</span><span class="p">(),</span> <span class="n">graph</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sample_args</span><span class="o">=</span><span class="p">(),</span> <span class="n">sample_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#fastforward.orchestration.layerwise_optimize" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -4158,35 +4158,20 @@ an autograd graph. See <code>fastforward._orchestration.data_flow</code> for dat
                 <code>algorithm</code>
             </td>
             <td>
-                  <code><span title="fastforward._orchestration.registry.Algorithm">Algorithm</span> | <span title="fastforward._orchestration.registry.AlgorithmSpec">AlgorithmSpec</span> | <span title="list">list</span>[<span title="fastforward._orchestration.registry.AlgorithmSpec">AlgorithmSpec</span>]</code>
+                  <code><span title="fastforward._orchestration.algorithm.Algorithm">Algorithm</span> | <span title="fastforward._orchestration.algorithm.AlgorithmGroup">AlgorithmGroup</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The optimization algorithm. Accepts a callable (looked up in the
-registry), a single <code>AlgorithmSpec</code>, or a list of specs. The specs on one region
-run one after the other, in list order. Two specs must target equal or
-disjoint regions.</p>
+                <p>The algorithm to run, see <code>ff.Algorithm</code> and <code>ff.orchestration.algorithm</code>,
+or a group of algorithms that <code>|</code> joins. The algorithms on one region run one after
+the other, in group order. Two algorithms must target equal or disjoint regions.
+Each algorithm must target at least one region of <code>model</code>, else the run stops
+before it traces the model or changes a weight. <code>algorithm.orchestrate</code> changes
+the target and the data flows.</p>
               </div>
             </td>
             <td>
                 <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>targets</code>
-            </td>
-            <td>
-                  <code><span title="fastforward._orchestration.targets.TargetType">TargetType</span> | None</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Override which modules to target. If None, uses the default targets the
-algorithm was registered with. Cannot be combined with explicit AlgorithmSpec(s).</p>
-              </div>
-            </td>
-            <td>
-                  <code>None</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4280,9 +4265,9 @@ algorithm was registered with. Cannot be combined with explicit AlgorithmSpec(s)
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>graph</code> is None and no example input is given, if <code>graph</code> and an
-example input are both given, or if <code>config.chunk_size</code> is set and <code>data</code> is
-one tensor.</p>
+                <p>If <code>algorithm</code> is not an <code>Algorithm</code> or an <code>AlgorithmGroup</code>, if <code>graph</code> is
+None and no example input is given, if <code>graph</code> and an example input are both
+given, or if <code>config.chunk_size</code> is set and <code>data</code> is one tensor.</p>
               </div>
             </td>
           </tr>
@@ -4293,8 +4278,18 @@ one tensor.</p>
             <td>
               <div class="doc-md-description">
                 <p>If <code>config.chunk_size</code> is set and an algorithm cannot run on chunks of
-the data, or no algorithm reads any data. Also if two specs share part of a
+the data, or no algorithm reads any data. Also if two algorithms share part of a
 region.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="fastforward._orchestration.targets.NoTargetsFound">NoTargetsFound</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the target of an algorithm matches no regions of <code>model</code>.</p>
               </div>
             </td>
           </tr>
@@ -4302,7 +4297,7 @@ region.</p>
     </table>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L181" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/orchestration.py#L179" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>

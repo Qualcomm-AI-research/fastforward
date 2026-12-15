@@ -42,7 +42,6 @@
 # ## Setup
 
 # %%
-import functools
 import gc
 import os
 import re
@@ -283,12 +282,11 @@ def optimize_with_gptq(
     # projections were converted to QuantizedLinear (`lm_head` stays a plain Linear), so these
     # targets select the same modules and only make the intent explicit.
     targets = ff.mpath.query("**/layers/**/[cls:ff.nn.QuantizedLinear]")
-    gptq_fn = functools.partial(ff.algorithms.gptq, perc_damp=0.05)
+    gptq = ff.algorithms.gptq(perc_damp=0.05).orchestrate(module=targets)
     ff.layerwise_optimize(
         model,
         calibration_inputs,
-        gptq_fn,
-        targets=targets,
+        gptq,
         sample_args=(calibration_inputs[0],),
     )
 
