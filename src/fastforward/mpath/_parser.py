@@ -7,6 +7,7 @@ import functools
 import inspect
 
 from operator import truediv
+from types import TracebackType
 from typing import (
     Any,
     Callable,
@@ -187,7 +188,12 @@ class QueryExtensionContext:
     def __enter__(self) -> Generator[None, None, None]:
         yield
 
-    def __exit__(self, exc_type, exc_value, traceback):  # type: ignore[no-untyped-def]
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         del Parser.fragment_extensions[self._tag]
 
 

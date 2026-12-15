@@ -8,6 +8,7 @@ import inspect
 import typing
 
 from collections import defaultdict
+from types import TracebackType
 from typing import Any, Callable, Generic, ParamSpec, Protocol
 
 import torch
@@ -132,7 +133,12 @@ class DispatcherRegistrationHook:
     def __enter__(self) -> None:
         pass
 
-    def __exit__(self, exc_type, exc_value, traceback):  # type: ignore[no-untyped-def]
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         try:
             _DISPATCHER[self._op_name].remove(self._dispatcher_item)
         except ValueError:

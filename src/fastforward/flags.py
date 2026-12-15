@@ -4,6 +4,7 @@
 import dataclasses
 import functools
 
+from types import TracebackType
 from typing import Callable, ContextManager, ParamSpec, TypeAlias, TypeVar
 
 _T = TypeVar("_T")
@@ -45,7 +46,12 @@ def _context_flag(flag_name: str, init_value: bool) -> _FlagMethods:
         def __enter__(self) -> None:
             pass
 
-        def __exit__(self, exc_type, exc_value, traceback) -> None:  # type: ignore[no-untyped-def]
+        def __exit__(
+            self,
+            exc_type: type[BaseException] | None,
+            exc_value: BaseException | None,
+            traceback: TracebackType | None,
+        ) -> None:
             _setter(self._current_value)
 
     def setter(value: bool) -> ContextManager[None]:

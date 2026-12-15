@@ -470,7 +470,13 @@ class QuantizedTensor(torch.Tensor):
 
     @classmethod
     @override
-    def __torch_function__(cls, func, types, args=(), kwargs=None):  # type: ignore[no-untyped-def]
+    def __torch_function__(
+        cls,
+        func: Callable[..., Any],
+        types: tuple[type, ...],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+    ) -> Any:
         kwargs = kwargs or {}
         with DisableTorchFunctionSubclass():
             if func in _EXCLUDE_FROM_DISPATCH_OR_FALLBACK:

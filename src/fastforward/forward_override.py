@@ -3,6 +3,7 @@
 
 import weakref
 
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Generic, Mapping, Protocol, TypeVar
 
 if TYPE_CHECKING:
@@ -69,7 +70,12 @@ class OverrideHandle:
     def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, type, value, traceback) -> None:  # type: ignore[no-untyped-def]
+    def __exit__(
+        self,
+        type: type[BaseException] | None,
+        value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         self.remove()
 
 

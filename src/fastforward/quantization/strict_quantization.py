@@ -3,6 +3,7 @@
 
 import weakref
 
+from types import TracebackType
 from typing import Any
 
 import torch
@@ -78,7 +79,12 @@ class ModuleStrictQuantHandle:
     def __enter__(self) -> None:
         pass
 
-    def __exit__(self, exc_type, exc_value, traceback):  # type: ignore[no-untyped-def]
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         """Exit the context manager and remove all hooks."""
         self.remove()
 

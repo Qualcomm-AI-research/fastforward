@@ -3,6 +3,7 @@
 
 import contextlib
 
+from types import TracebackType
 from typing import Any, Callable, Generator, Iterable
 from typing import override as typing_override
 
@@ -160,7 +161,12 @@ class _QuantizationContext(contextlib.AbstractContextManager[None]):
 
     def __enter__(self) -> None: ...
 
-    def __exit__(self, type, value, traceback) -> None:  # type: ignore[no-untyped-def]
+    def __exit__(
+        self,
+        type: type[BaseException] | None,
+        value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         self._override._quantization_enabled = self._reset_quantization_status
 
 

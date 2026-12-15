@@ -1,6 +1,6 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
-from typing import Any, Callable, override
+from typing import Any, Callable, cast, override
 
 import optree
 import torch
@@ -30,7 +30,13 @@ class TraceTensor(torch.Tensor):
 
     @classmethod
     @override
-    def __torch_function__(cls, func, types, args=(), kwargs=None):  # type: ignore[no-untyped-def]
+    def __torch_function__(
+        cls,
+        func: Callable[..., Any],
+        types: tuple[type, ...],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+    ) -> Any:
         """Intercepts PyTorch operations on `TraceTensor` instances.
 
         This method enables the tracking of computational graph flow. It annotates the `previous_quantizer` of input
@@ -53,7 +59,8 @@ class TraceTensor(torch.Tensor):
             return result
 
         kwargs = kwargs or {}
-        args, kwargs = optree.tree_map(_annotate_input, (args, kwargs))  # type: ignore[arg-type]
+        annotated_inputs = optree.tree_map(_annotate_input, (args, kwargs))  # type: ignore[arg-type]
+        args, kwargs = cast(tuple[tuple[Any, ...], dict[str, Any]], annotated_inputs)
 
         with _C.DisableTorchFunctionSubclass():
             output = func(*args, **kwargs)
