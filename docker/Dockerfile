@@ -14,6 +14,7 @@ RUN apt update && \
         ca-certificates \
         curl \
         fzf \
+        g++ \
         git \
         jq \
         less \
