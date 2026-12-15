@@ -15,7 +15,6 @@ from typing import (
     Protocol,
     Sequence,
     TypeVar,
-    override,
     runtime_checkable,
 )
 
@@ -224,14 +223,15 @@ class SimpleEstimatorStep(abc.ABC, Generic[_QuantizerType]):
         """
         ...
 
-    @override
-    def forward(  # type: ignore[misc]
+    def forward(
         self,
         quantizer: _QuantizerType,
         callback: Callable[[torch.Tensor], torch.Tensor],
         args: tuple[Any, ...],
         kwargs: dict[str, Any],
     ) -> torch.Tensor:
+        """Update the range estimate and invoke the quantizer callback."""
+
         def _data(data: torch.Tensor, *_args: Any, **_kwargs: Any) -> torch.Tensor:
             return data
 
