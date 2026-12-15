@@ -43,7 +43,7 @@ def _bundle(*tensors: torch.Tensor | None) -> Batches:
 
 
 def _factors(inputs: Batches, gradients: Batches) -> tuple[torch.Tensor, torch.Tensor]:
-    """The factors that YAQA gets from the `FlowOp` it registers, for one run on all the data."""
+    """The factors of the `kronecker_factors` FlowOp of YAQA, for one run on all the data."""
     return finalize_kronecker_factors(calculate_kronecker_factors(inputs, gradients))
 
 

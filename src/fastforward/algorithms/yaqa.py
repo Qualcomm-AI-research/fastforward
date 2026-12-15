@@ -50,7 +50,7 @@ def calculate_kronecker_factors(
 ) -> tuple[torch.Tensor, torch.Tensor, int]:
     """Return the sums behind the Kronecker factors of a linear layer for its weight gradients.
 
-    This is the function of the `FlowOp` that YAQA registers. Sketch B is one round of power
+    This is the function of the `kronecker_factors` FlowOp. Sketch B is one round of power
     iteration on the Hessian, started from the identity. It uses the weight gradient of each
     whole sequence. It does not treat the tokens of a sequence as independent, as Sketch A does.
 
@@ -156,7 +156,7 @@ def combine_kronecker_factors(
 ) -> tuple[torch.Tensor, torch.Tensor, int]:
     """Join two results of `calculate_kronecker_factors` into the result on all of their sequences.
 
-    This is the `combine` of the `FlowOp` that YAQA registers.
+    This is the `combine` of the `kronecker_factors` FlowOp.
 
     Args:
         previous: The sums `(H_out, H_in)` and their number of sequences. The sums are changed
@@ -176,7 +176,7 @@ def finalize_kronecker_factors(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return the factors `(H_out, H_in)` of the state that `calculate_kronecker_factors` made.
 
-    This is the `finalize` of the `FlowOp` that YAQA registers.
+    This is the `finalize` of the `kronecker_factors` FlowOp.
 
     Args:
         state: The sums `(H_out, H_in)` and the number of sequences that they add up.

@@ -7,7 +7,7 @@ activations that arrive at the layer. AdaRound needs those inputs paired with
 the fp outputs of the same layer, both from the original model.
 
 A `DataFlow` declares *what* data an algorithm needs, not *how* to produce it.
-The declaration is written once, at registration time, when no concrete graph
+The declaration is written once, when the algorithm is defined and no concrete graph
 exists yet. The scheduler later works out which modules to run, what to cache,
 and in which order.
 

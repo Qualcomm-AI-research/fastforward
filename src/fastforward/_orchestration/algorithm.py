@@ -14,8 +14,8 @@ If your algorithm looks like this:
 def f(module, data_loader, tensor, alpha: float = ...): ...
 ```
 
-it is compatible with our orchestrator, given proper registration. You can register it by
-subclassing `ff.Algorithm`:
+it is compatible with our orchestrator once you declare its target and its data. One way to do
+this is to subclass `ff.Algorithm`:
 
 ```python
 class F(ff.Algorithm):
@@ -52,7 +52,7 @@ There is a caveat here: the orchestration-specific parameters must precede the `
 hyperparameters of the algorithm can follow it. The decorator takes at most two data parameters;
 for more, subclass `ff.Algorithm`.
 
-After registration, you can create an instance of your algorithm:
+Both ways give an algorithm class. Create an instance of it with its hyperparameters:
 
 ```python
 my_algo = f(alpha=...)

@@ -64,7 +64,7 @@ def hessian_sum_and_count(
 ) -> tuple[torch.Tensor, int]:
     """Calculate the sum of x x^T over the samples of the activations, and their number.
 
-    This is the function of the `FlowOp` that GPTQ registers. The settings of the layer
+    This is the function of the `hessian` FlowOp. The settings of the layer
     come from `hessian_settings`. `combine_hessians` joins the results on two parts of the
     data, and `finalize_hessian` turns the result into the Hessian.
 
@@ -122,7 +122,7 @@ def hessian_sum_and_count(
 def hessian_settings(module: torch.nn.Module) -> dict[str, Any]:
     """Return the arguments of `hessian_sum_and_count` that depend on the layer.
 
-    This is the `from_module` of the `FlowOp` that GPTQ registers.
+    This is the `from_module` of the `hessian` FlowOp.
 
     Args:
         module: The layer.
@@ -162,7 +162,7 @@ def combine_hessians(
 ) -> tuple[torch.Tensor, int]:
     """Join two results of `hessian_sum_and_count` into the result on all of their samples.
 
-    This is the `combine` of the `FlowOp` that GPTQ registers.
+    This is the `combine` of the `hessian` FlowOp.
 
     Args:
         previous: A sum of x x^T and its number of samples. It is changed in place.
@@ -180,7 +180,7 @@ def finalize_hessian(
 ) -> torch.Tensor:
     """Return the Hessian of the state that `hessian_sum_and_count` made.
 
-    This is the `finalize` of the `FlowOp` that GPTQ registers.
+    This is the `finalize` of the `hessian` FlowOp.
 
     Args:
         state: The sum of x x^T and the number of samples N that it covers.
