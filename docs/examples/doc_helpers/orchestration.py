@@ -9,7 +9,7 @@ from typing import override
 
 import torch
 
-from fastforward._orchestration import registry
+from fastforward._orchestration.algorithm import Algorithm, subgraph_specs
 from fastforward._orchestration.data_flow import ORIGINAL, QUANTIZED
 from fastforward._orchestration.graph_module import (
     AttributeRef,
@@ -142,15 +142,15 @@ class ProgramTable:
 def show_program(
     model: torch.nn.Module,
     graph: GraphModule,
-    spec: registry.AlgorithmSpec,
+    algorithm: Algorithm,
     *,
     chunked: bool = False,
 ) -> ProgramTable:
-    """The program that `layerwise_optimize` runs for `spec`, as a table.
+    """The program that `layerwise_optimize` runs for `algorithm`, as a table.
 
     Set `chunked` for the program of a run with `OrchestrationConfig(chunk_size=...)`.
     """
-    graph, specs = reduce_resolution(graph, registry.resolve(model, specs=[spec]))
+    graph, specs = reduce_resolution(graph, subgraph_specs(model, [algorithm]))
     names = {module: name for name, module in model.named_modules()}
     program = InstructionPasses.apply(
         schedule(graph, specs, chunked=chunked), [lifetime_management_pass]
