@@ -1,6 +1,6 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
-from typing import Any, Callable
+from typing import Any, Callable, override
 
 import optree
 import torch
@@ -29,6 +29,7 @@ class TraceTensor(torch.Tensor):
         self.previous_quantizer: ff.nn.Quantizer | None = None
 
     @classmethod
+    @override
     def __torch_function__(cls, func, types, args=(), kwargs=None):  # type: ignore[no-untyped-def]
         """Intercepts PyTorch operations on `TraceTensor` instances.
 

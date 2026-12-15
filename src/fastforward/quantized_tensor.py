@@ -371,16 +371,19 @@ class QuantizedTensor(torch.Tensor):
         quantization_context = copy.deepcopy(self._quantization_context, memo)
         return type(self)(copy.deepcopy(self.raw_data.detach(), memo), quantization_context)
 
+    @override
     def __reduce_ex__(self, proto: int) -> Any:  # type: ignore[override]
         raw_data = self.raw_data.detach()
         return _rebuild_quantized_tensor, (raw_data, self._quantization_context)
 
+    @override
     def cuda(  # type: ignore[override]
         self: _TensorT, device: torch.device | int | str | None = None, non_blocking: bool = False
     ) -> _TensorT:
         """Move `QuantizedTensor` and associated parameters to GPU."""
         return self.to(device=device or "cuda", non_blocking=non_blocking)
 
+    @override
     def cpu(self: _TensorT) -> _TensorT:  # type: ignore[override]
         """Move `QuantizedTensor` and associated parameters to CPU."""
         return self.to("cpu")
@@ -392,6 +395,7 @@ class QuantizedTensor(torch.Tensor):
             self.raw_data, self.quant_args()
         )
 
+    @override
     def clone(self) -> "QuantizedTensor":  # type: ignore[override]
         """Clone tensor.
 
@@ -465,6 +469,7 @@ class QuantizedTensor(torch.Tensor):
         return self._quantization_context.quantization_fn
 
     @classmethod
+    @override
     def __torch_function__(cls, func, types, args=(), kwargs=None):  # type: ignore[no-untyped-def]
         kwargs = kwargs or {}
         with DisableTorchFunctionSubclass():
@@ -482,6 +487,7 @@ class QuantizedTensor(torch.Tensor):
             # If no kernel is found, use the dequantization fallback
             return _dequantization_fallback(func, *args, **kwargs)
 
+    @override
     def __repr__(self, **kwargs: Any) -> str:  # type: ignore[override]
         with DisableTorchFunction():
             with _ignore_quantized_tensor_warnings():
@@ -496,18 +502,30 @@ class QuantizedTensor(torch.Tensor):
     # As such, a += b is the same as a = a + b and any dequantization will
     # occur. This is required because the result of an operator generally does
     # not adhere to a quantization grid.
+    @override
     def __iadd__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __isub__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __imul__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
     def __imatmul__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __itruediv__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __ifloordiv__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __imod__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __ilshift__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __irshift__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __iand__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __ixor__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __ior__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    @override
     def __ipow__(self, other: Any, modulo: int | None=None) -> torch.Tensor:  # type: ignore[misc]
         return NotImplemented
     # fmt: on

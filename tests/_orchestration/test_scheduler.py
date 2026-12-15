@@ -1000,6 +1000,7 @@ class _WithLoss(torch.nn.Module):
         super().__init__()
         self.model = model
 
+    @override
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         """Forward pass: {"logits": model(x), "loss": mean of the squares of model(x)}."""
         logits = self.model(x)
@@ -1059,6 +1060,7 @@ class _WithScale(torch.nn.Module):
         super().__init__()
         self.model = model
 
+    @override
     def forward(self, x: torch.Tensor) -> dict[str, Any]:
         """Forward pass: {"logits": model(x), "scale": 2.0}."""
         return {"logits": self.model(x), "scale": 2.0}

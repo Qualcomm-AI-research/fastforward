@@ -967,6 +967,7 @@ class RemoveRedundantParenthesesTransformer(libcst.CSTTransformer):
             and isinstance(node.func.value.whitespace_between, libcst.ParenthesizedWhitespace)
         )
 
+    @override
     def on_leave(  # type: ignore[override]
         self,
         original_node: libcst.CSTNode,

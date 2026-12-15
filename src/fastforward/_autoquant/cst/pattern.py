@@ -328,6 +328,7 @@ class _CaptureTransformer(libcst.CSTTransformer):
         super().__init__()
         self._captures = captures
 
+    @override
     def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.CSTNode:  # type: ignore[override]
         value = original_node.value
         if not value.startswith(PATTERN_PREFIX):

@@ -1595,6 +1595,7 @@ class _Scaled(torch.nn.Linear):
     def __init__(self) -> None:
         super().__init__(4, 4)
 
+    @override
     def forward(self, x: torch.Tensor, *, scale: torch.Tensor) -> torch.Tensor:  # type: ignore[override]
         return super().forward(x) * scale
 
