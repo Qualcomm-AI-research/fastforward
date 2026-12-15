@@ -174,10 +174,11 @@ class PatternRuleTransformer(libcst.CSTTransformer):
         return scope_parts[: len(on_parts)] == on_parts
 
     @override
-    def on_leave(  # type: ignore[override]
+    def on_leave(  # pyrefly: ignore[bad-override]
         self, original_node: CSTNode, updated_node: CSTNode
     ) -> Union[CSTNode, RemovalSentinel, FlattenSentinel[CSTNode]]:
-        updated_node = super().on_leave(original_node, updated_node)  # type: ignore[assignment]
+        # pyrefly: ignore[bad-assignment]
+        updated_node = super().on_leave(original_node, updated_node)
         return self._apply_rules(updated_node)
 
     @staticmethod
@@ -231,7 +232,7 @@ def _get_matcher_for_node(
         case libcst.CSTNode():
             try:
                 # libcst matcher names match CST node names, so we can get the matcher by name.
-                return getattr(m, type(node).__name__)  # type: ignore[no-any-return]
+                return getattr(m, type(node).__name__)
             except AttributeError:
                 return m.DoNotCare()
 
@@ -273,7 +274,7 @@ def _convert_to_matcher_impl(node: Any) -> Any:
             del fields[field]
 
     if callable(Matcher):
-        Matcher = Matcher(**fields)  # type: ignore[unreachable]
+        Matcher = Matcher(**fields)
     return Matcher
 
 
@@ -331,7 +332,8 @@ class _CaptureTransformer(libcst.CSTTransformer):
         self._captures = captures
 
     @override
-    def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.CSTNode:  # type: ignore[override]
+    # pyrefly: ignore[bad-override]
+    def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.CSTNode:
         value = original_node.value
         if not value.startswith(PATTERN_PREFIX):
             return updated_node

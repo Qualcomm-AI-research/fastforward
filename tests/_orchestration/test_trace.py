@@ -505,7 +505,7 @@ def test_trace_node_op_invariants_hold_through_add_subgraph_inlining(
 @pytest.mark.slow
 @skip_without_torchvision
 def test_trace_resnet18_forward_matches_eager() -> None:
-    import torchvision  # type: ignore[import-not-found]
+    import torchvision  # pyrefly: ignore[missing-import]
 
     # GIVEN a fresh, untrained ResNet18 in eval mode and an example input
     model = torchvision.models.resnet18(weights=None).eval()

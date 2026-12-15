@@ -657,11 +657,12 @@ class Scheduler:
             instruction: Instruction
             match node.op:
                 case Op.torch_module:
-                    instruction = CallModule(caller=node.target, **common)  # type: ignore[arg-type]
+                    # pyrefly: ignore[bad-argument-type]
+                    instruction = CallModule(caller=node.target, **common)
                 case Op.call_function | Op.get_attr:
-                    instruction = CallFunction(caller=node.target, **common)  # type: ignore[arg-type]
+                    instruction = CallFunction(caller=node.target, **common)
                 case Op.call_method:
-                    instruction = CallMethod(caller=node.target, **common)  # type: ignore[arg-type]
+                    instruction = CallMethod(caller=node.target, **common)
             self.instructions.append(instruction)
             self.register.add(item)
 

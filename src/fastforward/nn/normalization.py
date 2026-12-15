@@ -11,8 +11,8 @@ import fastforward.nn as ffnn
 class QuantizedLayerNorm(torch.nn.LayerNorm, ffnn.QuantizedModule):
     """Quantized implementation of torch.nn.LayerNorm."""
 
-    weight: torch.Tensor | None  # type: ignore[assignment]
-    bias: torch.Tensor | None  # type: ignore[assignment]
+    weight: torch.Tensor | None  # pyrefly: ignore[bad-override]
+    bias: torch.Tensor | None  # pyrefly: ignore[bad-override]
 
     @override
     def __init_quantization__(self) -> None:

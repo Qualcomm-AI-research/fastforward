@@ -166,7 +166,7 @@ def _evaluate_param_node(node: torch.fx.Node, module: torch.nn.Module) -> torch.
     args = torch.fx.node.map_aggregate(node.args, evaluate)
     kwargs = torch.fx.node.map_aggregate(node.kwargs, evaluate)
     assert callable(node.target)
-    return node.target(*args, **kwargs)  # type: ignore[no-any-return]
+    return node.target(*args, **kwargs)
 
 
 def _get_attr_tensor(module: torch.nn.Module, target: str) -> torch.Tensor:

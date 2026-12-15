@@ -198,7 +198,7 @@ class _InProjectionPackedModule(torch.nn.Module):
 
     @override
     def forward(self, query: torch.Tensor) -> list[torch.Tensor]:
-        return F._in_projection_packed(  # type: ignore[attr-defined, no-any-return]
+        return F._in_projection_packed(  # pyrefly: ignore[missing-attribute]
             query,
             query,
             query,

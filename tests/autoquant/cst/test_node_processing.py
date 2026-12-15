@@ -18,7 +18,7 @@ def _assign_stmt(source: str) -> GeneralAssignment:
     statement = libcst.parse_statement(source)
     assert isinstance(statement, libcst.SimpleStatementLine), "invalid parametrization"
     assignment = statement.body[0]
-    assignment = assignment.visit(WrapAssignments())  # type: ignore[assignment]
+    assignment = assignment.visit(WrapAssignments())
     assert isinstance(assignment, GeneralAssignment), "invalid parametrization"
     return assignment
 

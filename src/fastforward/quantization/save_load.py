@@ -537,7 +537,7 @@ def _load_quantizer_state_from_files(
             elif overwrite_policy == "skip":
                 continue
             elif overwrite_policy != "overwrite":
-                msg = (  # type: ignore[unreachable]
+                msg = (
                     "Encountered a quantizer that was already initialized. Since "
                     + f"overwrite_policy={overwrite_policy} is illegal cannot resolve conflict."
                     + "please use 'error', 'skip', or 'overwrite"

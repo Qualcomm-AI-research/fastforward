@@ -150,7 +150,8 @@ def test_query_extension_raw() -> None:
     # ']' is part of string.printable, but '\' happens to be just before it such that it is
     # 'properly' escaped.
     TestFragment = _create_TestFragment(string.printable)
-    with register_mpath_query_extension("testext", TestFragment):  # type: ignore[arg-type]
+    # pyrefly: ignore[bad-argument-type]
+    with register_mpath_query_extension("testext", TestFragment):
         # The following line will raise an MPathParseError instead of an AssertionError. The actual
         # assertion is printed as cause.
         query(f"[testext:{string.printable}]")

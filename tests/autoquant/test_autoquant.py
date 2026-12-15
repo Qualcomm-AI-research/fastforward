@@ -577,7 +577,7 @@ class ExampleModuleTwoHelpersSameQuantizerName(torch.nn.Module):
 
 
 def _dispatch_trampoline(fn: Any, *args: Any) -> torch.Tensor:
-    return fn(*args)  # type: ignore[no-any-return]
+    return fn(*args)
 
 
 def _self_ref_op(x: torch.Tensor) -> torch.Tensor:
@@ -698,7 +698,7 @@ class _IssueAHelperRefModule(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y, _ = self.attn(x, x, x)
-        return y  # type: ignore[no-any-return]
+        return y
 
 
 def _issue_b_external_dispatch(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
@@ -1191,7 +1191,7 @@ def test_auto_import(tmp_path: pathlib.Path) -> None:
     assert isinstance(pymodule, types.ModuleType)
 
     # THEN autoquant extends the system modules and we can import ff_quant
-    import ff_quant as ff_quant  # type:ignore[import-not-found] # noqa: I001
+    import ff_quant as ff_quant  # pyrefly: ignore[missing-import]  # noqa: I001
 
     # THEN `from ... import` works for the module generated above, which has no
     # source file available to a static checker.

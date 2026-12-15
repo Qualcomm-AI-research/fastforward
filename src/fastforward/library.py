@@ -23,13 +23,14 @@ def conditional_compile(func: Callable[_InputT, _RetT]) -> Callable[_InputT, _Re
     def wrapper(*args: _InputT.args, **kwargs: _InputT.kwargs) -> _RetT:
         nonlocal compiled_func
         if "num_bits" in kwargs:
-            kwargs["num_bits"] = float(kwargs["num_bits"])  # type: ignore[arg-type]
+            kwargs["num_bits"] = float(kwargs["num_bits"])  # pyrefly: ignore[bad-argument-type]
 
         if get_compiled_quant_funcs():
             if compiled_func is None:
                 # `recompile_limit` is accepted by `torch.compile` but missing from both of
                 # its `@overload` signatures, so the call does not type check.
-                compiled_func = torch.compile(func, recompile_limit=1024)  # type: ignore[call-overload]
+                # pyrefly: ignore[no-matching-overload]
+                compiled_func = torch.compile(func, recompile_limit=1024)
             return compiled_func(*args, **kwargs)
         return func(*args, **kwargs)
 
@@ -54,7 +55,7 @@ def conditional_compile_fullgraph(func: Callable[_InputT, _RetT]) -> Callable[_I
     def wrapper(*args: _InputT.args, **kwargs: _InputT.kwargs) -> _RetT:
         nonlocal compiled_func
         if "num_bits" in kwargs:
-            kwargs["num_bits"] = float(kwargs["num_bits"])  # type: ignore[arg-type]
+            kwargs["num_bits"] = float(kwargs["num_bits"])  # pyrefly: ignore[bad-argument-type]
 
         if get_compiled_quant_funcs():
             if compiled_func is None:

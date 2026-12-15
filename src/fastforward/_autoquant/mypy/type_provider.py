@@ -12,7 +12,7 @@ try:
         mypy_module_context as mypy_module_context,
     )
 except (ImportError, ModuleNotFoundError):
-    from fastforward._autoquant.mypy.type_provider_fallback import (  # type: ignore[assignment]
+    from fastforward._autoquant.mypy.type_provider_fallback import (
         MypyTypeProvider as MypyTypeProvider,
     )
     from fastforward._autoquant.mypy.type_provider_fallback import (

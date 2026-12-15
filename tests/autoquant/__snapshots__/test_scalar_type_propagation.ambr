@@ -4,7 +4,7 @@
   
   @override
   def forward(self, query: torch.Tensor) -> list[torch.Tensor]:
-      return quantized__in_projection_packed(  # type: ignore[attr-defined, no-any-return]
+      return quantized__in_projection_packed(  # pyrefly: ignore[missing-attribute]
           query,
           query,
           query,
@@ -150,7 +150,7 @@
   
   @override
   def forward(self, query: torch.Tensor) -> list[torch.Tensor]:
-      return quantized__in_projection_packed(  # type: ignore[attr-defined, no-any-return]
+      return quantized__in_projection_packed(  # pyrefly: ignore[missing-attribute]
           query,
           query,
           query,

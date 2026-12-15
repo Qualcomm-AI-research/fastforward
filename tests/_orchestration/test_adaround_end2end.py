@@ -45,7 +45,7 @@ class _TokenizedData(Protocol):
 
 def _get_c4(model_name: str, sequence_length: int, seed: int) -> list[torch.Tensor]:
     """Load a subset of C4 as a calibration set."""
-    import datasets  # type: ignore[import-untyped]
+    import datasets
 
     from transformers import AutoTokenizer
 

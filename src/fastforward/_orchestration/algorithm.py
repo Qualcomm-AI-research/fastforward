@@ -170,7 +170,7 @@ def target(first: TargetType, /, *more: type[torch.nn.Module]) -> _Target:
     # Make a tuple only from a generator, a list, or a set, because a `ModuleList` is iterable
     # but is one target. A generator gives its items only one time, and a list or a set can
     # change after `regions_of` is made.
-    if isinstance(value, Iterator | list | set):
+    if isinstance(value, Iterator | list | set):  # pyrefly: ignore[implicit-any-type-argument]
         value = tuple(value)
     return _Target(value)
 
@@ -185,7 +185,7 @@ def data(source: FlowInput) -> _Data:
         TypeError: If `source` is not a `DataFlow` or a `FlowOp`.
     """
     if not isinstance(source, DataFlow | FlowOp):
-        msg = f"A data tag needs a DataFlow or a FlowOp, got {source!r}."  # type: ignore[unreachable]
+        msg = f"A data tag needs a DataFlow or a FlowOp, got {source!r}."
         raise TypeError(msg)
     return _Data(source)
 
@@ -367,7 +367,7 @@ class FunctionAlgorithm[**OrchestrationParameters](Algorithm):
     if TYPE_CHECKING:
 
         @override
-        def __call__(
+        def __call__(  # pyrefly: ignore[bad-override]
             self, *args: OrchestrationParameters.args, **kwargs: OrchestrationParameters.kwargs
         ) -> None:
             """Run the function on a module and its data, without orchestration."""
@@ -463,7 +463,7 @@ def algorithm(**tags: _Tag) -> _Decorator:
             keyword-only parameter has a tag, if the function does not have one target, or if
             it has more than two data parameters.
     """
-    if not_tags := sorted(name for name, tag in tags.items() if not isinstance(tag, _Tag)):  # type: ignore[redundant-expr]
+    if not_tags := sorted(name for name, tag in tags.items() if not isinstance(tag, _Tag)):
         msg = f"The decorator arguments {', '.join(not_tags)} are not tags. Wrap each value in `ff.orchestration.target(...)` or `ff.orchestration.data(...)`."
         raise TypeError(msg)
 
@@ -499,7 +499,7 @@ def algorithm(**tags: _Tag) -> _Decorator:
             del arguments["self"]
             fn(**arguments, **{p.name: getattr(self, p.name) for p in hyperparameters})
 
-        __call__.__signature__ = signature  # type: ignore[attr-defined]
+        __call__.__signature__ = signature  # pyrefly: ignore[missing-attribute]
         namespace: dict[str, Any] = {
             **tags,
             "__call__": __call__,

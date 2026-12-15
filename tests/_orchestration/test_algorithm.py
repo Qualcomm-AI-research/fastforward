@@ -150,14 +150,15 @@ def test_hyperparameter_without_a_default_is_required() -> None:
     # WHEN we make an instance without it
     # THEN it raises a TypeError that names the hyperparameter
     with pytest.raises(TypeError, match="missing 1 required keyword-only argument: 'factor'"):
-        fn()  # type: ignore[call-arg]
-    assert fn(factor=2.0).factor == 2.0  # type: ignore[attr-defined]
+        fn()  # pyrefly: ignore[missing-argument]
+    assert fn(factor=2.0).factor == 2.0  # pyrefly: ignore[missing-attribute]
 
 
 def test_decorator_takes_a_hyperparameter_without_an_annotation() -> None:
     # GIVEN a function with a hyperparameter that has no annotation
     @ff.orchestration.algorithm(module=ff.orchestration.target(torch.nn.Linear))
-    def fn(module, *, factor=2.0):  # type: ignore[no-untyped-def]  # noqa: ANN001, ANN202
+    # pyrefly: ignore[implicit-any-parameter]
+    def fn(module, *, factor=2.0):  # noqa: ANN001, ANN202
         _record(module, factor)
 
     module = torch.nn.Linear(2, 2)
@@ -177,7 +178,7 @@ def test_hyperparameters_are_frozen() -> None:
     # WHEN we set a hyperparameter
     # THEN it raises, because a change makes a new instance
     with pytest.raises(dataclasses.FrozenInstanceError):
-        algorithm.factor = 3.0  # type: ignore[misc]
+        algorithm.factor = 3.0  # pyrefly: ignore[read-only]
 
 
 @both_forms
@@ -226,7 +227,7 @@ def test_decorator_types_the_constructor_and_the_direct_call() -> None:
     assert_type(instance, FunctionAlgorithm[[torch.nn.Module, torch.Tensor]])
     assert_type(data_free(), FunctionAlgorithm[[torch.nn.Module]])
     assert_type(compare(), FunctionAlgorithm[[torch.nn.Module, torch.Tensor, torch.Tensor]])
-    scale(factor="3.0")  # type: ignore[arg-type]
+    scale(factor="3.0")  # pyrefly: ignore[bad-argument-type]
 
 
 def test_decorator_types_an_instance_as_an_algorithm_for_a_data_parameter_of_type_any() -> None:
@@ -242,7 +243,7 @@ def test_decorator_types_an_instance_as_an_algorithm_for_a_data_parameter_of_typ
     instance = any_data()
 
     # THEN mypy still knows that it is an algorithm, and it is one
-    assert_type(instance, FunctionAlgorithm[Any])
+    assert_type(instance, FunctionAlgorithm[Any])  # pyrefly: ignore[assert-type]
     assert isinstance(instance | instance, AlgorithmGroup)
 
 
@@ -468,7 +469,7 @@ def test_subclass_adds_a_data_parameter() -> None:
     class ScaleBoth(Scale):
         quantized = ff.orchestration.data(_QUANTIZED)
 
-        def __call__(  # type: ignore[override]
+        def __call__(
             self, module: torch.nn.Module, inputs: torch.Tensor, quantized: torch.Tensor
         ) -> None:
             _record(module, inputs, quantized, self.factor)
@@ -502,7 +503,7 @@ def test_subclass_calls_its_parent() -> None:
 
 def test_subclass_of_a_decorator_algorithm_changes_a_default() -> None:
     # GIVEN a subclass of an algorithm that the decorator made, with another default
-    class SmallFunctionScale(scale):  # type: ignore[misc,valid-type]
+    class SmallFunctionScale(scale):  # pyrefly: ignore[invalid-inheritance, not-a-type]
         factor: float = 0.5
 
     module = torch.nn.Linear(2, 2)

@@ -212,7 +212,7 @@ def _deep_dequantize(
     """
     quantizer_settings: list[Any] = []
     dequantized_flat_args: list[Any] = []
-    flat_args, treespec = optree.tree_flatten(pytree)  # type: ignore[arg-type]
+    flat_args, treespec = optree.tree_flatten(pytree)  # pyrefly: ignore[bad-argument-type]
 
     for arg in flat_args:
         if isinstance(arg, QuantizedTensor):

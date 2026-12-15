@@ -221,7 +221,8 @@ def fuse_matching(
             )
             raise ExportError(msg)
 
-        source_tensors = [tensor_by_name[name] for name in matched_names]  # type: ignore[index]
+        # pyrefly: ignore[bad-index]
+        source_tensors = [tensor_by_name[name] for name in matched_names]
         _validate_fusion_group(source_tensors, axis, groups)
 
         resolved_name = _resolve_target_name(target_name, groups)

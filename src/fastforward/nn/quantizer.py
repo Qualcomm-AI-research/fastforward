@@ -342,7 +342,7 @@ class Quantizer(torch.nn.Module):
     def __deepcopy__(self, memo: dict[int, Any]) -> Self:
         """Create a deepcopy circumventing custom __setstate_ and __getstate__."""
         if id(self) in memo:
-            return memo[id(self)]  # type: ignore[no-any-return]
+            return memo[id(self)]
 
         # Use torch.nn.Module.__getstate__
         state = super().__getstate__()
@@ -452,7 +452,8 @@ class Quantizer(torch.nn.Module):
         del local_metadata, strict, missing_keys, unexpected_keys, error_msgs
 
         def is_uninitialized(tensor: torch.Tensor) -> bool:
-            return isinstance(tensor, torch.nn.parameter.UninitializedTensorMixin)  # type: ignore[attr-defined]
+            # pyrefly: ignore[missing-attribute]
+            return isinstance(tensor, torch.nn.parameter.UninitializedTensorMixin)
 
         for full_name, loaded_param in state_dict.items():
             param_name = full_name.removeprefix(prefix)

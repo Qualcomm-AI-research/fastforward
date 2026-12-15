@@ -1147,7 +1147,7 @@ class _LastOfTuple(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: fc2(pair(fc1(x))[-1])."""
-        return self.fc2(self.pair(self.fc1(x))[-1])  # type: ignore[no-any-return]
+        return self.fc2(self.pair(self.fc1(x))[-1])
 
 
 def test_gradients_through_a_negative_index() -> None:

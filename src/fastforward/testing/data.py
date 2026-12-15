@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Sized, cast
 from tqdm import tqdm
 
 if TYPE_CHECKING:
-    import datasets  # type: ignore[import-untyped]
+    import datasets
 
     from transformers import PreTrainedTokenizerBase
 
@@ -100,4 +100,5 @@ def sliced_tqdm(iterator: Sized, limit: int | None = None, **kwargs: Any) -> tqd
         A `tqdm` progress bar wrapping the (optionally sliced) iterator.
     """
     numel = limit if limit else len(iterator)
-    return tqdm(islice(iterator, limit), total=numel, **kwargs)  # type:ignore[call-overload]
+    # pyrefly: ignore[bad-argument-type]
+    return tqdm(islice(iterator, limit), total=numel, **kwargs)

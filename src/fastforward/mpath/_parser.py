@@ -220,7 +220,7 @@ def register_mpath_query_extension(
         raise ValueError(msg)
 
     if not issubclass(extension, (MpathQueryExtension, MpathQueryContextualExtension)):
-        msg = (  # type: ignore[unreachable]
+        msg = (
             f"Unable to register {extension.__name__} as mpath query extension because it "
             "does not satisfy the MpathQueryExtension protocol."
         )

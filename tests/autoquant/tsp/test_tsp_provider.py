@@ -140,7 +140,7 @@ def test_failed_type_query_releases_the_document_and_client(client: _RecordingCl
     """
     # GIVEN a client whose type query fails after the document is opened.
     failure = RuntimeError("type query failed")
-    client.get_computed_types = Mock(side_effect=failure)  # type: ignore[method-assign]
+    client.get_computed_types = Mock(side_effect=failure)  # pyrefly: ignore[method-assign]
     module = libcst.parse_module("result = value\n")
 
     # WHEN metadata resolution is interrupted outside any call scope.

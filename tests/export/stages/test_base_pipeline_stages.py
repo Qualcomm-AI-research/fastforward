@@ -324,7 +324,7 @@ def test_stage_capture_impl_ff_respects_torch_export_decomp_table() -> None:
     if not is_torch_version_at_least("2.6"):
         default_decomp_table = torch._decomp.core_aten_decompositions()
     else:
-        default_decomp_table = torch.export.default_decompositions()  # type: ignore[attr-defined,unused-ignore]
+        default_decomp_table = torch.export.default_decompositions()
     if torch.ops.aten.linear.default not in default_decomp_table:
         pytest.skip("aten.linear.default is not present in the default decomposition table")
 

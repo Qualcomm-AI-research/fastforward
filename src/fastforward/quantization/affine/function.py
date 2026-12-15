@@ -82,7 +82,7 @@ class AffineQuantizationFunction(QuantizationFunction[AffineQuantParams]):
             # In the export case this function will return a standard torch.Tensor
             # instead of a QuantizedTensor. We ignore the type error due to how
             # entangled the QuantizedTensor return is with the rest of the codebase.
-            return cls._export_quantize(data, params)  # type: ignore[return-value]
+            return cls._export_quantize(data, params)  # pyrefly: ignore[bad-return]
 
         # avoid using `match` as dynamo (torch<2.13) has no handler for the
         # MATCH_CLASS bytecode and would graph break here.
@@ -133,7 +133,7 @@ class AffineQuantizationFunction(QuantizationFunction[AffineQuantParams]):
             # In qdq case we return a standard torch.Tensor and ignore the type error.
             # The output is already dequantized, so it has the dtype that
             # `quantize(...).dequantize()` would give, not `quantized_dtype`.
-            return affine_static_qdq_fn(  # type: ignore[return-value]
+            return affine_static_qdq_fn(  # pyrefly: ignore[bad-return]
                 data,
                 params.scale,
                 params.offset,

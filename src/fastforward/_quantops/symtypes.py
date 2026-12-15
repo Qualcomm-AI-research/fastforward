@@ -57,7 +57,7 @@ class GenericType(Type):
     def __post_init__(self) -> None:
         for param in self.parameters():
             if not isinstance(param, Type):
-                msg = f"{self.name} parameters must be of type Type"  # type: ignore[unreachable]
+                msg = f"{self.name} parameters must be of type Type"
                 raise TypeError(msg)
 
     @override

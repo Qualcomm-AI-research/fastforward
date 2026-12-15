@@ -25,14 +25,14 @@ class QuantizedLinear(QuantizedModule, torch.nn.Linear):
         if self.bias is not None:
             self.bias_quantizer = QuantizerStub(bias_quantizer=True, shape=self.bias.shape)
         else:
-            self.register_quantizer("bias_quantizer", None)  # type: ignore[unreachable]
+            self.register_quantizer("bias_quantizer", None)
         self.output_quantizer = QuantizerStub(output_quantizer=True)
 
     @override
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         input = self.input_quantizer(input)
         weight = self.weight_quantizer(self.weight)
-        if self.bias is not None and self.bias_quantizer is not None:  # type: ignore[redundant-expr]
+        if self.bias is not None and self.bias_quantizer is not None:
             bias = self.bias_quantizer(self.bias)
         else:
             bias = self.bias

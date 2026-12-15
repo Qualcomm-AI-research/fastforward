@@ -10,7 +10,7 @@ from typing import Any, Generator, TypeAlias, override
 import fastforward as ff
 import numpy as np
 import onnx
-import onnxruntime  # type: ignore[import-untyped]
+import onnxruntime
 import pytest
 import torch
 

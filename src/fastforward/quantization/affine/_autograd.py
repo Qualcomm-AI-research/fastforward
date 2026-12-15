@@ -37,7 +37,7 @@ def affine_static_quantize_fn(
     scale = tensor_or_none(scale, dtype=dtype, device=data.device)
     offset = tensor_or_none(offset, dtype=dtype, device=data.device)
     encoded_tile_size = _encode_tile_size(tile_size, data.shape)
-    return AffineStaticQuantizeFn.apply(  # type: ignore[no-any-return]
+    return AffineStaticQuantizeFn.apply(
         data, scale, offset, encoded_tile_size, num_bits, quantized_dtype
     )
 
@@ -52,7 +52,7 @@ def affine_dynamic_quantize_fn(
     round_offset: bool = True,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
     encoded_tile_size = _encode_tile_size(tile_size, data.shape)
-    return AffineDynamicQuantizeFn.apply(  # type: ignore[no-any-return]
+    return AffineDynamicQuantizeFn.apply(
         data, encoded_tile_size, num_bits, symmetric, allow_one_sided, quantized_dtype, round_offset
     )
 
@@ -69,9 +69,7 @@ def affine_dequantize_fn(
     scale = tensor_or_none(scale, dtype=dtype, device=data.device)
     offset = tensor_or_none(offset, dtype=dtype, device=data.device)
     encoded_tile_size = _encode_tile_size(tile_size, data.shape)
-    return AffineDequantizeFn.apply(  # type: ignore[no-any-return]
-        data, scale, offset, encoded_tile_size, dtype
-    )
+    return AffineDequantizeFn.apply(data, scale, offset, encoded_tile_size, dtype)
 
 
 def affine_static_qdq_fn(
@@ -86,7 +84,7 @@ def affine_static_qdq_fn(
     scale = tensor_or_none(scale, dtype=dtype, device=data.device)
     offset = tensor_or_none(offset, dtype=dtype, device=data.device)
     encoded_tile_size = _encode_tile_size(tile_size, data.shape)
-    return AffineStaticQdqFn.apply(  # type: ignore[no-any-return]
+    return AffineStaticQdqFn.apply(
         data, scale, offset, encoded_tile_size, num_bits, quantized_dtype
     )
 
@@ -109,9 +107,7 @@ class AffineStaticQuantizeFn(torch.autograd.Function):
         ctx.tile_size = tile_size
         ctx.num_bits = num_bits
 
-        return ops.affine_static_quantize_op(  # type: ignore[no-any-return]
-            data, scale, tile_size, num_bits, quant_dtype, offset
-        )
+        return ops.affine_static_quantize_op(data, scale, tile_size, num_bits, quant_dtype, offset)
 
     @staticmethod
     @override
@@ -145,7 +141,7 @@ class AffineDynamicQuantizeFn(torch.autograd.Function):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         quant_dtype = quantized_dtype or data.dtype
         tile_size = _decode_tile_size(tile_size, data.shape)
-        return ops.affine_dynamic_quantize_op(  # type: ignore[no-any-return]
+        return ops.affine_dynamic_quantize_op(
             data, tile_size, num_bits, symmetric, allow_one_sided, quant_dtype, round_offset
         )
 
@@ -172,9 +168,7 @@ class AffineDequantizeFn(torch.autograd.Function):
         dtype: torch.dtype | None,
     ) -> torch.Tensor:
         tile_size = _decode_tile_size(tile_size, data.shape)
-        return ops.affine_dequantize_op(  # type: ignore[no-any-return]
-            data, scale, tile_size, offset, dtype
-        )
+        return ops.affine_dequantize_op(data, scale, tile_size, offset, dtype)
 
     @staticmethod
     @override
@@ -202,7 +196,7 @@ class AffineStaticQdqFn(torch.autograd.Function):
         tile_size = _decode_tile_size(tile_size, data.shape)
         ctx.tile_size = tile_size
         ctx.num_bits = num_bits
-        return ops.affine_static_qdq_op(data, scale, tile_size, num_bits, quant_dtype, offset)  # type: ignore[no-any-return]
+        return ops.affine_static_qdq_op(data, scale, tile_size, num_bits, quant_dtype, offset)
 
     @staticmethod
     @override

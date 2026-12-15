@@ -44,7 +44,7 @@ def test_normalize_module_targets(
     resolved = [instance(t) for t in target] if isinstance(target, list) else instance(target)
 
     # WHEN normalizing the target and resolving it against the model
-    regions = list(normalize(resolved)(tiny_model))  # type: ignore[arg-type]
+    regions = list(normalize(resolved)(tiny_model))  # pyrefly: ignore[bad-argument-type]
 
     # THEN each expected module is selected once
     assert len(regions) == len(expected_attrs)
@@ -99,7 +99,7 @@ def test_normalize_regions(tiny_model: TinyModel) -> None:
 def test_normalize_function(tiny_model: TinyModel) -> None:
     # GIVEN a function that gives the regions of a model
     def regions_of(model: torch.nn.Module) -> list[Region]:
-        return [Span(start=model.linear1, end=model.conv)]  # type: ignore[arg-type]
+        return [Span(start=model.linear1, end=model.conv)]  # pyrefly: ignore[bad-argument-type]
 
     # WHEN normalizing it and resolving it against the model
     # THEN the function gives the regions
@@ -136,4 +136,4 @@ def test_normalize_raises(target: object, match: str) -> None:
     # WHEN normalizing an invalid target
     # THEN a TypeError is raised
     with pytest.raises(TypeError, match=match):
-        normalize(target)  # type: ignore[arg-type]
+        normalize(target)  # pyrefly: ignore[bad-argument-type]

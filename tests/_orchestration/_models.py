@@ -149,7 +149,7 @@ class TwoLinear(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: fc2(act(fc1(x)))."""
-        return self.fc2(self.act(self.fc1(x)))  # type: ignore[no-any-return]
+        return self.fc2(self.act(self.fc1(x)))
 
 
 class TinyModel(torch.nn.Module):
@@ -758,7 +758,7 @@ class NestedMLP(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: head(block(x))."""
-        return self.head(self.block(x))  # type: ignore[no-any-return]
+        return self.head(self.block(x))
 
 
 class MixedOps(torch.nn.Module):
@@ -803,7 +803,7 @@ class NestedWithTensorOps(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass delegating entirely to the nested block."""
-        return self.block(x)  # type: ignore[no-any-return]
+        return self.block(x)
 
 
 class DeviceCastModel(torch.nn.Module):
@@ -875,7 +875,7 @@ class IntInputRotary(torch.nn.Module):
         """Project a tensor of ones times the frequencies, with `length` rows."""
         assert isinstance(self.inv_freq, torch.Tensor)
         ones = torch.full((length, 4), 1.0, dtype=torch.float32, device=self.inv_freq.device)
-        return self.proj(ones * self.inv_freq)  # type: ignore[no-any-return]
+        return self.proj(ones * self.inv_freq)
 
 
 class IntInputRotaryModel(torch.nn.Module):
@@ -889,7 +889,7 @@ class IntInputRotaryModel(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Add the rotary output for the rows of `x` to the linear output."""
-        return self.linear(x) + self.rotary(x.shape[0])  # type: ignore[no-any-return]
+        return self.linear(x) + self.rotary(x.shape[0])
 
 
 class ExplicitDeviceModel(torch.nn.Module):
@@ -942,7 +942,7 @@ class DeviceSpecModel(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Multiply `x` by ones that the child makes on the device of `x`."""
-        return x * self.ones(((2, 4), x.device))  # type: ignore[no-any-return]
+        return x * self.ones(((2, 4), x.device))
 
 
 class NoTensorInputModel(torch.nn.Module):
@@ -983,7 +983,7 @@ class RotaryScaled(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor, position_ids: torch.Tensor) -> torch.Tensor:
         """Scale `x` by the rotary embedding and apply the linear layer."""
-        return self.fc(x * self.rotary(x, position_ids))  # type: ignore[no-any-return]
+        return self.fc(x * self.rotary(x, position_ids))
 
 
 class ToyAttention(torch.nn.Module):
@@ -999,7 +999,7 @@ class ToyAttention(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: o_proj(q_proj(x) + k_proj(x) + v_proj(x))."""
-        return self.o_proj(self.q_proj(x) + self.k_proj(x) + self.v_proj(x))  # type: ignore[no-any-return]
+        return self.o_proj(self.q_proj(x) + self.k_proj(x) + self.v_proj(x))
 
 
 class ToyMLP(torch.nn.Module):
@@ -1014,7 +1014,7 @@ class ToyMLP(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: down_proj(gate_proj(x) * up_proj(x))."""
-        return self.down_proj(self.gate_proj(x) * self.up_proj(x))  # type: ignore[no-any-return]
+        return self.down_proj(self.gate_proj(x) * self.up_proj(x))
 
 
 class ToyDecoderLayer(torch.nn.Module):
@@ -1068,7 +1068,7 @@ class CastingBlock(torch.nn.Module):
         """Forward pass with a dtype cast between the two linear layers."""
         h = self.fc1(x)
         h = h + (self.scale + temb.float())
-        return self.fc2(h)  # type: ignore[no-any-return]
+        return self.fc2(h)
 
 
 class CastingBlockStack(torch.nn.Module):
@@ -1106,7 +1106,7 @@ class InPlaceRotary(torch.nn.Module):
         out = torch.empty_like(h)
         out[..., 0::2] = x1 * cos - x2 * sin
         out[..., 1::2] = x1 * sin + x2 * cos
-        return self.fc_out(out.type_as(h))  # type: ignore[no-any-return]
+        return self.fc_out(out.type_as(h))
 
 
 class InPlaceReadBetweenWrites(torch.nn.Module):
@@ -1125,7 +1125,7 @@ class InPlaceReadBetweenWrites(torch.nn.Module):
         buffer = torch.zeros_like(h)
         buffer[..., :half] = h[..., :half]
         buffer[..., half:] = h[..., half:] * buffer.sum()
-        return self.fc_out(buffer)  # type: ignore[no-any-return]
+        return self.fc_out(buffer)
 
 
 class ModuleReadsBetweenWrites(torch.nn.Module):
@@ -1145,7 +1145,7 @@ class ModuleReadsBetweenWrites(torch.nn.Module):
         buffer[..., :half] = h[..., :half]
         mid = self.fc_mid(buffer)
         buffer[..., half:] = h[..., half:]
-        return mid + buffer  # type: ignore[no-any-return]
+        return mid + buffer
 
 
 class ModuleReadsSnapshot(torch.nn.Module):
@@ -1162,7 +1162,7 @@ class ModuleReadsSnapshot(torch.nn.Module):
         snapshot = buffer.clone()
         y = self.fc(snapshot)
         buffer.add_(1)
-        return y + buffer  # type: ignore[no-any-return]
+        return y + buffer
 
 
 class BufferCounter(torch.nn.Module):
@@ -1178,7 +1178,7 @@ class BufferCounter(torch.nn.Module):
         """Increment the counter and scale the projection by it."""
         assert isinstance(self.count, torch.Tensor)
         self.count.add_(1)
-        return self.fc(x) * self.count  # type: ignore[no-any-return]
+        return self.fc(x) * self.count
 
 
 class TiedHead(torch.nn.Module):
@@ -1194,7 +1194,7 @@ class TiedHead(torch.nn.Module):
     @override
     def forward(self, ids: torch.Tensor) -> torch.Tensor:
         """Forward pass: head(fc(emb(ids))), with head and emb sharing one weight."""
-        return self.head(self.fc(self.emb(ids)))  # type: ignore[no-any-return]
+        return self.head(self.fc(self.emb(ids)))
 
 
 class TiedBranches(torch.nn.Module):
@@ -1210,7 +1210,7 @@ class TiedBranches(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: out(left(x) + right(x)), with left and right sharing one weight."""
-        return self.out(self.left(x) + self.right(x))  # type: ignore[no-any-return]
+        return self.out(self.left(x) + self.right(x))
 
 
 class TiedMatmul(torch.nn.Module):
@@ -1224,7 +1224,7 @@ class TiedMatmul(torch.nn.Module):
     @override
     def forward(self, ids: torch.Tensor) -> torch.Tensor:
         """Forward pass: fc(emb(ids)) @ emb.weight.T."""
-        return self.fc(self.emb(ids)) @ self.emb.weight.T  # type: ignore[no-any-return]
+        return self.fc(self.emb(ids)) @ self.emb.weight.T
 
 
 class NoGradLeaf(torch.nn.Module):
@@ -1261,7 +1261,7 @@ class NoGradInFold(torch.nn.Module):
         h = self.fc1(x)
         with torch.no_grad():
             h = h * 2
-        return self.fc2(h)  # type: ignore[no-any-return]
+        return self.fc2(h)
 
 
 class AddsInPlace(torch.nn.Module):
@@ -1301,7 +1301,7 @@ class ScalesChildWeightInPlace(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: fc.weight *= 0.5, then fc(x)."""
         self.fc.weight.mul_(0.5)
-        return self.fc(x)  # type: ignore[no-any-return]
+        return self.fc(x)
 
 
 class ScalesByTensorAttribute(torch.nn.Module):
@@ -1453,7 +1453,7 @@ class SumOfCalls(torch.nn.Module):
     @override
     def forward(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         """Forward pass: child(a).sum() + child(b).sum()."""
-        return self.child(a).sum() + self.child(b).sum()  # type: ignore[no-any-return]
+        return self.child(a).sum() + self.child(b).sum()
 
 
 class ScaledLeaf(torch.nn.Module):
@@ -1487,7 +1487,7 @@ class PairBlock(torch.nn.Module):
     ) -> torch.Tensor:
         """Forward pass: fc(x * scale + y), multiplied by `mask` if given."""
         out = self.fc(x * scale + y)
-        return out if mask is None else out * mask  # type: ignore[no-any-return]
+        return out if mask is None else out * mask
 
 
 class InPlacePairBlock(torch.nn.Module):
@@ -1504,7 +1504,7 @@ class InPlacePairBlock(torch.nn.Module):
         buffer = torch.empty_like(x)
         buffer[..., :half] = x[..., :half]
         buffer[..., half:] = y[..., half:] * scale
-        return self.fc(buffer)  # type: ignore[no-any-return]
+        return self.fc(buffer)
 
 
 class PairOuter(torch.nn.Module):
@@ -1539,7 +1539,7 @@ class ResidualTwoLinear(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass: fc2(fc1(x) + x)."""
-        return self.fc2(self.fc1(x) + x)  # type: ignore[no-any-return]
+        return self.fc2(self.fc1(x) + x)
 
 
 class QuantizedResidualTwoLinear(QuantizedModule, ResidualTwoLinear):
@@ -1556,7 +1556,7 @@ class QuantizedResidualTwoLinear(QuantizedModule, ResidualTwoLinear):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         residual = FF.add(self.fc1(x), x, output_quantizer=self.residual_quantizer)
-        return self.fc2(residual)  # type: ignore[no-any-return]
+        return self.fc2(residual)
 
 
 class ModeAndShapeBranches(torch.nn.Module):

@@ -106,7 +106,8 @@ def test_dynamic_linear_quantizer_round_offset(round_offset: bool) -> None:
 def test_dynamic_linear_quantizer_with_parameter_inference_fn_keeps_round_offset() -> None:
     # GIVEN a dynamic quantizer with custom parameter inference and a fractional offset
     def infer(
-        params: ff.quantization.affine.DynamicAffineQuantParams, data: torch.Tensor
+        params: ff.quantization.affine.DynamicAffineQuantParams,
+        data: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         del params, data
         return torch.tensor([0.5]), torch.tensor([0.4])

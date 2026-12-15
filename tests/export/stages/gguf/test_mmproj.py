@@ -175,7 +175,7 @@ def test_mmproj_source_config_reads_preprocessing_parameters(processor: Any) -> 
     assert config.preprocessor_config["image_mean"] == _PREPROCESSOR["image_mean"]
     assert config.preprocessor_config["image_std"] == _PREPROCESSOR["image_std"]
     with pytest.raises(TypeError):
-        config.preprocessor_config["image_mean"] = []  # type: ignore[index]
+        config.preprocessor_config["image_mean"] = []  # pyrefly: ignore[unsupported-operation]
     assert config.vision_config is model_config.vision_config
     assert config.audio_config is None
     assert config.text_config.hidden_size == 64

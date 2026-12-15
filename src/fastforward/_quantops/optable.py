@@ -246,7 +246,7 @@ class OperatorTable:
     def _dispatch_op(self, name: str) -> _PyOp:
         qualified_name = f"fastforward.nn.functional.{name}"
         try:
-            return QualifiedNameReference(qualified_name).import_()  # type: ignore[no-any-return]
+            return QualifiedNameReference(qualified_name).import_()
         except (ImportError, AttributeError):
             msg = f"No dispatch op was specified for '{name}' and '{qualified_name}' does not exist"
             raise ValueError(msg)

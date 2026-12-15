@@ -170,7 +170,7 @@ def test_select_must_be_callable() -> None:
     # WHEN declaring model outputs with a select that is not callable
     # THEN it is refused
     with pytest.raises(TypeError, match="callable"):
-        ModelOutputs("original", select=object())  # type: ignore[arg-type]
+        ModelOutputs("original", select=object())  # pyrefly: ignore[bad-argument-type]
 
 
 @pytest.mark.parametrize(

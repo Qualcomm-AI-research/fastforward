@@ -268,7 +268,7 @@ def autoquant(
                     func_queue.append(new_task)
 
             else:
-                msg = (  # type: ignore[unreachable]
+                msg = (
                     f"Failed to quantize '{task.function.__name__}' of '{task.module}' because "
                     + f"'{task.module}' is not a Python or Pytorch module."
                 )

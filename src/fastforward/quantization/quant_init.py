@@ -89,7 +89,7 @@ def _initialize_quantizer(
         if overwrite_policy == "skip":
             return result
         if overwrite_policy != "overwrite":
-            msg = (  # type: ignore[unreachable]
+            msg = (
                 f"Overwrite would occur, but overwrite_policy={repr(overwrite_policy)} is illegal. "
                 'please use one of "overwrite", "skip", or "error"'
             )

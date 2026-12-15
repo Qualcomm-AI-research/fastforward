@@ -345,7 +345,7 @@ def _capturing_backend(graphs: list[str]) -> Callable[..., Any]:
             return gm.forward(*args)
 
         # AOTAutograd expects a compiled callable that takes its inputs as one list.
-        boxed_forward._boxed_call = True  # type: ignore[attr-defined]
+        boxed_forward._boxed_call = True  # pyrefly: ignore[missing-attribute]
         return boxed_forward
 
     def backend(gm: torch.fx.GraphModule, example_inputs: list[torch.Tensor]) -> Any:

@@ -256,10 +256,12 @@ def _optimize(
     # loss in every layer.
     nearest_losses = []
     for batch_index in range(min(scale_batches, len(batches))):
-        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batches[batch_index])  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batches[batch_index])
         with ff.disable_quantization(module), torch.no_grad():
             target = module(*args, **kwargs)
-        args, kwargs = optree.tree_map(lambda x: x.to(device), batches[batch_index])  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        args, kwargs = optree.tree_map(lambda x: x.to(device), batches[batch_index])
         with torch.no_grad(), rounding.round_to_nearest():
             nearest_error = _reconstruction_error(module(*args, **kwargs), target)
         nearest_losses.append(nearest_error.pow(2).sum(dim=1).mean())
@@ -268,11 +270,13 @@ def _optimize(
     for iteration in range(num_iterations):
         batch_index = int(torch.randint(len(batches), ()).item())
         # The weight stays unquantized during the optimization, so this is `Wx` in Eq. 25.
-        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batches[batch_index])  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batches[batch_index])
         with ff.disable_quantization(module), torch.no_grad():
             target = module(*args, **kwargs)
 
-        args, kwargs = optree.tree_map(lambda x: x.to(device), batches[batch_index])  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        args, kwargs = optree.tree_map(lambda x: x.to(device), batches[batch_index])
 
         output = module(*args, **kwargs)
 
@@ -319,10 +323,12 @@ def _reconstruction_loss(
     device = next(module.parameters()).device
     losses = []
     for batch, original_batch in zip(batches, original_batches):
-        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batch)  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        args, kwargs = optree.tree_map(lambda x: x.to(device), original_batch)
         with ff.disable_quantization(module):
             target = module(*args, **kwargs)
-        args, kwargs = optree.tree_map(lambda x: x.to(device), batch)  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        args, kwargs = optree.tree_map(lambda x: x.to(device), batch)
         error = _reconstruction_error(module(*args, **kwargs), target)
         losses.append(error.pow(2).sum(dim=1).mean().item())
     return sum(losses) / len(losses)

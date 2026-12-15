@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 def _is_affine_per_tensor(input: QuantizedTensor, *_args: Any, **_kwargs: Any) -> bool:
     # As part of the predicate we verify input is actually a QuantizedTensor
     if not isinstance(input, QuantizedTensor):
-        return False  # type: ignore[unreachable]
+        return False
 
     # Lazy import to break circular import
     from fastforward.quantization.affine import AffineQuantizationFunction, StaticAffineQuantParams
@@ -50,7 +50,7 @@ affine_per_tensor_predicate = Predicate(_is_affine_per_tensor)
 def _is_affine_per_channel(input: QuantizedTensor, *_args: Any, **_kwargs: Any) -> bool:
     # As part of the predicate we verify input is actually a QuantizedTensor
     if not isinstance(input, QuantizedTensor):
-        return False  # type: ignore[unreachable]
+        return False
 
     # Lazy import to break circular import
     from fastforward.quantization.affine import AffineQuantizationFunction, StaticAffineQuantParams
@@ -75,7 +75,7 @@ def _affine_params(tensor: QuantizedTensor) -> "StaticAffineQuantParams":
 def _is_affine(input: QuantizedTensor, *_args: Any, **_kwargs: Any) -> bool:
     # As part of the predicate we verify input is actually a QuantizedTensor
     if not isinstance(input, QuantizedTensor):
-        return False  # type: ignore[unreachable]
+        return False
 
     # Lazy import to break circular import
     from fastforward.quantization.affine import AffineQuantizationFunction, StaticAffineQuantParams
@@ -133,7 +133,7 @@ class _ScaleGradient(torch.autograd.Function):
         return grad * ctx.scalar, None
 
 
-def _is_scalar_other(input: QuantizedTensor, other: float, **_kwargs) -> bool:  # type: ignore[no-untyped-def]
+def _is_scalar_other(input: QuantizedTensor, other: float, **_kwargs) -> bool:
     del input
     return isinstance(other, (float, int))
 
@@ -195,14 +195,14 @@ def cat_predicate(
 
     for tensor in tensors:
         if not isinstance(tensor, QuantizedTensor):
-            return False  # type: ignore[unreachable]
+            return False
 
         if not issubclass(tensor.quant_func, AffineQuantizationFunction):
             return False
 
         quant_params = _affine_params(tensor)
         if not isinstance(quant_params, StaticAffineQuantParams):
-            return False  # type: ignore[unreachable]
+            return False
 
         if not isinstance(quant_params.granularity, ff.PerTensor):
             return False
@@ -268,7 +268,7 @@ def take_along_dim(
     return apply_and_reattach(lambda x: torch.take_along_dim(x, indices, dim=dim), input)
 
 
-@register("topk", affine_per_tensor_predicate)  # type: ignore[arg-type]
+@register("topk", affine_per_tensor_predicate)  # pyrefly: ignore[bad-argument-type]
 def topk(
     input: QuantizedTensor,
     k: int,

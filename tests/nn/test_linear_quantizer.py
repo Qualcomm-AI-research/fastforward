@@ -59,7 +59,7 @@ def test_linear_quantizer_function() -> None:
     torch.testing.assert_close(expected_raw, raw_quant_data)
 
     dequant_data = quant_data.dequantize()
-    expected_dequant = expected_raw * scale - (offset or 0.0)  # type: ignore[redundant-expr]
+    expected_dequant = expected_raw * scale - (offset or 0.0)
     torch.testing.assert_close(expected_dequant, dequant_data)
 
     # Symmetric case
@@ -135,10 +135,11 @@ def test_linear_quantizer_quantisation_range_setter() -> None:
 
     ## Ignoring the mypy errors here to check the error raising.
     with pytest.raises(ValueError):
-        quantizer.quantization_range = (min_data, max_data, max_data)  # type: ignore[assignment]
+        # pyrefly: ignore[bad-argument-type]
+        quantizer.quantization_range = (min_data, max_data, max_data)
 
     with pytest.raises(ValueError):
-        quantizer.quantization_range = min_data  # type: ignore[assignment]
+        quantizer.quantization_range = min_data  # pyrefly: ignore[bad-argument-type]
 
     quantizer.quantization_range = (torch.min(data), torch.max(data))
     assert not quantizer.has_uninitialized_params

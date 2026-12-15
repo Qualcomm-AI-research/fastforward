@@ -307,7 +307,7 @@ def test_custom_quant_op_duplicate_name_keeps_previous_ops() -> None:
     assert getattr(torch.ops.fastforward, name).default in _graph_targets(exported.graph_module)
 
 
-def _unannotated(x):  # type: ignore[no-untyped-def]  # noqa: ANN001, ANN202
+def _unannotated(x):  # pyrefly: ignore[implicit-any-parameter]  # noqa: ANN001, ANN202
     return x
 
 

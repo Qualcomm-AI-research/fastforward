@@ -51,7 +51,7 @@ def method_type(cls_or_module: type | types.ModuleType, method_name: str, /) -> 
         A MethodType enum value indicating the type of the method:
     """
     if not isinstance(cls_or_module, (type, types.ModuleType)):
-        msg = "'cls_or_module' must be a module or class"  # type: ignore[unreachable]
+        msg = "'cls_or_module' must be a module or class"
         raise ValueError(msg)
     match cls_or_module, cls_or_module.__dict__.get(method_name, None):
         case type(), classmethod():

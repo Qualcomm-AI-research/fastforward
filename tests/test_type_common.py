@@ -59,13 +59,13 @@ def test_module_with_nonexistent_function() -> None:
 
 def test_invalid_cls_or_module_type() -> None:
     with pytest.raises(ValueError, match="'cls_or_module' must be a module or class"):
-        method_type("not_a_class", "method_name")  # type: ignore[arg-type]
+        method_type("not_a_class", "method_name")  # pyrefly: ignore[bad-argument-type]
 
 
 def test_invalid_cls_or_module_instance() -> None:
     instance = TestClass()
     with pytest.raises(ValueError, match="'cls_or_module' must be a module or class"):
-        method_type(instance, "instance_method")  # type: ignore[arg-type]
+        method_type(instance, "instance_method")  # pyrefly: ignore[bad-argument-type]
 
 
 def test_method_with_none_value() -> None:

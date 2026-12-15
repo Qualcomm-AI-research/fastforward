@@ -547,7 +547,8 @@ def test_layerwise_optimize_runs_the_specs_on_one_layer_in_list_order(
         if algorithm is double:
             _double_weight(reference.fc1)
         else:
-            sgd_step(reference.fc1, [((batch,), {}) for batch in calibration])  # type: ignore[arg-type]
+            # pyrefly: ignore[bad-argument-type]
+            sgd_step(reference.fc1, [((batch,), {}) for batch in calibration])
     torch.testing.assert_close(model.fc1.weight, reference.fc1.weight)
     torch.testing.assert_close(model.fc2.weight, reference.fc2.weight)
 
@@ -748,10 +749,10 @@ def test_layerwise_optimize_fn_receives_correct_params_and_batches(two_linear: T
     ff.layerwise_optimize(model, calibration, algorithm, sample_args=(calibration[0],))
 
     # THEN the fn received fc1's parameters by identity and the correct batch count
-    assert id(model.fc1.weight) in received["param_ids"]  # type: ignore[operator]
-    assert id(model.fc1.bias) in received["param_ids"]  # type: ignore[operator]
-    assert id(model.fc2.weight) not in received["param_ids"]  # type: ignore[operator]
-    assert len(received["batches"]) == len(calibration)  # type: ignore[arg-type]
+    assert id(model.fc1.weight) in received["param_ids"]  # pyrefly: ignore[not-iterable]
+    assert id(model.fc1.bias) in received["param_ids"]  # pyrefly: ignore[not-iterable]
+    assert id(model.fc2.weight) not in received["param_ids"]  # pyrefly: ignore[not-iterable]
+    assert len(received["batches"]) == len(calibration)  # pyrefly: ignore[bad-argument-type]
 
 
 def _total(activations: ActivationBundle) -> torch.Tensor:

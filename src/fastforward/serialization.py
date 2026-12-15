@@ -14,7 +14,7 @@ from fastforward._import import QualifiedNameReference, fully_qualified_name
 _T = TypeVar("_T")
 _P = ParamSpec("_P")
 _R = TypeVar("_R", covariant=True)
-_DerivedT = TypeVar("_DerivedT", bound=_T)  # type: ignore[valid-type]
+_DerivedT = TypeVar("_DerivedT", bound=_T)  # pyrefly: ignore[invalid-annotation]
 
 
 def _has_custom_method(cls: type, method_name: str) -> bool:
@@ -210,17 +210,19 @@ def yamlable(
             if is_custom_impl:
                 # since func is a classmethod, the first argument is passed automatically,
                 # subcls should not be passed to avoid an extra positional argument.
-                func(*args, **kwargs)  # type: ignore[arg-type]
+                func(*args, **kwargs)  # pyrefly: ignore[bad-argument-count]
             else:
-                super(cls, subcls).__init_subclass__(*args, **kwargs)  # type: ignore[misc]
+                # pyrefly: ignore[invalid-argument]
+                super(cls, subcls).__init_subclass__(*args, **kwargs)
             _wrap_to_save_method_args(subcls, "__new__", "__init__")
 
-        return classmethod(wrapper)  # type: ignore[return-value]
+        return classmethod(wrapper)
 
     setattr(
         cls,
         "__init_subclass__",
-        wrap_init_subclass(cls.__init_subclass__, _has_custom_method(cls, "__init_subclass__")),  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        wrap_init_subclass(cls.__init_subclass__, _has_custom_method(cls, "__init_subclass__")),
     )
 
     yaml.add_multi_constructor(tag, yaml_constructor)

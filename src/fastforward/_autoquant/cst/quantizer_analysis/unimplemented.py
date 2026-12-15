@@ -61,7 +61,7 @@ class NotImplementedMixin(libcst.CSTTransformer):
                     self._not_implemented_warnings[self._visit_stack[-1]] += remaining_warnings
                 return transformed_node
 
-            leading_lines: Sequence[libcst.EmptyLine] = transformed_node.leading_lines  # type: ignore[attr-defined]
+            leading_lines: Sequence[libcst.EmptyLine] = transformed_node.leading_lines
             warning_lines: list[libcst.EmptyLine] = []
             for warning in reversed(remaining_warnings):
                 warning_lines.append(

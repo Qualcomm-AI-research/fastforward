@@ -436,7 +436,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
         return True
 
     @override
-    def on_leave(  # type: ignore[override]
+    def on_leave(  # pyrefly: ignore[bad-override]
         self, original_node: libcst.CSTNodeT, updated_node: libcst.CSTNodeT
     ) -> libcst.CSTNode | libcst.RemovalSentinel | libcst.FlattenSentinel[libcst.CSTNodeT]:
         """Looks for inline replacements of quantized expressions."""

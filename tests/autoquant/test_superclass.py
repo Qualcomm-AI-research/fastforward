@@ -65,7 +65,7 @@ class _MixinChild(_Mixin, _Parent):
 class _ModuleChild(torch.nn.Module):
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return super().forward(x)  # type: ignore[no-any-return]
+        return super().forward(x)
 
 
 class _LinearChild(torch.nn.Linear):

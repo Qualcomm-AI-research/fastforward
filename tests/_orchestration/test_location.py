@@ -441,7 +441,7 @@ def test_place_stores_tensors_inside_containers(tmp_path: Path) -> None:
     placed = DiskLocation(tmp_path).place(value)
 
     # THEN the tensor is stored in a file, and the other leaf is untouched
-    assert torch.equal(placed["hidden"][0], value["hidden"][0])  # type: ignore[index]
+    assert torch.equal(placed["hidden"][0], value["hidden"][0])
     assert placed["count"] == 7
     assert len(list(tmp_path.iterdir())) == 1
 

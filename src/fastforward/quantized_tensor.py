@@ -318,7 +318,8 @@ class QuantizedTensor(torch.Tensor):
 
     # pylint: disable=invalid-name, line-too-long
     # fmt: off
-    @overload # type: ignore[override]
+    @overload
+    # pyrefly: ignore[bad-override]
     def to(self, dtype: torch.dtype, non_blocking: bool = False, copy: bool = False, *, memory_format: torch.memory_format | None = None) -> Tensor: ...
     @overload
     def to( self: _TensorT, device: torch.device | int | str | None = None, dtype: None = None, non_blocking: bool = False, copy: bool = False, *, memory_format: torch.memory_format | None = None) -> _TensorT: ...
@@ -370,19 +371,19 @@ class QuantizedTensor(torch.Tensor):
         return type(self)(copy.deepcopy(self.raw_data.detach(), memo), quantization_context)
 
     @override
-    def __reduce_ex__(self, proto: int) -> Any:  # type: ignore[override]
+    def __reduce_ex__(self, proto: int) -> Any:
         raw_data = self.raw_data.detach()
         return _rebuild_quantized_tensor, (raw_data, self._quantization_context)
 
     @override
-    def cuda(  # type: ignore[override]
+    def cuda(  # pyrefly: ignore[bad-override]
         self: _TensorT, device: torch.device | int | str | None = None, non_blocking: bool = False
     ) -> _TensorT:
         """Move `QuantizedTensor` and associated parameters to GPU."""
         return self.to(device=device or "cuda", non_blocking=non_blocking)
 
     @override
-    def cpu(self: _TensorT) -> _TensorT:  # type: ignore[override]
+    def cpu(self: _TensorT) -> _TensorT:  # pyrefly: ignore[bad-override]
         """Move `QuantizedTensor` and associated parameters to CPU."""
         return self.to("cpu")
 
@@ -394,7 +395,7 @@ class QuantizedTensor(torch.Tensor):
         )
 
     @override
-    def clone(self) -> "QuantizedTensor":  # type: ignore[override]
+    def clone(self) -> "QuantizedTensor":  # pyrefly: ignore[bad-override]
         """Clone tensor.
 
         This makes a copy of the tensor and associated quantization
@@ -492,7 +493,7 @@ class QuantizedTensor(torch.Tensor):
             return _dequantization_fallback(func, *args, **kwargs)
 
     @override
-    def __repr__(self, **kwargs: Any) -> str:  # type: ignore[override]
+    def __repr__(self, **kwargs: Any) -> str:
         with DisableTorchFunction():
             with _ignore_quantized_tensor_warnings():
                 repr_str = super().__repr__(**kwargs)
@@ -507,30 +508,31 @@ class QuantizedTensor(torch.Tensor):
     # occur. This is required because the result of an operator generally does
     # not adhere to a quantization grid.
     @override
-    def __iadd__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __iadd__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __isub__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __isub__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __imul__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
-    def __imatmul__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __imul__(self, other: Any) -> torch.Tensor: return NotImplemented
+    def __imatmul__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __itruediv__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __itruediv__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __ifloordiv__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __ifloordiv__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __imod__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __imod__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __ilshift__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __ilshift__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __irshift__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __irshift__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __iand__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __iand__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __ixor__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __ixor__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __ior__(self, other: Any) -> torch.Tensor: return NotImplemented  # type: ignore[misc]
+    def __ior__(self, other: Any) -> torch.Tensor: return NotImplemented
     @override
-    def __ipow__(self, other: Any, modulo: int | None=None) -> torch.Tensor:  # type: ignore[misc]
+    # pyrefly: ignore[bad-override]
+    def __ipow__(self, other: Any, modulo: int | None=None) -> torch.Tensor:
         return NotImplemented
     # fmt: on
 
@@ -589,8 +591,10 @@ def _dequantization_fallback(func: Callable[..., _U], *args: Any, **kwargs: Any)
         )
         raise QuantizationError(msg)
     with DisableTorchFunctionSubclass():
-        args = optree.tree_map(_dequantize_qtensor, args)  # type: ignore[arg-type, assignment]
-        kwargs = optree.tree_map(_dequantize_qtensor, kwargs or {})  # type: ignore[arg-type, assignment]
+        # pyrefly: ignore[bad-argument-type, bad-assignment]
+        args = optree.tree_map(_dequantize_qtensor, args)
+        # pyrefly: ignore[bad-argument-type, bad-assignment]
+        kwargs = optree.tree_map(_dequantize_qtensor, kwargs or {})
     return func(*args, **kwargs)
 
 
@@ -609,7 +613,7 @@ def _view_predicate(self: QuantizedTensor, *shape: int | Sequence[int] | torch.S
 @Predicate
 def _view_as_predicate(self: QuantizedTensor, other: torch.Tensor) -> bool:
     if not isinstance(other, torch.Tensor):
-        return False  # type: ignore[unreachable]
+        return False
     return other.shape == self.shape
 
 

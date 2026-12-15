@@ -244,7 +244,7 @@ class QuantizedModule(torch.nn.Module, metaclass=_QuantizedModuleMeta):  # pylin
             quantizer: The quantizer to register.
         """
         if not isinstance(quantizer, Quantizer) and quantizer is not None:
-            msg = f"{quantizer} is not a Quantizer subclass"  # type: ignore[unreachable]
+            msg = f"{quantizer} is not a Quantizer subclass"
             raise TypeError(msg)
 
         metadata = self.__dict__.get("_quantizer_metadata")

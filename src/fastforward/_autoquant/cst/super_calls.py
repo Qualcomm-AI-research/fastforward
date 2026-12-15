@@ -127,5 +127,5 @@ def super_delegated_methods(
         anchor = _super_call_anchor(super_call, owner_class_name)
         if anchor is _INVALID:
             continue
-        result[func.attr.value] = anchor  # type: ignore[assignment]
+        result[func.attr.value] = anchor  # pyrefly: ignore[unsupported-operation]
     return result

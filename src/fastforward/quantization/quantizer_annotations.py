@@ -59,12 +59,14 @@ class TraceTensor(torch.Tensor):
             return result
 
         kwargs = kwargs or {}
-        annotated_inputs = optree.tree_map(_annotate_input, (args, kwargs))  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        annotated_inputs = optree.tree_map(_annotate_input, (args, kwargs))
         args, kwargs = cast(tuple[tuple[Any, ...], dict[str, Any]], annotated_inputs)
 
         with _C.DisableTorchFunctionSubclass():
             output = func(*args, **kwargs)
-        (output,) = optree.tree_map(_annotate_output, (output,))  # type: ignore[arg-type]
+        # pyrefly: ignore[bad-argument-type]
+        (output,) = optree.tree_map(_annotate_output, (output,))
         return output
 
 

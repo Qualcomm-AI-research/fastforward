@@ -146,10 +146,10 @@ def test_create_quantization_function() -> None:
     torch.testing.assert_close(
         quantized.dequantize(), _dequantize(_quantize(data, scale)), atol=0, rtol=0
     )
-    assert quantized.quant_func is CustomQuantizerFunction  # type: ignore[comparison-overlap]
+    assert quantized.quant_func is CustomQuantizerFunction
 
     # THEN the quantization arguments must be represented in the tensor's quant_args
-    quant_args = quantized.quant_args()  # type: ignore[unreachable]
+    quant_args = quantized.quant_args()
     assert isinstance(quant_args, CustomQuantizerParams)
     assert getattr(quant_args, "scale") == scale
     assert getattr(quant_args, "rescale") == rescale

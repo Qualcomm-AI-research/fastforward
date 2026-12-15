@@ -59,7 +59,7 @@ def test_convert_semicolon_nested_statement_line() -> None:
     # SimpleStatementLine — a transient shape PatternRule can produce.
     inner = libcst.parse_statement("x = 1")
     assert isinstance(inner, libcst.SimpleStatementLine)
-    outer = libcst.SimpleStatementLine(body=(inner,))  # type: ignore[arg-type]
+    outer = libcst.SimpleStatementLine(body=(inner,))  # pyrefly: ignore[bad-argument-type]
     module = libcst.Module(body=(outer,))
 
     result = module.visit(passes.ConvertSemicolonJoinedStatements())

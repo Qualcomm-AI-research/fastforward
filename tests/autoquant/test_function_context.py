@@ -71,7 +71,7 @@ def another_module_function(x: Any, y: Any) -> Any:
             MethodType.CLASS_METHOD,
             None,
             "cls",
-            ExampleTorchModule.class_method.__func__,  # type: ignore[attr-defined]
+            ExampleTorchModule.class_method.__func__,
         ),
         (
             ExampleTorchModule,
@@ -95,7 +95,7 @@ def another_module_function(x: Any, y: Any) -> Any:
             MethodType.CLASS_METHOD,
             None,
             "custom_cls",
-            CustomModule.custom_class_method.__func__,  # type: ignore[attr-defined]
+            CustomModule.custom_class_method.__func__,
         ),
         (
             NoParamModule,
@@ -159,7 +159,7 @@ def test_from_function_reference_with_none_values(
 
     # THEN context has expected values
     assert context.func == expected_func
-    assert context.torch_module == expected_torch_module  # type: ignore[comparison-overlap]
+    assert context.torch_module == expected_torch_module
     assert context.py_module == expected_py_module
     assert context.method_type == expected_method_type
     # WHEN creating FunctionContext

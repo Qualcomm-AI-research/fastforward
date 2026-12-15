@@ -53,7 +53,7 @@ class FunctionContext:
         elif isinstance(module, types.ModuleType):
             return cls._from_py_module(module, func_ref)
         else:
-            return cls()  # type: ignore[unreachable]
+            return cls()
 
     @classmethod
     def _from_torch_module(

@@ -168,7 +168,7 @@ class PassManager:
     ) -> PassResult[libcst.CSTNodeT]:
         process_cst: libcst.CSTNode = cst
         if pass_.wrap_in_module:
-            process_cst = libcst.Module([process_cst])  # type: ignore[list-item]
+            process_cst = libcst.Module([process_cst])  # pyrefly: ignore[bad-argument-type]
 
         result_cst = _visit_cst_same(process_cst, pass_.transformer, requires_metadata=True)
 
@@ -211,7 +211,8 @@ def _visit_cst_same(
     requires_metadata: bool = False,
 ) -> libcst.CSTNodeT:
     """Apply a visitor to a CST node and ensure the result is of the same type."""
-    process_cst = cst if not requires_metadata else libcst.MetadataWrapper(cst)  # type: ignore[arg-type]
+    # pyrefly: ignore[bad-argument-type]
+    process_cst = cst if not requires_metadata else libcst.MetadataWrapper(cst)
     result = process_cst.visit(visitor)
     CST = type(cst)
     if not isinstance(result, CST):

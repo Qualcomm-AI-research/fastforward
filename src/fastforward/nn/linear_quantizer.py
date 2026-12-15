@@ -166,7 +166,8 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
             num_bits=num_bits, granularity=granularity, quantized_dtype=quantized_dtype
         )
 
-        self.scale = torch.nn.UninitializedParameter(device=device, dtype=param_dtype)  # type: ignore[call-arg]
+        # pyrefly: ignore[unexpected-keyword]
+        self.scale = torch.nn.UninitializedParameter(device=device, dtype=param_dtype)
         self.allow_one_sided = allow_one_sided
         self.round_offset = round_offset
 
@@ -175,10 +176,12 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
         elif symmetric and allow_one_sided:
             self.register_buffer(
                 "offset",
-                torch.nn.UninitializedBuffer(device=device, dtype=param_dtype),  # type: ignore[call-arg]
+                # pyrefly: ignore[unexpected-keyword]
+                torch.nn.UninitializedBuffer(device=device, dtype=param_dtype),
             )
         else:
-            self.offset = torch.nn.UninitializedParameter(device=device, dtype=param_dtype)  # type: ignore[call-arg]
+            # pyrefly: ignore[unexpected-keyword]
+            self.offset = torch.nn.UninitializedParameter(device=device, dtype=param_dtype)
 
     @property
     def symmetric(self) -> bool:
@@ -201,24 +204,24 @@ class LinearQuantizer(AbstractAffineQuantizer["affine_quant.StaticAffineQuantPar
     def reset_parameters(self) -> None:
         with torch.no_grad():
             self.scale = torch.nn.UninitializedParameter(
-                device=self.scale.device,  # type: ignore[call-arg]
+                device=self.scale.device,  # pyrefly: ignore[unexpected-keyword]
                 dtype=self.scale.dtype,  # pyrefly: ignore [unexpected-keyword]
             )
             if self.offset is not None:
                 if isinstance(self.offset, torch.nn.Parameter):
                     self.offset = torch.nn.UninitializedParameter(
-                        device=self.offset.device,  # type: ignore[call-arg]
+                        device=self.offset.device,  # pyrefly: ignore[unexpected-keyword]
                         dtype=self.offset.dtype,  # pyrefly: ignore [unexpected-keyword]
                     )
                 else:
                     self.offset = torch.nn.UninitializedBuffer(
-                        device=self.offset.device,  # type: ignore[call-arg]
+                        device=self.offset.device,  # pyrefly: ignore[unexpected-keyword]
                         dtype=self.offset.dtype,  # pyrefly: ignore [unexpected-keyword]
                     )
 
     def _initialize_parameters(self, parameter_dimensionality: int) -> None:  # pylint: disable=arguments-differ
         """Internal method to materialize the uninitialized parameters of the quantizer."""
-        if self.has_uninitialized_params:  # type: ignore[unused-ignore]
+        if self.has_uninitialized_params:
             scale_shape = torch.Size([parameter_dimensionality])
             offset_shape = scale_shape if self.offset is not None else None
 

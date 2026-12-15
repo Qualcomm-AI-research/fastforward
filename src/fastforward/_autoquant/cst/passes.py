@@ -293,7 +293,7 @@ class ExtendedMarkReplacementCandidates(MarkReplacementCandidates):
         ):
             info = self.get_metadata(TypeProvider, original_node, None)
             if info is not None and info.is_proven_scalar():
-                return ScalarExpression(result)  # type: ignore[return-value]
+                return ScalarExpression(result)  # pyrefly: ignore[bad-return]
         return result
 
     def _determine_replacement_candidate(
@@ -968,7 +968,7 @@ class RemoveRedundantParenthesesTransformer(libcst.CSTTransformer):
         )
 
     @override
-    def on_leave(  # type: ignore[override]
+    def on_leave(  # pyrefly: ignore[bad-override]
         self,
         original_node: libcst.CSTNode,
         updated_node: libcst.CSTNode,
@@ -1219,7 +1219,7 @@ class _NodeReplacer(libcst.CSTTransformer):
         # Replace nodes
         if original_node in self.replacements:
             expr = self.replacements[original_node]
-            return expr.with_changes(  # type: ignore[return-value]
+            return expr.with_changes(  # pyrefly: ignore[bad-return]
                 lpar=(libcst.LeftParen(),) + tuple(expr.lpar),
                 rpar=tuple(expr.rpar) + (libcst.RightParen(),),
             )

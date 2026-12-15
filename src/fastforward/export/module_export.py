@@ -15,7 +15,7 @@ import pathlib
 from contextlib import ExitStack
 from typing import Any, Callable, TypeAlias
 
-import onnxruntime  # type: ignore[import-untyped]
+import onnxruntime
 import torch
 
 from fastforward.export import export

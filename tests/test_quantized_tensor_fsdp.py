@@ -45,7 +45,7 @@ class _Block(torch.nn.Module):
         # even under strict quantization; only an implicit one would raise.
         if isinstance(x, ff.QuantizedTensor):
             x = x.dequantize()
-        return self.lin(x)  # type: ignore[no-any-return]
+        return self.lin(x)
 
 
 class _Model(torch.nn.Module):
@@ -55,7 +55,7 @@ class _Model(torch.nn.Module):
 
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.block(x)  # type: ignore[no-any-return]
+        return self.block(x)
 
 
 def _fsdp_worker(rank: int, world_size: int, port: int) -> None:

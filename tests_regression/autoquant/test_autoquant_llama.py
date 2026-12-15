@@ -10,7 +10,7 @@ import fastforward as ff
 import pytest
 import torch
 
-from datasets import load_dataset  # type: ignore[import-untyped]
+from datasets import load_dataset
 from fastforward.testing.data import tokenize_dataset
 from torch.utils.data import DataLoader
 from transformers import (
@@ -71,7 +71,7 @@ def model(model_name: str, device: torch.device) -> Iterator[LlamaForCausalLM]:
         torch_dtype=torch.bfloat16,
         attn_implementation="eager",
     )
-    m.to(device=device)  # type: ignore [call-arg]
+    m.to(device=device)  # pyrefly: ignore[missing-argument]
     m.eval()
     yield m
     del m
@@ -100,7 +100,7 @@ def test_autoquant_llama_matches_fp_perplexity(
         auto_import=True,
     )
     ff.quantize_model(model, skip_quantized_modules=True)
-    model.to(device=device)  # type: ignore [call-arg]
+    model.to(device=device)  # pyrefly: ignore[missing-argument]
 
     with ff.strict_quantization(False):
         q_perplexity = evaluate_perplexity(model, wikitext_valid_loader, device, limit=_NB_BATCHES)

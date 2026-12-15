@@ -98,7 +98,7 @@ class QuantizedLlamaSDPAttention(LlamaAttention, QuantizedModule, include_in_mod
         super().__init_quantization__()
         self.input_quantizer = QuantizerMetadata(input_quantizer=True).to_stub()
 
-    def forward(  # type: ignore[override]
+    def forward(
         self,
         hidden_states: torch.Tensor,
         position_embeddings: tuple[torch.Tensor, torch.Tensor] | None = None,

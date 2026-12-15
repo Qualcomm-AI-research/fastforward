@@ -54,7 +54,8 @@ class QuantizationFunction(Generic[QuantParams_co], abc.ABC):
     # hence the error (misc) is suppressed.
     @classmethod
     @abc.abstractmethod
-    def quantize(cls, data: torch.Tensor, params: QuantParams_co) -> QuantizedTensor:  # type: ignore[misc]
+    # pyrefly: ignore[invalid-variance]
+    def quantize(cls, data: torch.Tensor, params: QuantParams_co) -> QuantizedTensor:
         """Abstract method for quantization.
 
         Implementers are expected to implement the quantize function that takes
@@ -64,7 +65,8 @@ class QuantizationFunction(Generic[QuantParams_co], abc.ABC):
 
     @classmethod
     @abc.abstractmethod
-    def dequantize(cls, data: torch.Tensor, params: QuantParams_co) -> torch.Tensor:  # type: ignore[misc]
+    # pyrefly: ignore[invalid-variance]
+    def dequantize(cls, data: torch.Tensor, params: QuantParams_co) -> torch.Tensor:
         """Abstract method for dequantization.
 
         Implementers are expected to implement the dequantize function that takes
@@ -160,7 +162,8 @@ class QuantizationContext(Generic[QuantParams_co]):
         if ff.get_export_mode():
             # The QuantizedTensor can be used once issue #166 is resolved (waiting for changes
             # on the torch side).
-            return self.quantization_fn.dequantize(data, self.quantization_params)  # type: ignore[return-value]
+            # pyrefly: ignore[bad-return]
+            return self.quantization_fn.dequantize(data, self.quantization_params)
         return QuantizedTensor(data, self)
 
 
@@ -236,7 +239,7 @@ def create_quantization_function(
 
     QuantFunc: type[_ImplicitQuantizationFunction[_QuantParamsWithDict]] = types.new_class(
         cls_name,
-        (_ImplicitQuantizationFunction[QuantParams],),  # type: ignore[valid-type]
+        (_ImplicitQuantizationFunction[QuantParams],),
         {},
         lambda ns: ns.update({
             "_quantize_impl": staticmethod(quantize),

@@ -190,7 +190,8 @@ def test_call_module_with_no_inputs_calls_module_once() -> None:
     def produce() -> torch.Tensor:
         return sentinel
 
-    instr = CallModule(caller=produce, args=[], kwargs={}, target=target, context=context)  # type: ignore[arg-type]
+    # pyrefly: ignore[bad-argument-type]
+    instr = CallModule(caller=produce, args=[], kwargs={}, target=target, context=context)
     register = ActivationRegister()
 
     # WHEN the instruction executes
@@ -632,7 +633,8 @@ def test_move_module_to_cpu_releases_parameter_and_buffer_files(
 def test_move_module_moves_the_data_and_leaves_lazy_tensors_lazy(tmp_path: Path) -> None:
     # GIVEN a module with data and with lazy tensors, as a quantizer that is not calibrated yet has
     module = torch.nn.Linear(4, 2)
-    module.register_parameter("scale", torch.nn.parameter.UninitializedParameter())  # type: ignore[arg-type]
+    # pyrefly: ignore[bad-argument-type]
+    module.register_parameter("scale", torch.nn.parameter.UninitializedParameter())
     module.register_buffer("offset", torch.nn.parameter.UninitializedBuffer())
     register = ActivationRegister()
 
@@ -1599,7 +1601,8 @@ class _Scaled(torch.nn.Linear):
         super().__init__(4, 4)
 
     @override
-    def forward(self, input: torch.Tensor, *, scale: torch.Tensor) -> torch.Tensor:  # type: ignore[override]
+    # pyrefly: ignore[bad-override]
+    def forward(self, input: torch.Tensor, *, scale: torch.Tensor) -> torch.Tensor:
         return super().forward(input) * scale
 
 

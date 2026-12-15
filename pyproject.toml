@@ -117,12 +117,14 @@ filterwarnings = [
 ]
 
 [tool.pyrefly]
+enabled-ignores = ["pyrefly"]
 preset = "strict"
 python-version = "3.12"
 project-excludes = ["**/build/**", "**/docs/examples/**", "**/tests/autoquant/test_data/**"]
 search-path = ["src", ".", "tests/_orchestration", "tests/nn/functional_custom"]
 
 [tool.pyrefly.errors]
+unused-ignore = "error"
 implicit-any-lambda = false
 
 [tool.ruff]

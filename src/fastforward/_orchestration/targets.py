@@ -53,7 +53,7 @@ def normalize(target: TargetType) -> RegionsOf:
         case _ if callable(target):
             return target
         case _:
-            msg = f"Invalid target: expected a Module type, Module instance, parsed mpath query, sequence thereof, Span, Group, or function; got {target!r}."  # type: ignore[unreachable]
+            msg = f"Invalid target: expected a Module type, Module instance, parsed mpath query, sequence thereof, Span, Group, or function; got {target!r}."
             raise TypeError(msg)
 
 
@@ -97,17 +97,17 @@ def _module_targets(target: ModuleTargets) -> list[ModuleTarget]:
     match target:
         case mpath.selector.BaseSelector() | type() | torch.nn.Module():
             return [target]
-        case Iterable() if not isinstance(target, str):  # type: ignore[unreachable]
+        case Iterable() if not isinstance(target, str):
             if not (items := list(target)):
                 msg = "Empty target sequence"
                 raise TypeError(msg)
             for item in items:
                 if not isinstance(item, (mpath.selector.BaseSelector, type, torch.nn.Module)):
-                    msg = f"Invalid target in sequence: expected a Module type, Module instance, or parsed mpath query; got {item!r}. A Span, Group, or function is only valid as the whole target."  # type: ignore[unreachable]
+                    msg = f"Invalid target in sequence: expected a Module type, Module instance, or parsed mpath query; got {item!r}. A Span, Group, or function is only valid as the whole target."
                     raise TypeError(msg)
             return items
         case _:
-            msg = f"Invalid target: expected a Module type, Module instance, parsed mpath query, or sequence thereof; got {target!r}."  # type: ignore[unreachable]
+            msg = f"Invalid target: expected a Module type, Module instance, parsed mpath query, or sequence thereof; got {target!r}."
             raise TypeError(msg)
 
 

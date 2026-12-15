@@ -93,7 +93,7 @@ _CompoundT = TypeVar("_CompoundT", bound=libcst.BaseCompoundStatement)
 
 def unwrap_single_statement(
     node: libcst.IndentedBlock,
-    StatementType: type[_CompoundT] = libcst.BaseCompoundStatement,  # type: ignore[assignment]
+    StatementType: type[_CompoundT] = libcst.BaseCompoundStatement,
 ) -> _CompoundT | libcst.IndentedBlock:
     """Unwrap an `IndentedBlock` if it only contains a single `StatementType`.
 

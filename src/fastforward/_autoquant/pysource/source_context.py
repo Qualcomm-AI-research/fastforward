@@ -82,7 +82,7 @@ class SourceContext:
     def get_cst(
         self,
         qualified_name: str,
-        NodeType: type[libcst.CSTNodeT] = libcst.CSTNode,  # type: ignore[assignment]
+        NodeType: type[libcst.CSTNodeT] = libcst.CSTNode,
     ) -> libcst.CSTNodeT:
         """Obtain CST for object referenced by `qualified_name`.
 
@@ -147,7 +147,7 @@ class PySource:
         self._source_context = source_context
         self._qualified_name = qualified_name
 
-    def cst(self, *, NodeType: type[libcst.CSTNodeT] = libcst.CSTNode) -> libcst.CSTNodeT:  # type: ignore[assignment]
+    def cst(self, *, NodeType: type[libcst.CSTNodeT] = libcst.CSTNode) -> libcst.CSTNodeT:
         """Obtain CST for object represented by `self`.
 
         Args:

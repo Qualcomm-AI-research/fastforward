@@ -380,7 +380,7 @@ def stage_fx_to_onnx_program(
         onnx_program = torch.onnx.export(
             module,
             args=sample_args,
-            kwargs=sample_kwargs,  # type: ignore[call-arg,unused-ignore]
+            kwargs=sample_kwargs,
             **export_kwargs,
         )
     if onnx_program is None:
