@@ -210,7 +210,7 @@ def create_quantization_function(
     dequantize: Callable[..., torch.Tensor],
 ) -> tuple[
     type[_QuantParamsWithDict],
-    _ImplicitQuantizationFunction[_QuantParamsWithDict],
+    type[_ImplicitQuantizationFunction[_QuantParamsWithDict]],
     Callable[..., QuantizedTensor],
 ]:
     """Generate types and function for quantizer.
@@ -248,7 +248,7 @@ def create_quantization_function(
         """Quantize `data`."""
         return QuantFunc.quantize(data, QuantParams(**kwargs))
 
-    return QuantParams, QuantFunc, quantize_func  # type: ignore[return-value]
+    return QuantParams, QuantFunc, quantize_func
 
 
 def _make_quantization_parameters_type(

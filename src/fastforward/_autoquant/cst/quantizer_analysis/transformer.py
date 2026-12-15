@@ -292,7 +292,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
 
     def leave_GeneralAssignment(
         self, original_node: nodes.GeneralAssignment, updated_node: nodes.GeneralAssignment
-    ) -> nodes.GeneralAssignment | libcst.FlattenSentinel[libcst.BaseStatement]:
+    ) -> nodes.GeneralAssignment | libcst.FlattenSentinel[libcst.BaseSmallStatement]:
         if original_node.original != updated_node.original:
             _fail_due_to_mismatch()
         if (annotations := self._get_annotations(original_node)) is None:
@@ -307,7 +307,7 @@ class QuantizerFunctionTransformer(NotImplementedMixin, ConvertSemicolonJoinedSt
             )
             statements.append(statement.body[0])
 
-        return libcst.FlattenSentinel((updated_node, *statements))  # type:ignore[arg-type]
+        return libcst.FlattenSentinel((updated_node, *statements))
 
     @override
     def leave_For(self, original_node: libcst.For, updated_node: libcst.For) -> libcst.For:

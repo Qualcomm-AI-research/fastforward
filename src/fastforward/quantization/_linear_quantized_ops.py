@@ -69,7 +69,7 @@ affine_per_channel_predicate = Predicate(_is_affine_per_channel)
 
 def _affine_params(tensor: QuantizedTensor) -> "StaticAffineQuantParams":
     """Perform implicit cast ont quant_args."""
-    return tensor.quant_args()  # type: ignore[return-value]
+    return cast("StaticAffineQuantParams", tensor.quant_args())
 
 
 def _is_affine(input: QuantizedTensor, *_args: Any, **_kwargs: Any) -> bool:

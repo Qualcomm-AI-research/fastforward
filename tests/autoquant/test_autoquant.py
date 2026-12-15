@@ -1625,7 +1625,9 @@ class _BypassCheckpointModule(torch.nn.Module):
         def inner(t: torch.Tensor) -> torch.Tensor:
             return t + t
 
-        return torch.utils.checkpoint.checkpoint(inner, x, use_reentrant=False)  # type: ignore[no-any-return]
+        output = torch.utils.checkpoint.checkpoint(inner, x, use_reentrant=False)
+        assert isinstance(output, torch.Tensor)
+        return output
 
 
 class _BypassCheckpointWithImportModule(torch.nn.Module):
@@ -1636,7 +1638,9 @@ class _BypassCheckpointWithImportModule(torch.nn.Module):
         def inner(t: torch.Tensor) -> torch.Tensor:
             return t + t
 
-        return checkpoint(inner, x, use_reentrant=False)  # type: ignore[no-any-return]
+        output = checkpoint(inner, x, use_reentrant=False)
+        assert isinstance(output, torch.Tensor)
+        return output
 
 
 class _BypassIsExportingModule(torch.nn.Module):
@@ -1725,7 +1729,9 @@ def _bypass_helper_using_checkpoint(x: torch.Tensor) -> torch.Tensor:
     def inner(t: torch.Tensor) -> torch.Tensor:
         return t * 2
 
-    return torch.utils.checkpoint.checkpoint(inner, x, use_reentrant=False)  # type: ignore[no-any-return]
+    output = torch.utils.checkpoint.checkpoint(inner, x, use_reentrant=False)
+    assert isinstance(output, torch.Tensor)
+    return output
 
 
 @pytest.mark.slow

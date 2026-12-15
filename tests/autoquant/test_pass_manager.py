@@ -32,9 +32,11 @@ class ErrorTransformer(libcst.CSTTransformer):
 
 class TypeChangingTransformer(libcst.CSTTransformer):
     @override
-    def leave_Name(self, original_node: libcst.Name, updated_node: libcst.Name) -> libcst.Name:
+    def leave_Name(
+        self, original_node: libcst.Name, updated_node: libcst.Name
+    ) -> libcst.BaseExpression:
         del original_node, updated_node
-        return libcst.Integer("42")  # type: ignore[return-value]
+        return libcst.Integer("42")
 
 
 class MetadataRequiringTransformer(libcst.CSTTransformer):
