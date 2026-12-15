@@ -4,6 +4,7 @@
 """Writers are utility classes to write code."""
 
 import logging
+import os
 import pathlib
 import sys
 
@@ -58,14 +59,20 @@ class FileWriter(BasicCodeWriter):
             module_name = output_path.parts[-1]
             self.output_file = output_path / "__init__.py"
 
-        self._force_overwrite = force_overwrite
+        if self.output_file.exists() and not force_overwrite:
+            msg = f"File {self.output_file} already exists. Use `force_overwrite=True` to ignore."
+            raise FileExistsError(msg)
+
+        # The file, or else the nearest existing parent directory that `write` creates it in.
+        existing = next(p for p in (self.output_file, *self.output_file.parents) if p.exists())
+        if not os.access(existing, os.W_OK):
+            msg = f"Cannot write {self.output_file}: {existing} is not writable."
+            raise PermissionError(msg)
+
         super().__init__(module_name=module_name)
 
+    @override
     def write(self, code: str) -> None:
         """Writes the code to a file."""
         self.output_dir.mkdir(exist_ok=True, parents=True)
-        if (outfile := self.output_file).exists() and not self._force_overwrite:
-            msg = f"File {outfile} already exists. Use `force_overwrite=True` to ignore."
-            raise FileExistsError(msg)
-
-        outfile.write_text(code, encoding="utf-8")
+        self.output_file.write_text(code, encoding="utf-8")

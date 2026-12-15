@@ -984,9 +984,9 @@
   
       @override
       def forward(self, x: torch.Tensor, n: int) -> torch.Tensor:
-          _tmp_122 = x.view(-1, 3)
-          _tmp_123 = _tmp_122.permute(1, 0)
-          y = _tmp_123.reshape(n, -1)
+          _tmp_136 = x.view(-1, 3)
+          _tmp_137 = _tmp_136.permute(1, 0)
+          y = _tmp_137.reshape(n, -1)
           y = self.quantizer_y(y)
           return fastforward.nn.functional.relu(y, output_quantizer=self.quantizer_relu)
   

@@ -53,7 +53,7 @@ from fastforward._autoquant import pybuilder
 from fastforward._autoquant.autoquant import (
     autoquant_with_defaults,
     codeformat_with_defaults,
-    emit_code_of_module,
+    resolve_code_writer,
 )
 from fastforward._autoquant.cst import pattern
 from fastforward._autoquant.cst.pattern import PatternRule as PatternRule
@@ -123,6 +123,12 @@ def autoquantize(
         ignore_exceptions: if True, exception raised during the generation of quantized
             methods/functions are not raised, but only logged as warnings.
     """
+    # Validate the output arguments before the code generation.
+    resolved_code_writer = resolve_code_writer(
+        output_path=output_path,
+        code_writer=code_writer,
+        force_overwrite=force_overwrite,
+    )
     autoquant_code = autoquant_with_defaults(
         module,
         operator_table,
@@ -131,12 +137,8 @@ def autoquantize(
         ignore_exceptions=ignore_exceptions,
     )
     formatted_code = codeformat_with_defaults(autoquant_code, code_formatter=code_formatter)
-    pymodule_name = emit_code_of_module(
-        formatted_code,
-        output_path=output_path,
-        force_overwrite=force_overwrite,
-        code_writer=code_writer,
-    )
+    resolved_code_writer.write(formatted_code)
+    pymodule_name = resolved_code_writer.module_name
 
     if auto_import:
         pymodule = import_code(code=formatted_code, pymodule_name=pymodule_name)

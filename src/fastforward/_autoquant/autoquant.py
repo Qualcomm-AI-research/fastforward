@@ -480,28 +480,37 @@ def codeformat_with_defaults(
     return code_formatter.format(code)
 
 
-def emit_code_of_module(
-    module: str,
+def resolve_code_writer(
     output_path: pathlib.Path | str | None,
     code_writer: pybuilder.BasicCodeWriter | None,
     force_overwrite: bool,
-) -> str:
-    """Emits code via a CodeWriter."""
-    if (output_path is None) + (code_writer is None) != 1:
-        raise ValueError("Specify exactly one of `output_path` and `code_writer`.")
+) -> pybuilder.BasicCodeWriter:
+    """Resolves the CodeWriter that writes the generated code.
 
-    if code_writer is not None and force_overwrite:
-        raise ValueError(
-            "Cannot force overwrite when using a CodeWriter. "
-            + "Instead, pass it as argument to the `CodeWriter`."
-        )
-    if output_path is not None:
-        code_writer = pybuilder.FileWriter(
-            output_path=pathlib.Path(output_path), force_overwrite=force_overwrite
-        )
-    assert code_writer is not None
-    code_writer.write(module)
-    return code_writer.module_name
+    Raises:
+        ValueError: If not exactly one of `output_path` and `code_writer` is
+            given, or if `force_overwrite` is combined with `code_writer`.
+        FileExistsError: If the file at `output_path` already exists and
+            `force_overwrite` is False.
+        PermissionError: If the file at `output_path` cannot be written.
+    """
+    if (output_path is None) == (code_writer is None):
+        msg = "Specify exactly one of `output_path` and `code_writer`."
+        raise ValueError(msg)
+
+    if code_writer is not None:
+        if force_overwrite:
+            msg = (
+                "Cannot force overwrite when using a CodeWriter. "
+                + "Instead, pass it as argument to the `CodeWriter`."
+            )
+            raise ValueError(msg)
+        return code_writer
+
+    assert output_path is not None
+    return pybuilder.FileWriter(
+        output_path=pathlib.Path(output_path), force_overwrite=force_overwrite
+    )
 
 
 def _find_unquantized_submodules(

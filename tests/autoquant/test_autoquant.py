@@ -8,6 +8,7 @@ import importlib
 import logging
 import multiprocessing as mp
 import operator
+import os
 import pathlib
 import re
 import subprocess
@@ -1075,6 +1076,85 @@ def test_autoquant_writes_to_file(
     )
     # THEN we wrote to the `some_file.py`, and not to `__init__.py`
     assert output_path.is_file()
+
+
+@pytest.mark.parametrize(
+    ("output_kwargs", "match"),
+    [
+        ({}, "Specify exactly one of `output_path` and `code_writer`"),
+        (
+            {"output_path": "unused.py", "code_writer": pybuilder.StdoutWriter("unused")},
+            "Specify exactly one of `output_path` and `code_writer`",
+        ),
+        (
+            {"code_writer": pybuilder.StdoutWriter("unused"), "force_overwrite": True},
+            "Cannot force overwrite when using a CodeWriter",
+        ),
+    ],
+    ids=["no_output", "both_outputs", "force_overwrite_with_code_writer"],
+)
+def test_autoquantize_rejects_invalid_output_arguments_before_generating_code(
+    output_kwargs: dict[str, Any], match: str
+) -> None:
+    # GIVEN output arguments that cannot be used to write the generated code
+    module = torch.nn.Linear(2, 2)
+
+    # WHEN we autoquantize a module with these output arguments
+    with mock.patch("fastforward.autoquant.autoquant_with_defaults") as generate_code:
+        # THEN a ValueError is raised
+        with pytest.raises(ValueError, match=match):
+            autoquantize(module, **output_kwargs)
+
+    # THEN no code was generated
+    generate_code.assert_not_called()
+
+
+def test_autoquantize_rejects_existing_output_file_before_generating_code(
+    tmp_path: pathlib.Path,
+) -> None:
+    # GIVEN an output file that already exists
+    output_path = tmp_path / "quantized.py"
+    output_path.write_text("existing", encoding="utf-8")
+
+    # WHEN we autoquantize a module to that file without `force_overwrite`
+    with mock.patch("fastforward.autoquant.autoquant_with_defaults") as generate_code:
+        # THEN a FileExistsError is raised
+        with pytest.raises(FileExistsError, match="already exists. Use `force_overwrite=True`"):
+            autoquantize(torch.nn.Linear(2, 2), output_path=output_path)
+
+    # THEN no code was generated
+    generate_code.assert_not_called()
+    # THEN the existing file is untouched
+    assert output_path.read_text(encoding="utf-8") == "existing"
+
+
+def test_autoquantize_rejects_unwritable_output_before_generating_code(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # GIVEN an existing output directory that is reported as not writable
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    checked_paths: list[pathlib.Path] = []
+
+    def not_writable(path: pathlib.Path, mode: int) -> bool:
+        del mode
+        checked_paths.append(path)
+        return False
+
+    # `os.access` is mocked because it reports every path as writable when run as
+    # root, as in CI.
+    monkeypatch.setattr(os, "access", not_writable)
+
+    # WHEN we autoquantize a module to a new file in a new subdirectory of it
+    with mock.patch("fastforward.autoquant.autoquant_with_defaults") as generate_code:
+        # THEN a PermissionError is raised
+        with pytest.raises(PermissionError, match="is not writable"):
+            autoquantize(torch.nn.Linear(2, 2), output_path=output_dir / "pkg" / "quantized.py")
+
+    # THEN writability was checked on the nearest existing directory
+    assert checked_paths == [output_dir]
+    # THEN no code was generated
+    generate_code.assert_not_called()
 
 
 @pytest.mark.slow
