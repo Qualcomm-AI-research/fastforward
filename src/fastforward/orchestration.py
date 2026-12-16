@@ -74,9 +74,11 @@ def layerwise_optimize(
         model: The model to optimize.
         data: Calibration data to run through the model.
         algorithm: The algorithm to run, see `ff.Algorithm` and `ff.orchestration.algorithm`,
-            or a group of algorithms that `|` joins. The algorithms on one region run one after
-            the other, in group order. Two algorithms must target equal or disjoint regions.
-            Each algorithm must target at least one region of `model`, else the run stops
+            or a group of algorithms that `|` joins. Two algorithms must target equal,
+            disjoint or nested regions. In a nested pair, the outer region must be a module.
+            If an algorithm targets a module, the algorithms on that module and on the regions
+            in it run in group order. The modules run one after the other, in graph order.
+            Each algorithm must target at least one region of `model`. If not, the run stops
             before it traces the model or changes a weight. `algorithm.orchestrate` changes
             the target and the data flows.
         config: Orchestration settings (offloading strategy, gradient checkpointing, chunk size).
@@ -89,8 +91,9 @@ def layerwise_optimize(
             None and no example input is given, if `graph` and an example input are both
             given, or if `config.chunk_size` is set and `data` is one tensor.
         ValueError: If `config.chunk_size` is set and an algorithm cannot run on chunks of
-            the data, or no algorithm reads any data. Also if two algorithms share part of a
-            region.
+            the data, or no algorithm reads any data. Also if two algorithms target regions
+            that are not equal, disjoint or nested, or if the outer region of a nested pair is
+            not a module.
         NoTargetsFound: If the target of an algorithm matches no regions of `model`.
     """
     match algorithm:

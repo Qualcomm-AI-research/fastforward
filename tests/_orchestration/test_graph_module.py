@@ -489,12 +489,12 @@ def test_group_single_module(two_layer_model: TwoLayerModel) -> None:
 @pytest.mark.parametrize(
     ("case", "match"),
     [
-        ("span-and-leaf-in-it", "equal or disjoint regions"),
-        ("fold-and-leaf-in-it", "equal or disjoint regions"),
-        ("module-and-subgraph-on-one-leaf", "all target the module or all target a subgraph"),
+        ("span-around-a-leaf", "equal, disjoint or nested regions"),
+        ("span-around-a-module", "equal, disjoint or nested regions"),
+        ("module-and-span-on-one-leaf", "all target the module or all target a subgraph"),
     ],
 )
-def test_reduce_resolution_rejects_specs_on_regions_that_are_not_equal_or_disjoint(
+def test_reduce_resolution_rejects_regions_that_share_a_leaf_and_do_not_nest(
     two_layer_model: TwoLayerModel, case: str, match: str, reverse: bool
 ) -> None:
     # GIVEN two specs on regions that share a leaf, in either order
@@ -502,9 +502,9 @@ def test_reduce_resolution_rejects_specs_on_regions_that_are_not_equal_or_disjoi
     graph = model.to_graph_module()
     q_proj = model.layer_1.attn.q_proj
     cases: dict[str, tuple[Region, Region]] = {
-        "span-and-leaf-in-it": (Span(start=model.layer_0.mlp.down, end=q_proj), q_proj),
-        "fold-and-leaf-in-it": (model.layer_0.mlp, model.layer_0.mlp.down),
-        "module-and-subgraph-on-one-leaf": (Span(start=q_proj, end=q_proj), q_proj),
+        "span-around-a-leaf": (Span(start=model.layer_0.mlp.down, end=q_proj), q_proj),
+        "span-around-a-module": (Span(start=model.layer_0.mlp.up, end=q_proj), model.layer_0.mlp),
+        "module-and-span-on-one-leaf": (Span(start=q_proj, end=q_proj), q_proj),
     }
     specs = [make_spec(region=region, fn=noop) for region in cases[case]]
     if reverse:
@@ -514,6 +514,28 @@ def test_reduce_resolution_rejects_specs_on_regions_that_are_not_equal_or_disjoi
     # THEN it is refused, because it is not clear which module each spec gets
     with pytest.raises(ValueError, match=match):
         reduce_resolution(graph, specs)
+
+
+def test_reduce_resolution_opens_a_fold_around_another_target(
+    two_layer_model: TwoLayerModel,
+) -> None:
+    # GIVEN specs on a fold and on a leaf in it
+    model = two_layer_model
+    graph = model.to_graph_module()
+    x = torch.randn(1, 8)
+    expected = model(x)
+    mlp, down = model.layer_0.mlp, model.layer_0.mlp.down
+    specs = [make_spec(region=mlp), make_spec(region=down)]
+
+    # WHEN we reduce
+    reduced, remapped = reduce_resolution(graph, specs)
+
+    # THEN the leaf is in the fold. The fold stays in the graph. The output does not change.
+    assert [spec.region for spec in remapped] == [mlp, down]
+    fold = reduced.node_ref(mlp)
+    assert fold.id in reduced._fold_ids
+    assert reduced.node(reduced.node_ref(down)).parent == fold
+    torch.testing.assert_close(reduced(x), expected)
 
 
 def test_reduce_resolution_multi_output_fold_unwraps_first_output(

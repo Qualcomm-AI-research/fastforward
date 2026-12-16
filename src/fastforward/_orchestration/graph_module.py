@@ -576,17 +576,24 @@ class GraphModule(torch.nn.Module):
         msg = f"Module {module} not found in Graphmodule."
         raise ValueError(msg)
 
-    def leaf_nodes(self, fold_ref: NodeRef) -> set[NodeRef]:
-        """Return leaf (non-fold) nodes under a fold."""
+    def leaf_nodes(self, node: NodeRef) -> set[NodeRef]:
+        """Return the leaf (non-fold) nodes in `node`. For a leaf, this is `{node}`."""
+        if node.id not in self._fold_ids:
+            return {node}
         return {
             ref
             for nid, ref in self._node_refs.items()
-            if nid not in self._fold_ids and fold_ref in self.node_parents(ref)
+            if nid not in self._fold_ids and node in self.node_parents(ref)
         }
 
-    def fold_outputs(self, fold_ref: NodeRef) -> list[NodeRef]:
-        """Return leaf nodes inside the fold whose output is used externally or as graph output."""
-        fold_leaf_ids = {n.id for n in self.leaf_nodes(fold_ref)}
+    def fold_outputs(self, node: NodeRef) -> list[NodeRef]:
+        """Return the leaf nodes in `node` whose output is read outside `node` or is a graph output.
+
+        For a leaf, this is `[node]`.
+        """
+        if node.id not in self._fold_ids:
+            return [node]
+        fold_leaf_ids = {n.id for n in self.leaf_nodes(node)}
         internal = fold_leaf_ids | self._fold_ids
         output_ids = {
             r.unwrap_ref().id for r in self._outputs if isinstance(r.unwrap_ref(), NodeRef)
@@ -1268,12 +1275,15 @@ class SubgraphSpec:
         fn: Function to execute on the subgraph, as `fn(module, *data, layer_name=name)`, where
             `name` is the name of the region in the graph.
         flows: The region's data-flow requirements.
+        group_index: The position of the algorithm of this spec in its group. If a spec targets
+            a module, the specs on that module and on the regions in it run in this order.
     """
 
     region: Region
 
     fn: Callable[..., None]
     flows: Sequence[FlowInput]
+    group_index: int = 0
 
     def resolve(self, graph: GraphModule) -> ResolvedRegion:
         """Resolve this spec's region into concrete graph nodes and an optional wrapper subgraph."""
@@ -1397,6 +1407,19 @@ def _region_names(nodes: Collection[NodeRef]) -> str:
     return "{" + ", ".join(sorted(ref.name for ref in nodes)) + "}"
 
 
+def _encloses(
+    graph: GraphModule,
+    outer: frozenset[NodeRef],
+    target: torch.nn.Module,
+    inner: frozenset[NodeRef],
+) -> bool:
+    """Return whether `outer` is one fold that is targeted as a module and contains `inner`."""
+    if isinstance(target, GraphModule) or len(outer) != 1:
+        return False
+    (fold,) = outer
+    return all(fold in graph.node_parents(node) for node in inner)
+
+
 def reduce_resolution(
     graph: GraphModule, specs: list[SubgraphSpec]
 ) -> tuple[GraphModule, list[SubgraphSpec]]:
@@ -1412,29 +1435,29 @@ def reduce_resolution(
 
     Returns the reduced graph and remapped specs with regions anchored on concrete
     modules in the reduced graph (original modules for leaves, wrapping subgraphs
-    for Span/Group). Specs on equal regions share one anchor.
+    for Span/Group). Specs on equal regions share one anchor. If a fold contains the region
+    of another spec, the reduced graph opens the fold to the resolution of that region. The
+    fold stays in the reduced graph as a retained fold, and the specs on the fold are
+    anchored on it.
 
     Raises:
-        ValueError: If two specs share some of their leaves, but not all, or if a spec on a
-            module and a spec on a subgraph target the same nodes.
+        ValueError: If two specs share a leaf and neither region is a fold that contains the
+            other. Also if a spec on a module and a spec on a subgraph target the same nodes.
     """
     targets: set[NodeRef] = set()
     subgraphs: list[tuple[set[NodeRef], GraphModule]] = []
     spec_targets: list[torch.nn.Module] = []
     region_targets: dict[frozenset[NodeRef], torch.nn.Module] = {}
-    # The region of an earlier spec for each leaf it contains. A fold contains its leaves.
-    leaf_regions: dict[NodeRef, frozenset[NodeRef]] = {}
+    # The leaves of each earlier region, keyed by the nodes of the region. The leaves of a
+    # fold are the leaves in it.
+    region_leaves: dict[frozenset[NodeRef], frozenset[NodeRef]] = {}
 
     # Create "targets": the most granular collection of nodes we need to have, given the specs.
     for spec in specs:
         resolved = spec.resolve(graph)
         nodes = frozenset(resolved.nodes)
-        leaves = frozenset(
-            leaf
-            for ref in nodes
-            for leaf in (graph.leaf_nodes(ref) if ref.id in graph._fold_ids else {ref})
-        )
-        if (anchor := region_targets.get(leaves)) is not None:
+        leaves = frozenset(leaf for ref in nodes for leaf in graph.leaf_nodes(ref))
+        if (anchor := region_targets.get(nodes)) is not None:
             # A spec on a region that an earlier spec targets runs on the same anchor, which
             # must be the kind of module that this spec asks for.
             if isinstance(anchor, GraphModule) != isinstance(resolved.target, GraphModule):
@@ -1446,22 +1469,33 @@ def reduce_resolution(
             spec_targets.append(anchor)
             continue
 
-        if overlap := leaves & leaf_regions.keys():
-            earlier = leaf_regions[next(iter(overlap))]
-            shared = {leaf for leaf in overlap if leaf_regions[leaf] == earlier}
+        for earlier, earlier_target in region_targets.items():
+            # A region can be in a module that another spec targets. The scheduler then runs
+            # the specs on the two regions in group order.
+            shared = leaves & region_leaves[earlier]
+            if (
+                not shared
+                or _encloses(graph, earlier, earlier_target, nodes)
+                or _encloses(graph, nodes, resolved.target, earlier)
+            ):
+                continue
             msg = (
-                "Specs must target equal or disjoint regions, but the region "
-                f"{_region_names(nodes)} shares {_region_names(shared)} with the region "
-                f"{_region_names(earlier)}."
+                "Specs must target equal, disjoint or nested regions, and the outer region of "
+                f"a nested pair must be a module. The region {_region_names(nodes)} shares "
+                f"{_region_names(shared)} with the region {_region_names(earlier)}."
             )
             raise ValueError(msg)
 
-        region_targets[leaves] = resolved.target
-        leaf_regions.update(dict.fromkeys(leaves, nodes))
+        region_targets[nodes] = resolved.target
+        region_leaves[nodes] = leaves
         targets |= resolved.nodes
         spec_targets.append(resolved.target)
         if isinstance(resolved.target, GraphModule):
             subgraphs.append((resolved.nodes, resolved.target))
+
+    # Remove each fold that contains another target from the targets. The reduced graph
+    # opens the fold, and keeps it as a retained parent.
+    targets -= {parent for target in targets for parent in graph.node_parents(target)}
 
     # Now create the coarse complement. whatever we dont see as targets, try and get the
     # coarsest level (try not to unfold into leaves if not needed).
@@ -1572,8 +1606,7 @@ def reduce_resolution(
 
     # Re-anchor specs: leaf regions stay unchanged, Span/Group regions become the wrapping subgraph.
     remapped_specs = [
-        SubgraphSpec(region=target, fn=spec.fn, flows=spec.flows)
-        for target, spec in zip(spec_targets, specs)
+        dataclasses.replace(spec, region=target) for target, spec in zip(spec_targets, specs)
     ]
 
     return new_graph, remapped_specs

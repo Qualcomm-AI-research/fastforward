@@ -38,11 +38,13 @@ from torch import nn
 
 from ._models import (
     CausalLMLike,
+    DecoderLayer,
     KwargForward,
     LogitsOutputModel,
     QuantizedResidualTwoLinear,
     ResidualStack,
     ResidualTwoLinear,
+    TwoLayerModel,
     TwoLinear,
 )
 from .conftest import make_algorithm, make_flows, sgd_step
@@ -688,8 +690,228 @@ def test_layerwise_optimize_rejects_specs_that_share_part_of_a_region(
 
     # WHEN we optimize
     # THEN it is refused, because the order of the two algorithms on fc1 is not clear
-    with pytest.raises(ValueError, match="equal or disjoint regions"):
+    with pytest.raises(ValueError, match="equal, disjoint or nested regions"):
         ff.layerwise_optimize(model, calibration, span | fc1, sample_args=(calibration[0],))
+
+
+def _linears(module: nn.Module) -> list[nn.Linear]:
+    """Return the linears in `module`. In the models of these tests, this is the graph order."""
+    return [child for child in module.modules() if isinstance(child, nn.Linear)]
+
+
+def _targets_in(layer: nn.Module, target: str) -> list[nn.Module]:
+    return [layer] if target == "layer" else list(_linears(layer))
+
+
+_GROUP_ORDERS = [("linears", "layer"), ("layer", "linears"), ("linears", "layer", "linears")]
+
+
+@pytest.mark.parametrize("order", _GROUP_ORDERS, ids=["-".join(order) for order in _GROUP_ORDERS])
+def test_layerwise_optimize_runs_a_layer_and_its_linears_in_group_order(
+    two_layer_model: TwoLayerModel, order: tuple[str, ...]
+) -> None:
+    # GIVEN algorithms on every linear and on every decoder layer, in a group order
+    model = two_layer_model.eval()
+    calibration = [torch.randn(2, 8) for _ in range(2)]
+    seen: list[nn.Module] = []
+
+    def record(module: nn.Module) -> None:
+        seen.append(module)
+
+    modules = {"linears": nn.Linear, "layer": DecoderLayer}
+    algorithms = [make_algorithm(fn=record, module=modules[target], flows=[]) for target in order]
+    group = functools.reduce(operator.or_, algorithms)
+
+    # WHEN we optimize
+    ff.layerwise_optimize(model, calibration, group, sample_args=(calibration[0],))
+
+    # THEN in each layer, the algorithms run in group order. The layers run one after the
+    # other. Each algorithm runs on the linears in graph order.
+    assert seen == [
+        module
+        for layer in (model.layer_0, model.layer_1)
+        for target in order
+        for module in _targets_in(layer, target)
+    ]
+
+
+@pytest.mark.parametrize("wrappers_first", [True, False], ids=["wrappers-first", "linears-first"])
+def test_layerwise_optimize_runs_a_module_and_its_only_linear_in_group_order(
+    wrappers_first: bool,
+) -> None:
+    # GIVEN an algorithm on a module whose only leaf is a linear, and one on that linear.
+    # Both regions have the same leaves.
+    model = nn.Sequential(nn.Sequential(nn.Linear(8, 8)), nn.Sequential(nn.Linear(8, 8))).eval()
+    calibration = [torch.randn(2, 8) for _ in range(2)]
+    seen: list[nn.Module] = []
+
+    def record(module: nn.Module) -> None:
+        seen.append(module)
+
+    wrappers = make_algorithm(fn=record, module=list(model), flows=[])
+    linears = make_algorithm(fn=record, module=nn.Linear, flows=[])
+    group = wrappers | linears if wrappers_first else linears | wrappers
+
+    # WHEN we optimize
+    ff.layerwise_optimize(model, calibration, group, sample_args=(calibration[0],))
+
+    # THEN each linear gets its own module, in group order with its wrapper
+    pairs = [(wrapper, next(wrapper.children())) for wrapper in model]
+    assert seen == [module for pair in pairs for module in (pair if wrappers_first else pair[::-1])]
+
+
+def _shift_weight(module: nn.Linear) -> None:
+    with torch.no_grad():
+        module.weight.add_(0.1)
+
+
+def _inputs_of(model: nn.Module, name: str, calibration: list[torch.Tensor]) -> ActivationBundle:
+    """Return the inputs of the module `name` when `model` runs on `calibration`."""
+    inputs: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    handle = model.get_submodule(name).register_forward_pre_hook(
+        lambda _, args: inputs.append((args, {}))
+    )
+    with torch.no_grad():
+        for batch in calibration:
+            model(batch)
+    handle.remove()
+    return inputs  # pyrefly: ignore[bad-return]
+
+
+@pytest.mark.parametrize("order", _GROUP_ORDERS, ids=["-".join(order) for order in _GROUP_ORDERS])
+@pytest.mark.parametrize("generator", ["original", "quantized"])
+def test_layerwise_optimize_gives_a_layer_and_its_linears_their_inputs_in_group_order(
+    two_layer_model: TwoLayerModel, generator: str, order: tuple[str, ...]
+) -> None:
+    # GIVEN an SGD step on each linear and on each decoder layer, in a group order
+    model = two_layer_model.eval()
+    original = copy.deepcopy(model)
+    reference = copy.deepcopy(model)
+    calibration = [torch.randn(2, 8) for _ in range(3)]
+    modules = {"linears": nn.Linear, "layer": DecoderLayer}
+    flows = [InputActivations(generator)]
+    algorithms = [
+        make_algorithm(fn=sgd_step, module=modules[target], flows=flows) for target in order
+    ]
+
+    # WHEN we optimize
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        functools.reduce(operator.or_, algorithms),
+        sample_args=(calibration[0],),
+    )
+
+    # THEN each weight is the same as when we run the steps one by one. The original inputs
+    # show no change. The quantized inputs show all earlier changes.
+    names = {module: name for name, module in reference.named_modules()}
+    source = original if generator == "original" else reference
+    for layer in (reference.layer_0, reference.layer_1):
+        for target in order:
+            for module in _targets_in(layer, target):
+                sgd_step(module, _inputs_of(source, names[module], calibration))
+    for parameter, expected in zip(model.parameters(), reference.parameters(), strict=True):
+        torch.testing.assert_close(parameter, expected)
+
+
+@pytest.mark.parametrize("shift_first", [True, False], ids=["linears-first", "layer-first"])
+def test_layerwise_optimize_gives_a_layer_its_original_gradient_when_its_linears_change(
+    two_layer_model: TwoLayerModel, shift_first: bool
+) -> None:
+    # GIVEN an algorithm that changes each linear, and an algorithm on the first decoder layer
+    # that reads the gradient of its original output
+    model = two_layer_model.eval()
+    calibration = [torch.randn(2, 8) for _ in range(2)]
+    expected = []
+    for batch in calibration:
+        hidden = model.layer_0(batch).detach().requires_grad_()
+        model.layer_1(hidden).pow(2).sum().backward()
+        assert hidden.grad is not None
+        expected.append(hidden.grad)
+    model.zero_grad()
+    received: list[torch.Tensor] = []
+
+    def record(module: nn.Module, gradient: ActivationBundle) -> None:
+        del module
+        received.extend(g for (g,), _ in gradient)
+
+    shift = make_algorithm(fn=_shift_weight, module=nn.Linear, flows=[])
+    gradient = Gradient(_squared_outputs, outputs=ModelOutputs("original"))
+    read = make_algorithm(fn=record, module=[model.layer_0], flows=[gradient])
+    group = shift | read if shift_first else read | shift
+
+    # WHEN we optimize
+    ff.layerwise_optimize(model, calibration, group, sample_args=(calibration[0],))
+
+    # THEN the layer gets the gradient for the weights from before all changes
+    torch.testing.assert_close(received, expected)
+
+
+@pytest.mark.parametrize("shift_first", [True, False], ids=["linears-first", "layer-first"])
+@pytest.mark.parametrize("chunk_size", [None, 1])
+def test_layerwise_optimize_gives_a_layer_its_original_flowop_when_its_linears_change(
+    two_layer_model: TwoLayerModel, chunk_size: int | None, shift_first: bool
+) -> None:
+    # GIVEN an algorithm that changes each linear, and an algorithm on the first decoder layer
+    # that reads an op on its original output
+    model = two_layer_model.eval()
+    calibration = [torch.randn(2, 8) for _ in range(3)]
+    with torch.no_grad():
+        expected = sum(model.layer_0(batch).sum() for batch in calibration)
+    received: list[torch.Tensor] = []
+
+    def record(module: nn.Module, total: torch.Tensor) -> None:
+        del module
+        received.append(total)
+
+    shift = make_algorithm(fn=_shift_weight, module=nn.Linear, flows=[])
+    op = FlowOp(_total, combine=operator.add, activations=OutputActivations("original"))
+    read = make_algorithm(fn=record, module=[model.layer_0], flows=[op])
+    group = shift | read if shift_first else read | shift
+
+    # WHEN we optimize
+    ff.layerwise_optimize(
+        model,
+        calibration,
+        group,
+        sample_args=(calibration[0],),
+        config=ff.OrchestrationConfig(chunk_size=chunk_size),
+    )
+
+    # THEN the layer gets the op result for the weights from before all changes
+    (total,) = received
+    torch.testing.assert_close(total, expected)
+
+
+@pytest.mark.parametrize("shift_first", [True, False], ids=["linears-first", "layer-first"])
+def test_layerwise_optimize_gives_a_layer_its_output_after_the_earlier_changes_to_its_linears(
+    two_layer_model: TwoLayerModel, shift_first: bool
+) -> None:
+    # GIVEN an algorithm that shifts every linear, and an algorithm that reads the quantized
+    # output of the first decoder layer
+    model = two_layer_model.eval()
+    reference = copy.deepcopy(model)
+    calibration = [torch.randn(2, 8) for _ in range(3)]
+    outputs: list[torch.Tensor] = []
+
+    def record(module: nn.Module, bundle: ActivationBundle) -> None:
+        del module
+        outputs.extend(output for (output,), _ in bundle)
+
+    shift = make_algorithm(fn=_shift_weight, module=nn.Linear, flows=[])
+    read = make_algorithm(fn=record, module=[model.layer_0], flows=[OutputActivations("quantized")])
+    group = shift | read if shift_first else read | shift
+
+    # WHEN we optimize
+    ff.layerwise_optimize(model, calibration, group, sample_args=(calibration[0],))
+
+    # THEN the output includes the change to the linears only if that change runs first
+    if shift_first:
+        for linear in _linears(reference.layer_0):
+            _shift_weight(linear)
+    with torch.no_grad():
+        expected = [reference.layer_0(batch) for batch in calibration]
+    torch.testing.assert_close(outputs, expected)
 
 
 def test_layerwise_optimize_with_span_region(two_linear: TwoLinear) -> None:

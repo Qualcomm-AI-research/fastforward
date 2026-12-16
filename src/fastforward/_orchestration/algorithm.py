@@ -386,6 +386,9 @@ def not_an_algorithm(value: object, expected: str) -> TypeError:
 class AlgorithmGroup:
     """Algorithms that run one after the other, in order. Make one with `|`.
 
+    If an algorithm targets a module, the algorithms on that module and on the regions in it
+    run in this order. Each algorithm runs on its regions in graph order.
+
     Args:
         algorithms: The algorithms, in the order that they run.
 
@@ -548,10 +551,14 @@ def subgraph_specs(model: torch.nn.Module, algorithms: Sequence[Algorithm]) -> l
         NoTargetsFound: If the target of an algorithm matches no regions of `model`.
     """
     specs: list[SubgraphSpec] = []
-    for member in algorithms:  # Not `algorithm`, which is the decorator of this module.
+    # The name is `member`, because `algorithm` is the decorator of this module.
+    for group_index, member in enumerate(algorithms):
         if not (regions := list(member.regions_of(model))):
             msg = f"The target of {member!r} matched no regions on {type(model).__name__}."
             raise NoTargetsFound(msg)
         fn, flows = as_delegate(member)
-        specs.extend(SubgraphSpec(region=region, fn=fn, flows=flows) for region in regions)
+        specs.extend(
+            SubgraphSpec(region=region, fn=fn, flows=flows, group_index=group_index)
+            for region in regions
+        )
     return specs

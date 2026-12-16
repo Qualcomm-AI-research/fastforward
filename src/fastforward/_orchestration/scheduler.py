@@ -163,6 +163,22 @@ class FlowPlan:
                 yield from plan.leaves()
 
 
+def _region_output(graph: GraphModule, region: NodeRef) -> NodeRef:
+    """Return the node that gives the output of `region`.
+
+    A retained fold does not run as one node. The nodes in it run, so the output of the fold
+    is the output of one of these nodes.
+
+    Raises:
+        ValueError: If `region` is a retained fold with more than one output.
+    """
+    outputs = graph.fold_outputs(region)
+    if len(outputs) != 1:
+        msg = f"A flow on the output of {region!r} needs a region with one output, but the region has {len(outputs)} outputs: {outputs!r}."
+        raise ValueError(msg)
+    return outputs[0]
+
+
 def bind_flows(graph: GraphModule, region: NodeRef, flows: Sequence[FlowInput]) -> list[FlowPlan]:
     """Bind each declared flow to the refs it reads on `graph`.
 
@@ -173,6 +189,7 @@ def bind_flows(graph: GraphModule, region: NodeRef, flows: Sequence[FlowInput]) 
 
     Raises:
         TypeError: If a flow is not a supported `DataFlow` type.
+        ValueError: If a flow reads the output of a retained fold with more than one output.
     """
     node = graph.node(region)
 
@@ -186,10 +203,10 @@ def bind_flows(graph: GraphModule, region: NodeRef, flows: Sequence[FlowInput]) 
                 read_kwargs = node.kwargs
             case OutputActivations():
                 # What leaves the region: the region's own output.
-                reads = (region,)
+                reads = (_region_output(graph, region),)
             case Gradient():
                 # The total gradient of the region's own output.
-                reads = (GradientRef(region, flow),)
+                reads = (GradientRef(_region_output(graph, region), flow),)
             case FlowOp():
                 # The result of the op, on what its inputs read at this region, and the
                 # settings of the module of this region.
@@ -392,14 +409,20 @@ class Timeline:
         cannot be produced again.
         """
         if region not in self._invalidated:
-            nodes, _ = descendants(self.graph, region)
-            self._invalidated[region] = frozenset(nodes)
+            # A retained fold runs as the nodes in it, so walk from each of these nodes. Skip
+            # a node that an earlier walk found, because its walk finds no new nodes.
+            invalidated: set[NodeRef] = set()
+            for node in self.graph.leaf_nodes(region):
+                if node not in invalidated:
+                    invalidated |= descendants(self.graph, node)[0]
+            self._invalidated[region] = frozenset(invalidated)
         return self._invalidated[region]
 
     def advance(self, region: NodeRef) -> None:
         """Record one mutation of `region`, and invalidate everything it reaches."""
         self.mutations += 1
-        self._mutated[region] = self.mutations
+        for node in self.graph.leaf_nodes(region):
+            self._mutated[node] = self.mutations
         for node in self.invalidated_by(region):
             self._generation[node] = self.mutations
 
@@ -900,9 +923,9 @@ class Scheduler:
     def schedule_expiring_values(self, region: NodeRef) -> None:
         """Schedule the values that depend on the current weights of `region`.
 
-        Call this before an intervention changes `region`. Any flow that still waits for
-        a value below `region` gets the output of `region` now, and computes the rest
-        from it later.
+        Call this before an intervention changes `region`. If a flow still waits for a value
+        after `region` in the graph, the scheduler produces the outputs of `region` for it now.
+        The flow computes the rest from them later.
         """
         invalidated = self.timeline.invalidated_by(region)
         scheduled: set[FlowGenerator] = set()
@@ -913,7 +936,8 @@ class Scheduler:
             if demand in self.register:
                 continue
             scheduled.add(plan.generator)
-            self.schedule_value(self.timeline.value(region, plan.generator), cache=plan.cache)
+            for output in self.graph.fold_outputs(region):
+                self.schedule_value(self.timeline.value(output, plan.generator), cache=plan.cache)
 
     def schedule_flows(self, flows: Sequence[FlowPlan], owner: str) -> None:
         """Schedule the calls that put every value `flows` read in the register.
@@ -1126,8 +1150,9 @@ def _check_no_shared_weights(graph: GraphModule, regions: Sequence[NodeRef]) -> 
     parameters = {node: _node_parameters(graph.node(node)) for node in graph.topo_order}
     for region in regions:
         owned = _node_parameters(graph.node(region))
+        inside = graph.leaf_nodes(region)
         for node, params in parameters.items():
-            if node != region and params & owned:
+            if node not in inside and params & owned:
                 msg = f"Region {region!r} shares a weight with {node!r}. Untie the weights or remove the region from the targets."
                 raise ValueError(msg)
 
@@ -1244,10 +1269,24 @@ def schedule(
             OptimizeIntervention(region=region, module=module, spec=spec, flows=flows)
         )
 
-    # Optimizations run in graph order, a region's inputs must already be generated. The
-    # sort is stable, so the specs on one region run in the order they are given.
+    # Optimizations run in graph order. If a spec targets a region, the specs on that region
+    # and on the regions in it run in group order. The sort is stable, so the specs with the
+    # same group index on one region run in the order they are given.
     topo_index = {ref: i for i, ref in enumerate(graph.topo_order)}
-    optimizations.sort(key=lambda intervention: topo_index[intervention.region])
+    regions = {optimization.region for optimization in optimizations}
+
+    def end(region: NodeRef) -> int:
+        return max(topo_index[node] for node in graph.leaf_nodes(region))
+
+    def position(intervention: OptimizeIntervention) -> tuple[int, int, int]:
+        region = intervention.region
+        outermost = next(
+            (parent for parent in reversed(graph.node_parents(region)) if parent in regions),
+            region,
+        )
+        return end(outermost), intervention.spec.group_index, end(region)
+
+    optimizations.sort(key=position)
 
     # Gradients are only implemented on the weights from before every mutation, so
     # the backward pass runs before the first optimization.
