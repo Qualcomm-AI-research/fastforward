@@ -1275,6 +1275,7 @@ def schedule(
     topo_index = {ref: i for i, ref in enumerate(graph.topo_order)}
     regions = {optimization.region for optimization in optimizations}
 
+    @functools.cache
     def end(region: NodeRef) -> int:
         return max(topo_index[node] for node in graph.leaf_nodes(region))
 
