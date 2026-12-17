@@ -134,7 +134,7 @@ print(f"{data.min()=} {data.max()=}")
 # range of the data batch. We can use it to quantize the data.
 
 # %%
-quantized_data = quantizer(data)  # type: ignore[assignment]
+quantized_data = quantizer(data)
 quantized_data
 
 

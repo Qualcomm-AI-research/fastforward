@@ -59,4 +59,4 @@ def tokenize_dataset(dataset, tokenizer, sequence_length):
 
 def sliced_tqdm(iterator: Sized, limit: int | None = None, **kwargs) -> tqdm:
     numel = limit if limit else len(iterator)
-    return tqdm(islice(iterator, limit), total=numel, **kwargs)  # type:ignore[call-overload]
+    return tqdm(islice(iterator, limit), total=numel, **kwargs)

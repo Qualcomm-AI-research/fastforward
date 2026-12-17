@@ -48,7 +48,7 @@ def stream(context: object) -> str:
         return "original"
     if context is QUANTIZED.context:
         return "quantized"
-    return context.__name__  # type: ignore[attr-defined]
+    return context.__name__
 
 
 def describe(instruction: object, names: dict[torch.nn.Module, str]) -> tuple[str, ...]:

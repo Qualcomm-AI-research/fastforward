@@ -4082,7 +4082,7 @@ parameter tensors</p>
   <p>The non-tensor quantization parameters are <strong>not</strong> copied.</p>
 </details>
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L395" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L397" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4101,7 +4101,7 @@ parameter tensors</p>
         <p>Return a tensor with contiguous data, this includes quantization parameters.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L520" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L544" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4120,7 +4120,7 @@ parameter tensors</p>
         <p>Move <code>QuantizedTensor</code> and associated parameters to CPU.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L384" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L385" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4158,7 +4158,7 @@ parameter tensors</p>
         <p>Dequantize and return real-valued torch.Tensor.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L388" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L390" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4179,7 +4179,7 @@ parameter tensors</p>
 detached from the autograd graph.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L412" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L415" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4198,7 +4198,7 @@ detached from the autograd graph.</p>
         <p>Return the integer (or quantized) data representation underlying this quantized tensor.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L515" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L539" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4251,7 +4251,7 @@ all reference types on <code>QuantArgs</code> are shared and mutation will
 have side effects.</p>
 </details>
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L433" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L436" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
@@ -4268,24 +4268,25 @@ have side effects.</p>
     <span class="n">dtype</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span>
     <span class="n">non_blocking</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">memory_format</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">memory_format</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tensor</span>
 </code></pre></div><div class="doc-signature highlight"><pre><span></span><code><span class="nf">to</span><span class="p">(</span>
     <span class="n">device</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">dtype</span><span class="p">:</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">non_blocking</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">memory_format</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">memory_format</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_TensorT</span>
 </code></pre></div><div class="doc-signature highlight"><pre><span></span><code><span class="nf">to</span><span class="p">(</span>
     <span class="n">device</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">dtype</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">dtype</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">non_blocking</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">memory_format</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">memory_format</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>
-</code></pre></div><div class="doc-signature highlight"><pre><span></span><code><span class="nf">to</span><span class="p">(</span>
-    <span class="n">other</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-    <span class="n">non_blocking</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tensor</span>
 </code></pre></div>          </div>
 
 
@@ -4298,7 +4299,7 @@ results in an extra copy of the quantization parameters.</p>
 <p>See PyTorch's documentation for arguments.</p>
 
 
-            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L332" target="_blank" rel="noopener">[source]</a></p>
+            <p class="doc-source-link"><a href="https://github.com/Qualcomm-AI-research/fastforward/quantized_tensor.py#L331" target="_blank" rel="noopener">[source]</a></p>
     </div>
 
 </div>
