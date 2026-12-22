@@ -252,8 +252,9 @@ def remap_subgraph_reference(
             return new_context[input_name]
         case Const():
             return old_reference
-        case BaseRef:
-            assert False, f"Unexpected reference type {type(old_reference)}"
+        case BaseRef():
+            msg = f"Unexpected reference type {type(old_reference)}"
+            raise TypeError(msg)
 
 
 class Op(enum.Enum):

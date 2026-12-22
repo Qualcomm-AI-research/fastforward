@@ -1056,7 +1056,7 @@ def test_remap_subgraph_reference_unknown_ref_type_raises() -> None:
 
     # WHEN remapping it
     # THEN the match's exhaustiveness guard fires
-    with pytest.raises(AssertionError, match="Unexpected reference type"):
+    with pytest.raises(TypeError, match="Unexpected reference type"):
         remap_subgraph_reference(unknown, {}, {}, "")
 
 
