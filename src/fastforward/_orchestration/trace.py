@@ -26,11 +26,11 @@ import fastforward as ff
 
 from fastforward._orchestration.graph_module import (
     AttributeRef,
+    BaseRef,
     Const,
     GraphModule,
     NodeRef,
     Op,
-    _BaseRef,
 )
 from fastforward._orchestration.instruction_engine import runtime_device
 
@@ -97,7 +97,7 @@ def _make_dict(**items: Any) -> dict[str, Any]:
 _PACKERS = (_make_tuple, _make_list, _make_dict, pytree.tree_unflatten)
 
 
-def packed_part(graph: GraphModule, ref: _BaseRef) -> _BaseRef:
+def packed_part(graph: GraphModule, ref: BaseRef) -> BaseRef:
     """Return the ref of the part that `ref` names, as the graph built it.
 
     The graph builds each container of the traced code, like a dict, a tuple or a Hugging Face
@@ -1061,11 +1061,11 @@ class _GraphBuilder:
         self._values: dict[fx.Node, Any] = {}
         self._parts: set[fx.Node] = set()
 
-    def _convert_arg(self, x: Any, name: str) -> _BaseRef:
-        """Convert an FX argument into a `_BaseRef`, creating container nodes where needed."""
+    def _convert_arg(self, x: Any, name: str) -> BaseRef:
+        """Convert an FX argument into a `BaseRef`, creating container nodes where needed."""
         match x:
             case fx.Node():
-                ref: _BaseRef = self._values[x]
+                ref: BaseRef = self._values[x]
                 return ref
             case torch.device():
                 return self._device
@@ -1103,8 +1103,8 @@ class _GraphBuilder:
                 msg = f"Unsupported FX argument type: {type(x)!r}"
                 raise TypeError(msg)
 
-    def _convert_args(self, fx_node: fx.Node) -> tuple[tuple[_BaseRef, ...], dict[str, _BaseRef]]:
-        """Convert all positional and keyword FX args of a node into `_BaseRef`."""
+    def _convert_args(self, fx_node: fx.Node) -> tuple[tuple[BaseRef, ...], dict[str, BaseRef]]:
+        """Convert all positional and keyword FX args of a node into `BaseRef`."""
         name = fx_node.name
         return (
             tuple(self._convert_arg(a, f"{name}_arg{i}") for i, a in enumerate(fx_node.args)),
@@ -1120,7 +1120,7 @@ class _GraphBuilder:
             base.op in ("placeholder", "call_module") or base in self._parts
         )
 
-    def _add_get_attr(self, node: fx.Node) -> _BaseRef:
+    def _add_get_attr(self, node: fx.Node) -> BaseRef:
         assert isinstance(node.target, str)
         # A tensor attribute of the model is read when the graph runs, as a parameter or buffer.
         if node.target in self._split.lifted and not _has_attribute(self._model, node.target):

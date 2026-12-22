@@ -35,7 +35,7 @@ AttributePath: TypeAlias = tuple[str | int, ...]
 
 
 @dataclasses.dataclass(frozen=True)
-class _BaseRef:
+class BaseRef:
     """Base class for all references - provides attribute access."""
 
     def __getattr__(self, key: str) -> AttributeRef:
@@ -44,17 +44,17 @@ class _BaseRef:
     def __getitem__(self, key: int | str) -> AttributeRef:
         return AttributeRef(reference=self, attribute=key)
 
-    def unwrap_ref(self) -> _BaseRef:
+    def unwrap_ref(self) -> BaseRef:
         """Extract the base NodeRef or InputRef."""
         return self
 
-    def unwrap_path(self) -> tuple[_BaseRef, AttributePath]:
+    def unwrap_path(self) -> tuple[BaseRef, AttributePath]:
         """Split the ref into its base ref and the path from the base to the part it names."""
         return self, ()
 
 
 @dataclasses.dataclass(frozen=True)
-class NamedRef(_BaseRef):
+class NamedRef(BaseRef):
     """Reference with both an `id` and a `name` for identification."""
 
     id: uuid.UUID = dataclasses.field(repr=False)
@@ -86,7 +86,7 @@ class InputRef(NamedRef):
 
 
 @dataclasses.dataclass(frozen=True)
-class Const(_BaseRef):
+class Const(BaseRef):
     """Literal argument for a node.
 
     Args:
@@ -101,7 +101,7 @@ class Const(_BaseRef):
 
 
 @dataclasses.dataclass(frozen=True)
-class AttributeRef(_BaseRef):
+class AttributeRef(BaseRef):
     """Reference to an item / attribute of another `Node`.
 
     If an output of an nn.Module is a tuple, an `AttributeRef` can refer to these with indexing (e.g. output[0]).
@@ -113,25 +113,25 @@ class AttributeRef(_BaseRef):
         attribute: The attribute or index being accessed.
     """
 
-    reference: _BaseRef
+    reference: BaseRef
     attribute: str | int
 
     @override
-    def unwrap_ref(self) -> _BaseRef:
+    def unwrap_ref(self) -> BaseRef:
         """Recursively unwrap the base NodeRef, InputRef, or Const."""
         if isinstance(self.reference, AttributeRef):
             return self.reference.unwrap_ref()
         return self.reference
 
     @override
-    def unwrap_path(self) -> tuple[_BaseRef, AttributePath]:
+    def unwrap_path(self) -> tuple[BaseRef, AttributePath]:
         """Split the ref into its base ref and the path from the base to the part it names."""
         base, path = self.reference.unwrap_path()
         return base, (*path, self.attribute)
 
 
 @dataclasses.dataclass(frozen=True)
-class GradientRef(_BaseRef):
+class GradientRef(BaseRef):
     """Reference to the value of a gradient flow at a node output or graph input.
 
     Args:
@@ -147,7 +147,7 @@ class GradientRef(_BaseRef):
 
 
 @dataclasses.dataclass(frozen=True)
-class LossGradRef(_BaseRef):
+class LossGradRef(BaseRef):
     """Reference to the gradient of the loss with respect to one graph output.
 
     Args:
@@ -165,7 +165,7 @@ class LossGradRef(_BaseRef):
 
 
 @dataclasses.dataclass(frozen=True)
-class VJPRef(_BaseRef):
+class VJPRef(BaseRef):
     """Reference to the gradients that one node sends to its arguments, keyed by argument.
 
     Args:
@@ -181,7 +181,7 @@ class VJPRef(_BaseRef):
 
 
 @dataclasses.dataclass(frozen=True)
-class FlowOpRef(_BaseRef):
+class FlowOpRef(BaseRef):
     """Reference to the result of a `FlowOp`. Regions that read equal data share it.
 
     Args:
@@ -203,11 +203,11 @@ class FlowOpRef(_BaseRef):
 
 
 def remap_subgraph_reference(
-    old_reference: _BaseRef,
-    new_context: Mapping[str, _BaseRef],
+    old_reference: BaseRef,
+    new_context: Mapping[str, BaseRef],
     subgraph_nodes: dict[str, uuid.UUID],
     scope_name: str = "",
-) -> _BaseRef:
+) -> BaseRef:
     """Remap an old reference for the new context by scoping internal nodes and mapping external ones.
 
     When adding a GraphModule as subgraph or creating a new subgraph from nodes in an existing
@@ -252,7 +252,7 @@ def remap_subgraph_reference(
             return new_context[input_name]
         case Const():
             return old_reference
-        case _BaseRef:
+        case BaseRef:
             assert False, f"Unexpected reference type {type(old_reference)}"
 
 
@@ -307,9 +307,9 @@ class Node:
     id: uuid.UUID
     name: str
     target: torch.nn.Module | Callable[..., Any]
-    args: Sequence[_BaseRef]
+    args: Sequence[BaseRef]
     op: Op = Op.torch_module
-    kwargs: Mapping[str, _BaseRef] = dataclasses.field(default_factory=dict)
+    kwargs: Mapping[str, BaseRef] = dataclasses.field(default_factory=dict)
     parent: NodeRef | None = None
 
 
@@ -423,12 +423,12 @@ class GraphModule(torch.nn.Module):
         self._fold_ids: set[uuid.UUID] = set()
 
         # Binding represents fold "args", in the order its forward() expects them.
-        self._fold_bindings: dict[uuid.UUID, tuple[_BaseRef, ...]] = {}
+        self._fold_bindings: dict[uuid.UUID, tuple[BaseRef, ...]] = {}
 
         self._program: Any = None
         self._engine: InstructionEngine | None = None
         self._topo_order: list[NodeRef] | None = None
-        self._readers: dict[uuid.UUID, list[tuple[NodeRef, int | str, _BaseRef]]] | None = None
+        self._readers: dict[uuid.UUID, list[tuple[NodeRef, int | str, BaseRef]]] | None = None
 
     def _invalidate_caches(self) -> None:
         """Reset cached derived state after graph mutation."""
@@ -467,7 +467,7 @@ class GraphModule(torch.nn.Module):
 
     def readers(
         self, ref: NodeRef | InputRef, folds: Collection[NodeRef] = ()
-    ) -> list[tuple[NodeRef, int | str, _BaseRef]]:
+    ) -> list[tuple[NodeRef, int | str, BaseRef]]:
         """Return each argument of a node that reads `ref`, cached until the graph is mutated.
 
         An entry `(node, argument, read)` means that `node` receives `read` as its
@@ -491,11 +491,11 @@ class GraphModule(torch.nn.Module):
                 fold does.
         """
         if self._readers is None:
-            readers: dict[uuid.UUID, list[tuple[NodeRef, int | str, _BaseRef]]] = {}
+            readers: dict[uuid.UUID, list[tuple[NodeRef, int | str, BaseRef]]] = {}
             for node_id, node in self._nodes.items():
                 if node_id in self._fold_ids:
                     continue
-                arguments: dict[int | str, _BaseRef] = dict(enumerate(node.args))
+                arguments: dict[int | str, BaseRef] = dict(enumerate(node.args))
                 arguments.update(node.kwargs)
                 for argument, read in arguments.items():
                     if isinstance(base := read.unwrap_ref(), NodeRef | InputRef):
@@ -507,7 +507,7 @@ class GraphModule(torch.nn.Module):
             return leaf_readers
 
         enclosing = set(self.node_parents(ref)) if isinstance(ref, NodeRef) else set()
-        result: list[tuple[NodeRef, int | str, _BaseRef]] = []
+        result: list[tuple[NodeRef, int | str, BaseRef]] = []
         seen: set[NodeRef] = set()
         for reader, argument, read in leaf_readers:
             fold = next(
@@ -520,7 +520,7 @@ class GraphModule(torch.nn.Module):
                 continue
             seen.add(fold)
             node = self.node(fold)
-            fold_arguments: dict[int | str, _BaseRef] = dict(enumerate(node.args))
+            fold_arguments: dict[int | str, BaseRef] = dict(enumerate(node.args))
             fold_arguments.update(node.kwargs)
             fold_reads = [
                 (fold, fold_argument, fold_read)
@@ -660,8 +660,8 @@ class GraphModule(torch.nn.Module):
         self,
         name: str,
         target: torch.nn.Module | Callable[..., Any],
-        args: Sequence[_BaseRef],
-        kwargs: Mapping[str, _BaseRef] | None = None,
+        args: Sequence[BaseRef],
+        kwargs: Mapping[str, BaseRef] | None = None,
         *,
         op: Op = Op.torch_module,
         node_id: uuid.UUID | None = None,
@@ -737,7 +737,7 @@ class GraphModule(torch.nn.Module):
 
         return ref
 
-    def replace_all_uses_with(self, old: _BaseRef, new: _BaseRef) -> None:
+    def replace_all_uses_with(self, old: BaseRef, new: BaseRef) -> None:
         """Replace `old` with `new` in each argument of a node and in each fold binding.
 
         Args:
@@ -747,7 +747,7 @@ class GraphModule(torch.nn.Module):
         """
         self._invalidate_caches()
 
-        def replace(ref: _BaseRef) -> _BaseRef:
+        def replace(ref: BaseRef) -> BaseRef:
             return new if ref == old else ref
 
         for node_id, node in self._nodes.items():
@@ -763,8 +763,8 @@ class GraphModule(torch.nn.Module):
         self,
         name: str,
         subgraph: GraphModule,
-        args: Sequence[_BaseRef],
-        kwargs: Mapping[str, _BaseRef] | None = None,
+        args: Sequence[BaseRef],
+        kwargs: Mapping[str, BaseRef] | None = None,
         *,
         original_module: torch.nn.Module | None = None,
     ) -> tuple[NodeRef | AttributeRef, ...]:
@@ -1388,7 +1388,7 @@ def _retain_parent(
     return parent
 
 
-def _resolve_subgraph_input(name: str, context: dict[str, _BaseRef]) -> _BaseRef:
+def _resolve_subgraph_input(name: str, context: dict[str, BaseRef]) -> BaseRef:
     """Look up a subgraph input name (possibly ``'name[attr]'``) in the context."""
     base, sep, rest = name.partition("[")
     if not sep or not rest.endswith("]"):
@@ -1398,7 +1398,7 @@ def _resolve_subgraph_input(name: str, context: dict[str, _BaseRef]) -> _BaseRef
     try:
         return base_ref[int(inner)]
     except ValueError:
-        attr_ref: _BaseRef = getattr(base_ref, inner)
+        attr_ref: BaseRef = getattr(base_ref, inner)
         return attr_ref
 
 
@@ -1506,7 +1506,7 @@ def reduce_resolution(
 
     new_graph = GraphModule()
     held = set(new_graph.modules())
-    context: dict[str, _BaseRef] = {name: new_graph.add_input(name) for name in graph.input_names}
+    context: dict[str, BaseRef] = {name: new_graph.add_input(name) for name in graph.input_names}
     subgraph_idx = 0
 
     # Retained folds still call their original modules. Their inputs may be inside a

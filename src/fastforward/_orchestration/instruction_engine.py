@@ -30,6 +30,7 @@ from torch.utils.data import DataLoader
 
 from fastforward._orchestration.graph_module import (
     AttributePath,
+    BaseRef,
     Const,
     GradientRef,
     GraphModule,
@@ -38,7 +39,6 @@ from fastforward._orchestration.graph_module import (
     NamedRef,
     Op,
     VJPRef,
-    _BaseRef,
 )
 from fastforward._orchestration.location import (
     DeviceLocation,
@@ -187,31 +187,31 @@ class ActivationRegister:
     """Stores per-node, per-stream activation data for the instruction engine."""
 
     def __init__(self) -> None:
-        self._data: dict[_BaseRef, dict[StreamKey, ActivationDataset]] = {}
+        self._data: dict[BaseRef, dict[StreamKey, ActivationDataset]] = {}
 
-    def store(self, ref: _BaseRef, context: StreamKey, data: ActivationDataset) -> None:
+    def store(self, ref: BaseRef, context: StreamKey, data: ActivationDataset) -> None:
         """Store activation data for a ref under a specific context."""
         if ref not in self._data:
             self._data[ref] = {}
         self._data[ref][context] = data
 
-    def store_all(self, ref: _BaseRef, mapping: dict[StreamKey, ActivationDataset]) -> None:
+    def store_all(self, ref: BaseRef, mapping: dict[StreamKey, ActivationDataset]) -> None:
         """Merge activation data for a ref, so multiple producers accumulate streams."""
         self._data.setdefault(ref, {}).update(mapping)
 
-    def load(self, ref: _BaseRef, context: StreamKey) -> ActivationDataset:
+    def load(self, ref: BaseRef, context: StreamKey) -> ActivationDataset:
         """Load activation data for a ref under a specific context."""
         return self._data[ref][context]
 
-    def items_for(self, ref: _BaseRef) -> Iterator[tuple[StreamKey, ActivationDataset]]:
+    def items_for(self, ref: BaseRef) -> Iterator[tuple[StreamKey, ActivationDataset]]:
         """Iterate over (context, dataset) pairs for a ref."""
         return iter(self._data[ref].items())
 
-    def contexts_for(self, ref: _BaseRef) -> Iterator[StreamKey]:
+    def contexts_for(self, ref: BaseRef) -> Iterator[StreamKey]:
         """Iterate over contexts that have data stored for a ref."""
         return iter(self._data[ref].keys())
 
-    def delete(self, ref: _BaseRef, context: StreamKey | None = None) -> None:
+    def delete(self, ref: BaseRef, context: StreamKey | None = None) -> None:
         """Remove data for `ref`.
 
         With `context` omitted, drops every stream stored for `ref`. With
@@ -225,7 +225,7 @@ class ActivationRegister:
             if not self._data[ref]:
                 self._data.pop(ref)
 
-    def __contains__(self, ref: _BaseRef) -> bool:
+    def __contains__(self, ref: BaseRef) -> bool:
         return ref in self._data
 
 
@@ -238,7 +238,7 @@ class ActivationBundle:
     Iteration yields `(args_tuple, kwargs_dict)` per batch — the exact shape needed
     to invoke the underlying callable as `module(*args, **kwargs)`.
 
-    Constructed via `gather`, which resolves a node's `_BaseRef` args and kwargs
+    Constructed via `gather`, which resolves a node's `BaseRef` args and kwargs
     against the register, broadcasts singletons against N-length streams, and
     bundles them. `Const` refs are wrapped on the fly.
 
@@ -254,8 +254,8 @@ class ActivationBundle:
         cls,
         register: ActivationRegister,
         context: StreamKey,
-        args: Sequence[_BaseRef],
-        kwargs: Mapping[str, _BaseRef],
+        args: Sequence[BaseRef],
+        kwargs: Mapping[str, BaseRef],
         location: Location | None = None,
     ) -> "ActivationBundle":
         """Resolve refs from the register under one context key, broadcast, and bundle.
@@ -273,7 +273,7 @@ class ActivationBundle:
             to a common batch length and ready for iteration as `(args, kwargs)` pairs.
         """
 
-        def get_dataset(ref: _BaseRef) -> ActivationDataset:
+        def get_dataset(ref: BaseRef) -> ActivationDataset:
             if isinstance(ref, Const):
                 return ActivationDataset([ref.value])
             return register.load(ref, context)
@@ -341,11 +341,11 @@ class Instruction(abc.ABC):
             The result of executing this instruction.
         """
 
-    def uses(self) -> Iterator[_BaseRef]:
+    def uses(self) -> Iterator[BaseRef]:
         """Return references this instruction uses from the register."""
         return iter(())
 
-    def produces(self) -> Iterator[_BaseRef]:
+    def produces(self) -> Iterator[BaseRef]:
         """Return references this instruction writes to the register."""
         return iter(())
 
@@ -354,7 +354,7 @@ class Instruction(abc.ABC):
 class StoreValue(Instruction):
     """Store a value in the register."""
 
-    target: _BaseRef
+    target: BaseRef
     value: Any
     context: StreamKey
 
@@ -368,7 +368,7 @@ class StoreValue(Instruction):
         register.store(self.target, self.context, self.value)
 
     @override
-    def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def uses(self) -> Iterator[BaseRef]:  # noqa: D102
         return iter([self.target])
 
 
@@ -390,8 +390,8 @@ def get_attribute(value: Any, attribute: str | int) -> Any:
 class LoadAttribute(Instruction):
     """Load an attribute/index from a register value and store result under one context."""
 
-    source: _BaseRef
-    target: _BaseRef
+    source: BaseRef
+    target: BaseRef
     attribute: str | int
     context: StreamKey
 
@@ -410,11 +410,11 @@ class LoadAttribute(Instruction):
         return ActivationDataset([get_attribute(batch, self.attribute) for batch in dataset])
 
     @override
-    def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def uses(self) -> Iterator[BaseRef]:  # noqa: D102
         return iter([self.source])
 
     @override
-    def produces(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def produces(self) -> Iterator[BaseRef]:  # noqa: D102
         return iter([self.target])
 
 
@@ -468,9 +468,9 @@ class Call(Instruction):
         output_location: Where to place each result before collecting the next batch.
     """
 
-    args: Sequence[_BaseRef]
-    kwargs: dict[str, _BaseRef]
-    target: _BaseRef
+    args: Sequence[BaseRef]
+    kwargs: dict[str, BaseRef]
+    target: BaseRef
     context: StreamKey
     caller: Callable[..., Any]
     cache: bool = dataclasses.field(default=False, kw_only=True)
@@ -519,12 +519,12 @@ class Call(Instruction):
         register.store(self.target, self.context, ActivationDataset(outputs))
 
     @override
-    def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def uses(self) -> Iterator[BaseRef]:  # noqa: D102
         yield from self.args
         yield from self.kwargs.values()
 
     @override
-    def produces(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def produces(self) -> Iterator[BaseRef]:  # noqa: D102
         return iter([self.target])
 
 
@@ -563,8 +563,8 @@ class BundleSpec:
     """
 
     context: StreamKey
-    args: Sequence[_BaseRef]
-    kwargs: Mapping[str, _BaseRef] = dataclasses.field(default_factory=dict)
+    args: Sequence[BaseRef]
+    kwargs: Mapping[str, BaseRef] = dataclasses.field(default_factory=dict)
     finalize: Callable[[Any], Any] | None = None
 
 
@@ -613,7 +613,7 @@ class RunDelegate(Instruction):
 
     fn: Callable[..., Sequence[ActivationDataset] | None]
     bundles: Sequence[BundleSpec]
-    targets: Sequence[tuple[_BaseRef, StreamKey]] = ()
+    targets: Sequence[tuple[BaseRef, StreamKey]] = ()
     module: torch.nn.Module | None = None
     accumulate: bool = dataclasses.field(default=False, kw_only=True)
     input_location: Location | None = dataclasses.field(default=None, kw_only=True)
@@ -663,13 +663,13 @@ class RunDelegate(Instruction):
         return batch if self.input_location is None else self.input_location.place(batch)
 
     @override
-    def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def uses(self) -> Iterator[BaseRef]:  # noqa: D102
         for spec in self.bundles:
             yield from spec.args
             yield from spec.kwargs.values()
 
     @override
-    def produces(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def produces(self) -> Iterator[BaseRef]:  # noqa: D102
         for ref, _ in self.targets:
             yield ref
 
@@ -844,7 +844,7 @@ class ReturnOutputs(Instruction):
     Output values are automatically unpacked based on batch/output count.
     """
 
-    outputs: Sequence[_BaseRef]
+    outputs: Sequence[BaseRef]
 
     def execute(self, register: ActivationRegister) -> Any:  # noqa: D102
         # Invert register[output_ref][context] to contexts[context] = [ds1, ds2, ...],
@@ -862,7 +862,7 @@ class ReturnOutputs(Instruction):
         return context_datasets
 
     @override
-    def uses(self) -> Iterator[_BaseRef]:  # noqa: D102
+    def uses(self) -> Iterator[BaseRef]:  # noqa: D102
         return iter(self.outputs)
 
 
@@ -870,7 +870,7 @@ class ReturnOutputs(Instruction):
 class DeleteRegisterEntries(Instruction):
     """Delete specified register entries, each a ref under one context, to free memory."""
 
-    targets: Sequence[tuple[_BaseRef, StreamKey]]
+    targets: Sequence[tuple[BaseRef, StreamKey]]
 
     def __repr__(self) -> str:
         targets = [f"{ref!r}@{_fmt_callable(context)}" for ref, context in self.targets]
@@ -1086,7 +1086,7 @@ class CallVJP(Call):
         captures: The ref to store each captured value under.
     """
 
-    captures: Mapping[_BaseRef, Capture] = dataclasses.field(default_factory=dict, kw_only=True)
+    captures: Mapping[BaseRef, Capture] = dataclasses.field(default_factory=dict, kw_only=True)
 
     @override
     def _single_batch(self, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
@@ -1104,7 +1104,7 @@ class CallVJP(Call):
         inputs = list(leaves)
         for idx in differentiable:
             inputs[idx] = leaves[idx].detach().requires_grad_()
-        calls: dict[_BaseRef, Any] = {}
+        calls: dict[BaseRef, Any] = {}
         with self._record_calls(calls), torch.enable_grad():
             # The node gets copies, so an in-place operation changes neither a leaf that
             # requires grad nor the stored activation. The copies are made with grad
@@ -1156,9 +1156,9 @@ class CallVJP(Call):
         return pytree.tree_unflatten(grads, spec), captured
 
     @contextlib.contextmanager
-    def _record_calls(self, calls: dict[_BaseRef, Any]) -> Iterator[None]:
+    def _record_calls(self, calls: dict[BaseRef, Any]) -> Iterator[None]:
         """Snapshot values and autograd edges at the point each capture reads them."""
-        modules: dict[torch.nn.Module, dict[_BaseRef, Capture]] = defaultdict(dict)
+        modules: dict[torch.nn.Module, dict[BaseRef, Capture]] = defaultdict(dict)
         for ref, capture in self.captures.items():
             modules[capture.module][ref] = capture
         seen: set[torch.nn.Module] = set()
@@ -1232,7 +1232,7 @@ class CallVJP(Call):
             register.store(ref, self.context, values)
 
     @override
-    def produces(self) -> Iterator[_BaseRef]:
+    def produces(self) -> Iterator[BaseRef]:
         yield self.target
         yield from self.captures
 
@@ -1444,7 +1444,7 @@ class InstructionPasses:
         return dataclasses.replace(program, instructions=instructions)
 
 
-_RegisterKey: TypeAlias = tuple[_BaseRef, StreamKey]
+_RegisterKey: TypeAlias = tuple[BaseRef, StreamKey]
 
 
 def _register_accesses(instruction: Instruction) -> tuple[list[_RegisterKey], list[_RegisterKey]]:
@@ -1479,7 +1479,7 @@ def lifetime_management_pass(instructions: Instructions) -> Instructions:
     Returns:
         New instruction sequence with DeleteRegisterEntries instructions inserted.
     """
-    keep_alive: set[_BaseRef] = set()
+    keep_alive: set[BaseRef] = set()
     for instruction in instructions:
         if isinstance(instruction, ReturnOutputs):
             keep_alive.update(instruction.uses())
@@ -1578,7 +1578,7 @@ def _weight_offloading_pass(
     return tuple(new_instructions)
 
 
-def _activation_name(ref: _BaseRef) -> str | None:
+def _activation_name(ref: BaseRef) -> str | None:
     """Return the name of the activation that the value under `ref` belongs to.
 
     A gradient is stored like the activation it is taken at, so the activation policy

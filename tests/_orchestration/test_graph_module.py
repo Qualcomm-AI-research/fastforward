@@ -9,6 +9,7 @@ import pytest
 import torch
 
 from fastforward._orchestration.graph_module import (
+    BaseRef,
     Const,
     GraphModule,
     Group,
@@ -18,7 +19,6 @@ from fastforward._orchestration.graph_module import (
     Region,
     Span,
     SubgraphSpec,
-    _BaseRef,
     ancestors,
     create_subgraph,
     descendants,
@@ -1048,8 +1048,8 @@ def test_find_cycle() -> None:
 
 
 def test_remap_subgraph_reference_unknown_ref_type_raises() -> None:
-    # GIVEN a _BaseRef subclass that is none of NodeRef/InputRef/Const/AttributeRef
-    class _UnknownRef(_BaseRef):
+    # GIVEN a BaseRef subclass that is none of NodeRef/InputRef/Const/AttributeRef
+    class _UnknownRef(BaseRef):
         pass
 
     unknown = _UnknownRef()

@@ -52,6 +52,7 @@ from fastforward._orchestration.data_flow import (
 from fastforward._orchestration.graph_module import (
     AttributePath,
     AttributeRef,
+    BaseRef,
     Const,
     FlowOpRef,
     GradientRef,
@@ -63,7 +64,6 @@ from fastforward._orchestration.graph_module import (
     Op,
     SubgraphSpec,
     VJPRef,
-    _BaseRef,
     descendants,
 )
 from fastforward._orchestration.instruction_engine import (
@@ -114,8 +114,8 @@ class FlowPlan:
     """
 
     flow: FlowInput
-    reads: tuple[_BaseRef, ...] = ()
-    read_kwargs: Mapping[str, _BaseRef] = dataclasses.field(default_factory=dict)
+    reads: tuple[BaseRef, ...] = ()
+    read_kwargs: Mapping[str, BaseRef] = dataclasses.field(default_factory=dict)
 
     def __hash__(self) -> int:
         return hash((self.flow, self.reads, frozenset(self.read_kwargs.items())))
@@ -149,7 +149,7 @@ class FlowPlan:
         assert isinstance(ref, FlowOpRef)
         return ref
 
-    def refs(self) -> Iterator[_BaseRef]:
+    def refs(self) -> Iterator[BaseRef]:
         """Every ref this plan reads, positional first."""
         yield from self.reads
         yield from self.read_kwargs.values()
@@ -195,7 +195,7 @@ def bind_flows(graph: GraphModule, region: NodeRef, flows: Sequence[FlowInput]) 
 
     plans: list[FlowPlan] = []
     for flow in flows:
-        read_kwargs: Mapping[str, _BaseRef] = {}
+        read_kwargs: Mapping[str, BaseRef] = {}
         match flow:
             case InputActivations():
                 # What arrives at the region: its own arguments.
@@ -224,7 +224,7 @@ def bind_flows(graph: GraphModule, region: NodeRef, flows: Sequence[FlowInput]) 
     return plans
 
 
-def ref_load_instructions(ref: _BaseRef, context: StreamKey) -> list[StoreValue | LoadAttribute]:
+def ref_load_instructions(ref: BaseRef, context: StreamKey) -> list[StoreValue | LoadAttribute]:
     """Return the instructions needed to load a reference into the register.
 
     Node references and inputs should be available and need no instructions.
@@ -235,7 +235,7 @@ def ref_load_instructions(ref: _BaseRef, context: StreamKey) -> list[StoreValue 
         context: The stream context under which the load runs.
 
     Raises:
-        TypeError: If the reference is not a supported `_BaseRef` type.
+        TypeError: If the reference is not a supported `BaseRef` type.
     """
     match ref:
         case NodeRef() | InputRef() | GradientRef() | LossGradRef() | VJPRef() | FlowOpRef():
@@ -246,7 +246,7 @@ def ref_load_instructions(ref: _BaseRef, context: StreamKey) -> list[StoreValue 
             base_instructions = ref_load_instructions(attr_ref, context)
             load = LoadAttribute(source=attr_ref, target=ref, attribute=attr, context=context)
             return [*base_instructions, load]
-        case _BaseRef():
+        case BaseRef():
             msg = f"Unsupported reference type: {type(ref).__name__}"
             raise TypeError(msg)
 
@@ -378,7 +378,7 @@ class Value:
             mutation.
     """
 
-    ref: _BaseRef
+    ref: BaseRef
     generator: FlowGenerator
     generation: int
 
@@ -397,8 +397,8 @@ class Timeline:
     def __init__(self, graph: GraphModule) -> None:
         self.graph = graph
         self.mutations = 0
-        self._mutated: collections.defaultdict[_BaseRef, int] = collections.defaultdict(int)
-        self._generation: collections.defaultdict[_BaseRef, int] = collections.defaultdict(int)
+        self._mutated: collections.defaultdict[BaseRef, int] = collections.defaultdict(int)
+        self._generation: collections.defaultdict[BaseRef, int] = collections.defaultdict(int)
         self._invalidated: dict[NodeRef, frozenset[NodeRef]] = {}
 
     def invalidated_by(self, region: NodeRef) -> frozenset[NodeRef]:
@@ -426,7 +426,7 @@ class Timeline:
         for node in self.invalidated_by(region):
             self._generation[node] = self.mutations
 
-    def value(self, ref: _BaseRef, generator: FlowGenerator) -> Value:
+    def value(self, ref: BaseRef, generator: FlowGenerator) -> Value:
         """Return the `Value` for `ref` under `generator`, at the current generation."""
         base = ref.unwrap_ref()
         if generator.pinned:
@@ -468,7 +468,7 @@ class Scheduler:
     ) -> None:
         self.graph = graph
         # The backward state of each gradient, computed when the gradient is first scheduled.
-        self._loss_outputs_of: dict[Gradient, list[_BaseRef]] = {}
+        self._loss_outputs_of: dict[Gradient, list[BaseRef]] = {}
         self._output_uses_of: dict[
             Gradient, dict[NodeRef | InputRef, list[tuple[int, AttributePath]]]
         ] = {}
@@ -480,7 +480,7 @@ class Scheduler:
         self._pending: list[tuple[FlowPlan, Value]] = []
         self._checkpoint_folds = frozenset(checkpoint)
         self._captures: collections.defaultdict[
-            tuple[NodeRef, FlowGenerator], dict[_BaseRef, Capture]
+            tuple[NodeRef, FlowGenerator], dict[BaseRef, Capture]
         ] = collections.defaultdict(dict)
 
     @cached_property
@@ -528,7 +528,7 @@ class Scheduler:
         outputs = set(self._fold_outputs.values())
         return frozenset(node for node in self._fold_of if node not in outputs)
 
-    def capture(self, refs: Iterable[_BaseRef], generator: FlowGenerator) -> None:
+    def capture(self, refs: Iterable[BaseRef], generator: FlowGenerator) -> None:
         """Have the VJP of each checkpointed fold store the refs in `refs` that are inside it.
 
         Then the backward pass reads them without computing the fold again. A value that no
@@ -575,7 +575,7 @@ class Scheduler:
             )
         }
 
-    def _loss_outputs(self, gradient: Gradient) -> list[_BaseRef]:
+    def _loss_outputs(self, gradient: Gradient) -> list[BaseRef]:
         """The parts of the graph outputs that the objective of `gradient` reads."""
         if gradient not in self._loss_outputs_of:
             self._loss_outputs_of[gradient] = _loss_outputs(self.graph, gradient)
@@ -645,7 +645,7 @@ class Scheduler:
         """
         return not any(self.timeline.is_stale(item) for item in self.production_order(value))
 
-    def schedule_loads(self, refs: Sequence[_BaseRef], generator: FlowGenerator) -> None:
+    def schedule_loads(self, refs: Sequence[BaseRef], generator: FlowGenerator) -> None:
         """Schedule load instructions for references not yet in the register.
 
         Args:
@@ -789,7 +789,7 @@ class Scheduler:
         """
         context = generator.context
         base = ref.reference
-        parts: list[tuple[AttributePath, _BaseRef]] = []
+        parts: list[tuple[AttributePath, BaseRef]] = []
         if base in self._differentiable(ref.gradient):
             for position, path in self._output_uses(ref.gradient)[base]:
                 loss_grads = self._schedule_loss_grads(ref.gradient, generator, position)
@@ -1020,7 +1020,7 @@ class Scheduler:
         return self.instructions
 
 
-def _loss_outputs(graph: GraphModule, gradient: Gradient) -> list[_BaseRef]:
+def _loss_outputs(graph: GraphModule, gradient: Gradient) -> list[BaseRef]:
     """Return the parts of the graph outputs that the objective of `gradient` reads.
 
     The `select` of each `ModelOutputs` source runs once, on the refs of the graph outputs. The
@@ -1031,7 +1031,7 @@ def _loss_outputs(graph: GraphModule, gradient: Gradient) -> list[_BaseRef]:
         ValueError: If a `select` does not name a part of the graph outputs, if it names a
             constant, or if two `ModelOutputs` sources of `gradient` name different parts.
     """
-    selected: set[tuple[_BaseRef, ...]] = set()
+    selected: set[tuple[BaseRef, ...]] = set()
     for name, source in gradient.outputs.items():
         if source.select is None:
             selected.add(tuple(graph._outputs))
@@ -1075,7 +1075,7 @@ def _check_fold_vjp(graph: GraphModule, fold: NodeRef, leaves: set[NodeRef]) -> 
         raise ValueError(msg)
 
 
-def _capture(graph: GraphModule, fold: NodeRef, ref: _BaseRef) -> Capture | None:
+def _capture(graph: GraphModule, fold: NodeRef, ref: BaseRef) -> Capture | None:
     """Return how the VJP of `fold` captures `ref`, or `None` if no module of the fold gives it.
 
     A module node gives its output and the gradient of its output. A value that a module node

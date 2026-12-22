@@ -15,6 +15,7 @@ import torch
 
 from fastforward._orchestration.data_flow import FlowOp, Gradient, InputActivations, ModelOutputs
 from fastforward._orchestration.graph_module import (
+    BaseRef,
     Const,
     FlowOpRef,
     GraphModule,
@@ -23,7 +24,6 @@ from fastforward._orchestration.graph_module import (
     NamedRef,
     NodeRef,
     Op,
-    _BaseRef,
 )
 from fastforward._orchestration.instruction_engine import (
     ActivationBundle,
@@ -1287,8 +1287,8 @@ def test_prepare_input_register_too_many_positionals_raises() -> None:
 
 
 def test_schedule_ref_id_unknown_reference_type_raises() -> None:
-    # GIVEN a _BaseRef subclass that is none of NodeRef/InputRef/Const/AttributeRef
-    class _UnknownRef(_BaseRef):
+    # GIVEN a BaseRef subclass that is none of NodeRef/InputRef/Const/AttributeRef
+    class _UnknownRef(BaseRef):
         pass
 
     # WHEN the scheduler tries to resolve it
@@ -1610,7 +1610,7 @@ def _vjp_with_captures(
     caller: torch.nn.Module,
     x: torch.Tensor,
     grad_output: torch.Tensor,
-    captures: dict[_BaseRef, Capture],
+    captures: dict[BaseRef, Capture],
 ) -> tuple[Any, list[Any]]:
     """Run one `CallVJP` with captures on one batch, and return the gradients and the captures."""
     register = ActivationRegister()
@@ -1637,7 +1637,7 @@ def test_call_vjp_captures_values_and_gradients_inside_its_call() -> None:
     torch.manual_seed(0)
     block = _Block()
     x, grad_output = torch.randn(3, 4), torch.randn(3, 4)
-    captures: dict[_BaseRef, Capture] = {
+    captures: dict[BaseRef, Capture] = {
         _ref("first output"): Capture(block.first),
         _ref("first gradient"): Capture(block.first, gradient=True),
         _ref("second input"): Capture(block.second, argument=0),
@@ -1701,7 +1701,7 @@ def test_call_vjp_captures_before_inplace_mutation() -> None:
     relu = torch.nn.ReLU(inplace=True)
     block = torch.nn.Sequential(linear, relu)
     x = torch.tensor([-2.0, 3.0])
-    captures: dict[_BaseRef, Capture] = {
+    captures: dict[BaseRef, Capture] = {
         _ref("linear output"): Capture(linear),
         _ref("linear gradient"): Capture(linear, gradient=True),
         _ref("relu input"): Capture(relu, argument=0),

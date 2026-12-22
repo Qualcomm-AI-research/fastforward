@@ -33,13 +33,13 @@ from fastforward._orchestration.data_flow import (
     register_generator,
 )
 from fastforward._orchestration.graph_module import (
+    BaseRef,
     FlowOpRef,
     GraphModule,
     InputRef,
     NodeRef,
     SubgraphSpec,
     VJPRef,
-    _BaseRef,
     reduce_resolution,
 )
 from fastforward._orchestration.instruction_engine import (
@@ -188,7 +188,7 @@ def _stream_sequence(program: InstructionProgram) -> list[object]:
 
 def _assert_reads_produced(program: InstructionProgram) -> None:
     """Assert every NodeRef a CallDelegate reads was produced by a prior CallModule."""
-    produced: set[tuple[_BaseRef, object]] = set()
+    produced: set[tuple[BaseRef, object]] = set()
     for instruction in program.instructions:
         match instruction:
             case CallModule(target=target, context=context):
@@ -512,7 +512,7 @@ def test_pinned_flow_calls_a_node_before_the_intervention_on_it(two_linear: TwoL
     # THEN every call of the pinned stream runs before the intervention on the node it
     # produces. A later call would read changed weights and store them under the name
     # of the original data.
-    optimize_at: dict[_BaseRef, int] = {
+    optimize_at: dict[BaseRef, int] = {
         graph.node_ref(instruction.module): i
         for i, instruction in enumerate(instructions)
         if isinstance(instruction, RunDelegate) and instruction.module is not None
